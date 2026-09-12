@@ -1,0 +1,204 @@
+import 'dart:convert';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+// Top-level function for background message handling
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+}
+
+class FirebaseMessagingService {
+  static final FirebaseMessagingService _instance =
+      FirebaseMessagingService._internal();
+  factory FirebaseMessagingService() => _instance;
+  FirebaseMessagingService._internal();
+
+  final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
+  final FlutterLocalNotificationsPlugin _localNotifications =
+      FlutterLocalNotificationsPlugin();
+
+  String? _fcmToken;
+  String? get fcmToken => _fcmToken;
+
+  /// Initializes notification permission and foreground presentation only.
+  /// Token persistence belongs to the Vanguard API integration and is omitted
+  /// in mock mode so FCM remains usable before a user/backend is available.
+  Future<void> initialize() async {
+    try {
+      // Request permission for iOS
+      NotificationSettings settings = await _firebaseMessaging
+          .requestPermission(
+            alert: true,
+            badge: true,
+            sound: true,
+            provisional: false,
+          );
+
+      if (settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional) {
+        // Set foreground notification presentation options for iOS
+        await _firebaseMessaging.setForegroundNotificationPresentationOptions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+
+        // Initialize local notifications
+        await _initializeLocalNotifications();
+
+        // Get FCM token
+        _fcmToken = await _firebaseMessaging.getToken();
+
+        // Listen for token refresh
+        _firebaseMessaging.onTokenRefresh.listen((newToken) {
+          _fcmToken = newToken;
+        });
+
+        // Handle foreground messages
+        FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+          _handleForegroundMessage(message);
+        });
+
+        // Handle notification taps when app is in background
+        FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+          _handleNotificationTap(message);
+        });
+
+        // Check if app was opened from a notification
+        RemoteMessage? initialMessage = await _firebaseMessaging
+            .getInitialMessage();
+        if (initialMessage != null) {
+          _handleNotificationTap(initialMessage);
+        }
+      } else {}
+    } catch (e) {}
+  }
+
+  /// Initialize local notifications for foreground display
+  Future<void> _initializeLocalNotifications() async {
+    const AndroidInitializationSettings androidSettings =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
+
+    const DarwinInitializationSettings iosSettings =
+        DarwinInitializationSettings(
+          requestAlertPermission: true,
+          requestBadgePermission: true,
+          requestSoundPermission: true,
+        );
+
+    const InitializationSettings initSettings = InitializationSettings(
+      android: androidSettings,
+      iOS: iosSettings,
+    );
+
+    await _localNotifications.initialize(
+      settings: initSettings,
+      onDidReceiveNotificationResponse: (NotificationResponse response) {
+        // Handle notification tap
+        if (response.payload != null) {
+          _handleLocalNotificationTap(response.payload!);
+        }
+      },
+    );
+
+    // Create notification channel for Android
+    const AndroidNotificationChannel channel = AndroidNotificationChannel(
+      'disaster_alerts', // id
+      'Disaster Alerts', // name
+      description: 'Critical disaster alert notifications',
+      importance: Importance.high,
+      playSound: true,
+      enableVibration: true,
+    );
+
+    await _localNotifications
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >()
+        ?.createNotificationChannel(channel);
+  }
+
+  /// Handle foreground messages
+  void _handleForegroundMessage(RemoteMessage message) {
+    // Show local notification when app is in foreground
+    _showLocalNotification(message);
+  }
+
+  /// Show local notification
+  Future<void> _showLocalNotification(RemoteMessage message) async {
+    const AndroidNotificationDetails androidDetails =
+        AndroidNotificationDetails(
+          'disaster_alerts',
+          'Disaster Alerts',
+          channelDescription: 'Critical disaster alert notifications',
+          importance: Importance.max,
+          priority: Priority.high,
+          playSound: true,
+          enableVibration: true,
+          icon: '@mipmap/ic_launcher',
+          ticker: 'Disaster Alert',
+        );
+
+    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+      sound: 'default',
+    );
+
+    const NotificationDetails notificationDetails = NotificationDetails(
+      android: androidDetails,
+      iOS: iosDetails,
+    );
+
+    try {
+      await _localNotifications.show(
+        id: message.hashCode,
+        title: message.notification?.title ?? 'Disaster Alert',
+        body: message.notification?.body ?? 'New alert received',
+        notificationDetails: notificationDetails,
+        payload: jsonEncode(message.data),
+      );
+    } catch (e) {}
+  }
+
+  /// Handle notification tap when app is in background
+  void _handleNotificationTap(RemoteMessage message) {
+    // Navigate to appropriate screen based on notification data
+    // You can use a navigation service or global key to navigate
+    // Example: navigatorKey.currentState?.pushNamed('/alert-details', arguments: message.data);
+  }
+
+  /// Handle local notification tap
+  void _handleLocalNotificationTap(String payload) {
+    try {
+      jsonDecode(payload);
+      // Handle navigation based on data
+    // ignore: empty_catches
+    } catch (e) {}
+  }
+
+  /// Deletes the locally registered FCM token on logout.
+  Future<void> deleteToken() async {
+    try {
+      await _firebaseMessaging.deleteToken();
+      _fcmToken = null;
+    } catch (e) {}
+  }
+
+  /// Subscribe to topic
+  Future<void> subscribeToTopic(String topic) async {
+    try {
+      await _firebaseMessaging.subscribeToTopic(topic);
+    } catch (e) {}
+  }
+
+  /// Unsubscribe from topic
+  Future<void> unsubscribeFromTopic(String topic) async {
+    try {
+      await _firebaseMessaging.unsubscribeFromTopic(topic);
+    } catch (e) {}
+  }
+}

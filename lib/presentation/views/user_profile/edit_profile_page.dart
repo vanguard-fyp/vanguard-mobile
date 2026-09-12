@@ -1,0 +1,275 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lottie/lottie.dart';
+import 'package:vanguard_mobile/core/config/app_data_mode.dart';
+import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
+import 'package:vanguard_mobile/domain/profile_management/edit_profile_cubit.dart';
+import 'package:vanguard_mobile/domain/profile_management/edit_profile_state.dart';
+import 'package:vanguard_mobile/presentation/widgets/cards/info_card.dart';
+import 'package:vanguard_mobile/presentation/widgets/inputs/profile_text_field.dart';
+
+class EditProfilePage extends StatelessWidget {
+  const EditProfilePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (ctx) => EditProfileCubit(
+        mode: parseAppDataMode(dotenv.env['APP_DATA_MODE']),
+        initialUser: ctx.read<AuthCubit>().state.user,
+      ),
+      child: const _EditProfileBody(),
+    );
+  }
+}
+
+class _EditProfileBody extends StatefulWidget {
+  const _EditProfileBody();
+
+  @override
+  State<_EditProfileBody> createState() => _EditProfileBodyState();
+}
+
+class _EditProfileBodyState extends State<_EditProfileBody> {
+  late TextEditingController _nameController;
+  late TextEditingController _emailController;
+  late TextEditingController _phoneController;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = context.read<EditProfileCubit>().state.user;
+
+    _nameController = TextEditingController(
+      text: (user?.displayName?.trim().isEmpty ?? true)
+          ? user?.email.split('@').first
+          : user?.displayName ?? '',
+    );
+    _emailController = TextEditingController(text: user?.email ?? '');
+    _phoneController = TextEditingController(text: user?.phone ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final state = context.watch<EditProfileCubit>().state;
+    final cubit = context.read<EditProfileCubit>();
+
+    if (state.isLoading) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Lottie.asset('assets/lottie/loading.json'),
+              const SizedBox(height: 15),
+              const Text('Updating Profile...'),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final user = state.user!;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Profile Settings'),
+        centerTitle: true,
+        leading: GestureDetector(
+          onTap: () => context.pop(),
+          child: const Icon(Icons.chevron_left),
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            // AVATAR
+            Stack(
+              alignment: Alignment.bottomRight,
+              children: [
+                CircleAvatar(
+                  radius: 55,
+                  backgroundColor: theme.colorScheme.primary.withValues(
+                    alpha: 0.25,
+                  ),
+                  child: _avatar(state),
+                ),
+                IconButton.filled(
+                  onPressed: cubit.pickImage,
+                  icon: const Icon(Icons.camera_alt),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 16),
+
+            Text(
+              (state.originalUser?.displayName?.trim().isEmpty ?? true)
+                  ? user.email.split('@').first
+                  : user.displayName!,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              user.email,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.hintColor,
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
+            // ACCOUNT INFO
+            InfoCard(
+              title: 'Account Information',
+              children: [
+                _infoRow(
+                  theme,
+                  Icons.calendar_today_outlined,
+                  'Member Since',
+                  '${user.createdAt.day}/${user.createdAt.month}/${user.createdAt.year}',
+                ),
+                Divider(color: Colors.grey.shade500),
+                _infoRow(
+                  theme,
+                  Icons.verified_user_outlined,
+                  'Status',
+                  'Active',
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 24),
+
+            // FORM
+            InfoCard(
+              title: 'Personal Information',
+              children: [
+                ProfileTextField(
+                  controller: _nameController,
+                  label: 'Full Name',
+                  icon: Icons.person_outline,
+                  validator: (value) {
+                    if (value?.trim().isEmpty ?? true) {
+                      return 'Please enter your name';
+                    }
+                    return null;
+                  },
+                  onChanged: cubit.updateName,
+                ),
+                const SizedBox(height: 16),
+                ProfileTextField(
+                  controller: _emailController,
+                  label: 'Email Address',
+                  icon: Icons.email_outlined,
+                  keyboardType: TextInputType.emailAddress,
+                  enabled: false,
+                  helperText: 'Email cannot be changed',
+                  validator: (value) {
+                    if (value?.isEmpty ?? true) {
+                      return 'Please enter your email';
+                    }
+                    return null;
+                  },
+                  onChanged: (value) {
+                    return;
+                  },
+                ),
+                const SizedBox(height: 16),
+                ProfileTextField(
+                  controller: _phoneController,
+                  label: 'Phone Number',
+                  icon: Icons.phone_outlined,
+                  keyboardType: TextInputType.phone,
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return null;
+                    }
+
+                    final cleaned = value.replaceAll(RegExp(r'[()\s\-]'), '');
+
+                    final phoneRegex = RegExp(
+                      r'^(?:\+?6?0)(?:1[0-46-9]\d{7,8}|1[1]\d{8,9}|[2-9]\d{7,8})$',
+                    );
+
+                    if (!phoneRegex.hasMatch(cleaned)) {
+                      return 'Please enter a valid phone number';
+                    }
+
+                    return null;
+                  },
+                  onChanged: cubit.updatePhone,
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 32),
+
+            // SAVE BUTTON
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: state.hasUnsavedChanges ? cubit.saveProfile : null,
+                icon: const Icon(Icons.save_outlined),
+                label: Text(
+                  state.hasUnsavedChanges ? 'Save Changes' : 'No Changes',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _avatar(EditProfileState state) {
+    if (state.imageBytes != null) {
+      return ClipOval(child: Image.memory(state.imageBytes!));
+    }
+
+    if (state.imageFile != null) {
+      return ClipOval(child: Image.file(state.imageFile!));
+    }
+
+    final avatarUrl = state.originalUser?.profileLink;
+    if (avatarUrl?.isNotEmpty == true) {
+      return ClipOval(child: Image.network(avatarUrl!));
+    }
+
+    return const Icon(Icons.person, size: 48);
+  }
+}
+
+Widget _infoRow(ThemeData theme, IconData icon, String label, String value) {
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(
+      children: [
+        Icon(icon, size: 20, color: theme.colorScheme.primary),
+        const SizedBox(width: 12),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: theme.textTheme.bodySmall),
+            Text(value, style: theme.textTheme.bodyMedium),
+          ],
+        ),
+      ],
+    ),
+  );
+}

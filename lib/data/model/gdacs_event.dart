@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+
+class GdacsEvent {
+  final String title;
+  final String description;
+  final DateTime date;
+  final double lat;
+  final double lon;
+  
+  // Additional fields from GDACS XML
+  final String? eventId;
+  final String? eventType;
+  final String? alertLevel;
+  final String? link;
+  final String? imageUrl;
+  final DateTime? dateAdded;
+  final DateTime? dateModified;
+  final DateTime? fromDate;
+  final DateTime? toDate;
+  final int? durationInWeek;
+  final String? affectedCountries;
+  final bool? isCurrent;
+  final bool? isTemporary;
+  final String? severity;
+
+  GdacsEvent({
+    required this.title,
+    required this.description,
+    required this.date,
+    required this.lat,
+    required this.lon,
+    this.eventId,
+    this.eventType,
+    this.alertLevel,
+    this.link,
+    this.imageUrl,
+    this.dateAdded,
+    this.dateModified,
+    this.fromDate,
+    this.toDate,
+    this.durationInWeek,
+    this.affectedCountries,
+    this.isCurrent,
+    this.isTemporary,
+    this.severity,
+  });
+
+  // Helper to get color based on alert level
+  Color get alertColor {
+    switch (alertLevel?.toLowerCase()) {
+      case 'red':
+        return Colors.red;
+      case 'orange':
+        return Colors.orange;
+      case 'green':
+        return Colors.green;
+      default:
+        return Colors.grey;
+    }
+  }
+
+  // Helper to get icon based on event type
+  IconData get eventIcon {
+    final titleLower = title.toLowerCase();
+    if (titleLower.contains('earthquake') || eventType == 'EQ') {
+      return Icons.landscape;
+    } else if (titleLower.contains('cyclone') || eventType == 'TC') {
+      return Icons.air;
+    } else if (titleLower.contains('flood') || eventType == 'FL') {
+      return Icons.water;
+    } else if (titleLower.contains('volcano') || eventType == 'VO') {
+      return Icons.whatshot;
+    } else if (titleLower.contains('drought') || eventType == 'DR') {
+      return Icons.terrain;
+    } else if (eventType == 'TS') {
+      return Icons.waves;
+    }
+    return Icons.warning_amber_rounded;
+  }
+
+  // Helper to get badge color
+  Color get badgeColor {
+    final titleLower = title.toLowerCase();
+    if (titleLower.contains('earthquake') || eventType == 'EQ') {
+      return Colors.orange;
+    } else if (titleLower.contains('cyclone') || eventType == 'TC') {
+      return Colors.blue;
+    } else if (titleLower.contains('flood') || eventType == 'FL') {
+      return Colors.lightBlue;
+    } else if (titleLower.contains('volcano') || eventType == 'VO') {
+      return Colors.deepOrange;
+    } else if (titleLower.contains('drought') || eventType == 'DR') {
+      return Colors.brown;
+    }
+    return Colors.red;
+  }
+}
