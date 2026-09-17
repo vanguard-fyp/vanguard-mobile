@@ -1,4 +1,4 @@
-import 'package:vanguard_mobile/data/model/safety_guide.dart';
+import 'package:vanguard_mobile/data/model/home/safety_guide.dart';
 
 /// Compile-time static safety guide content for all supported disaster types.
 ///

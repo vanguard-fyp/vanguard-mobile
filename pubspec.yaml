@@ -59,10 +59,11 @@ dependencies:
   firebase_core: ^4.14.0
   firebase_messaging: ^16.6.0
 
-  # Maps
+  # Maps (OpenStreetMap via flutter_map — open source, offline-friendly tiles)
   geocoding: ^5.0.0
   geolocator: ^14.0.3
-  google_maps_flutter: ^2.18.0
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
   flutter_polyline_points: ^3.1.0
 
   # AI Voice
@@ -143,14 +144,15 @@ flutter_launcher_icons:
   ios: true
   web:
     generate: true
-    image_path: "assets/logo/zowe_logo.png"
+    image_path: "assets/logo/vanguard_512_logo.png"
   windows:
     generate: true
-    image_path: "assets/logo/zowe_logo.png"
+    image_path: "assets/logo/vanguard_512_logo.png"
     icon_size: 256
   macos:
     generate: true
-    image_path: "assets/logo/zowe_logo.png"
-  image_path: "assets/logo/zowe_logo.png"
-  adaptive_icon_background: "#ffffff"
-  adaptive_icon_foreground: "assets/logo/zowe_logo.png"
+    image_path: "assets/logo/vanguard_512_logo.png"
+  image_path: "assets/logo/vanguard_512_logo.png"
+  remove_alpha_ios: true
+  adaptive_icon_background: "#f0f1f5"
+  adaptive_icon_foreground: "assets/logo/vanguard_512_logo.png"

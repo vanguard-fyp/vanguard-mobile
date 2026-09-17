@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 /// Opens the SOS action sheet: one deliberate choice under calm, three help
 /// paths under stress.
@@ -14,7 +14,9 @@ import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
 ///     saved emergency contacts with their live location.
 ///  2. Connect to a responder — opens the matching flow, where the user can
 ///     request a helper or offer to help someone.
-///  3. Call nearby authorities — opens the emergency contacts directory.
+///
+/// (Calling nearby authorities lives in the home quick actions row, so it is
+/// intentionally not duplicated here.)
 Future<void> showSosActionSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
@@ -79,18 +81,6 @@ class _SosActionSheet extends StatelessWidget {
                 HapticFeedback.mediumImpact();
                 Navigator.of(context).pop();
                 context.push('/matching');
-              },
-            ),
-            const SizedBox(height: 12),
-            _SosOption(
-              icon: Icons.local_hospital_rounded,
-              accent: palette.accent,
-              title: 'Call nearby authorities',
-              subtitle: 'Reach hospitals, fire & rescue, police and relief hotlines near you.',
-              onTap: () {
-                HapticFeedback.selectionClick();
-                Navigator.of(context).pop();
-                context.push('/emergency-contacts');
               },
             ),
           ],

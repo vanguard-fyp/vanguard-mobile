@@ -3,7 +3,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:vanguard_mobile/data/model/voice_room.dart';
+import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
 import 'package:vanguard_mobile/domain/agora/agora_provider.dart';
 import 'package:vanguard_mobile/presentation/widgets/buttons/mic_button.dart';
 import 'package:vanguard_mobile/presentation/widgets/utils/user_avatar.dart';

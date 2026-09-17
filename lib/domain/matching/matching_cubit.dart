@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:vanguard_mobile/data/model/voice_room.dart';
-import 'package:vanguard_mobile/data/service/i_matching_service.dart';
+import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
+import 'package:vanguard_mobile/data/service/interface/matching/i_matching_service.dart';
 import 'package:vanguard_mobile/domain/matching/matching_state.dart';
 
 class MatchingCubit extends Cubit<MatchingState> {

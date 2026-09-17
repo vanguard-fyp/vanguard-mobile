@@ -1,5 +1,5 @@
-import 'package:vanguard_mobile/data/model/announcement.dart';
-import 'package:vanguard_mobile/data/service/i_announcement_service.dart';
+import 'package:vanguard_mobile/data/model/announcement/announcement.dart';
+import 'package:vanguard_mobile/data/service/interface/announcement/i_announcement_service.dart';
 
 /// Offline, deterministic mock for [IAnnouncementService].
 ///

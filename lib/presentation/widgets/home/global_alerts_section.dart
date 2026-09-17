@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:vanguard_mobile/core/theme/severity_colors.dart';
-import 'package:vanguard_mobile/data/model/gdacs_event.dart';
+import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
 
 /// A horizontally scrolling section of worldwide GDACS alerts.
 ///

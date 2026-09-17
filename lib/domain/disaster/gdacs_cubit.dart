@@ -1,8 +1,8 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:vanguard_mobile/data/model/gdacs_event.dart';
-import 'package:vanguard_mobile/data/service/gdacs_service.dart';
-import 'package:vanguard_mobile/data/service/location_service.dart';
+import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
+import 'package:vanguard_mobile/data/service/incidents/gdacs_service.dart';
+import 'package:vanguard_mobile/data/service/location/location_service.dart';
 import 'package:vanguard_mobile/domain/disaster/gdacs_state.dart';
 
 /// Cubit that owns all GDACS disaster-alert state.

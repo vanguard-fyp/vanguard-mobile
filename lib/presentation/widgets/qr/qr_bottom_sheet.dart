@@ -7,17 +7,29 @@ import 'package:image_gallery_saver_plus/image_gallery_saver_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:vanguard_mobile/data/model/app_user.dart';
+import 'package:vanguard_mobile/data/model/user/app_user.dart';
 import 'package:vanguard_mobile/presentation/widgets/qr/qr_action_button.dart';
 
 class QRBottomSheet extends StatefulWidget {
   final AppUser user;
   final GlobalKey repaintKey;
 
+  /// The encoded QR payload (compact JSON emergency profile).
+  final String qrData;
+
+  /// Whether the payload includes on-device medical info.
+  final bool hasMedical;
+
+  /// Blood type for the quick-glance chip (may be empty).
+  final String bloodType;
+
   const QRBottomSheet({
     super.key,
     required this.user,
     required this.repaintKey,
+    required this.qrData,
+    this.hasMedical = false,
+    this.bloodType = '',
   });
 
   @override
@@ -60,9 +72,8 @@ class _QRBottomSheetState extends State<QRBottomSheet>
     );
 
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text("QR saved to gallery")));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text("QR saved to gallery")));
     }
   }
 
@@ -78,9 +89,8 @@ class _QRBottomSheetState extends State<QRBottomSheet>
     final pngBytes = byteData.buffer.asUint8List();
 
     final dir = await getTemporaryDirectory();
-    final file = await File(
-      '${dir.path}/profile_qr.png',
-    ).writeAsBytes(pngBytes);
+    final file = await File('${dir.path}/profile_qr.png')
+        .writeAsBytes(pngBytes);
 
     final params = ShareParams(
       text: 'Scan to view my profile!',
@@ -97,9 +107,9 @@ class _QRBottomSheetState extends State<QRBottomSheet>
     return Container(
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.circular(24),
       ),
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.fromLTRB(24, 12, 24, MediaQuery.of(context).padding.bottom + 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -112,15 +122,18 @@ class _QRBottomSheetState extends State<QRBottomSheet>
               borderRadius: BorderRadius.circular(20),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
 
-          Text("Your Profile QR", style: theme.textTheme.titleLarge),
+          Text("Emergency Profile QR", style: theme.textTheme.titleLarge),
           const SizedBox(height: 6),
           Text(
-            "Scan to share your profile",
+            widget.hasMedical
+                ? "Responders can scan this for your key details"
+                : "Scan to share your profile",
+            textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(color: Colors.grey),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
 
           /// Glow + Hero QR
           AnimatedBuilder(
@@ -151,7 +164,7 @@ class _QRBottomSheetState extends State<QRBottomSheet>
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: QrImageView(
-                        data: widget.user.email,
+                        data: widget.qrData,
                         size: 220,
                         backgroundColor: theme.colorScheme.primary,
                         eyeStyle: QrEyeStyle(
@@ -170,7 +183,7 @@ class _QRBottomSheetState extends State<QRBottomSheet>
             },
           ),
 
-          const SizedBox(height: 28),
+          const SizedBox(height: 15),
 
           /// Action buttons
           Row(

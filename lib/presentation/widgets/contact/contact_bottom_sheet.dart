@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:vanguard_mobile/data/model/emergency_contact.dart';
+import 'package:vanguard_mobile/data/model/emergency_contact/emergency_contact.dart';
 import 'package:vanguard_mobile/domain/emergency_contact/emergency_contacts_cubit.dart';
 import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
 

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:vanguard_mobile/core/theme/severity_colors.dart';
-import 'package:vanguard_mobile/data/model/local_incident.dart';
+import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/status_timeline.dart';
 
 /// A compact card summarising one of the user's own submitted reports.

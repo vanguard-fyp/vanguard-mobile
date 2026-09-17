@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:vanguard_mobile/core/theme/app_colors.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 /// A clean, index-based safety guide for a single disaster type.
 ///
@@ -11,6 +11,20 @@ import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
 /// nearest evacuation centre and emergency contacts — all styled from the
 /// shared [HomePalette] so light and dark modes stay consistent. Red is used
 /// only for the "Don't" list and to dial emergency numbers.
+/// Arguments passed via go_router `extra` to open a disaster guide detail
+/// inside the shell (so the bottom nav bar stays visible).
+class DisasterGuideArgs {
+  const DisasterGuideArgs({
+    required this.icon,
+    required this.label,
+    required this.index,
+  });
+
+  final IconData icon;
+  final String label;
+  final int index;
+}
+
 class DisasterGuideDetailPage extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -210,9 +224,10 @@ class DisasterGuideDetailPage extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         foregroundColor: palette.ink,
-        title: Text(
-          label,
-          style: const TextStyle(fontWeight: FontWeight.w700),
+        title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+        leading: GestureDetector(
+          child: Icon(Icons.chevron_left),
+          onTap: () => Navigator.pop(context),
         ),
       ),
       body: ListView(
@@ -368,11 +383,7 @@ class _QuickTip extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: TextStyle(
-                fontSize: 14,
-                height: 1.4,
-                color: palette.ink,
-              ),
+              style: TextStyle(fontSize: 14, height: 1.4, color: palette.ink),
             ),
           ),
         ],
@@ -451,11 +462,7 @@ class _CheckItem extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: TextStyle(
-                fontSize: 14,
-                height: 1.3,
-                color: palette.ink,
-              ),
+              style: TextStyle(fontSize: 14, height: 1.3, color: palette.ink),
             ),
           ),
         ],

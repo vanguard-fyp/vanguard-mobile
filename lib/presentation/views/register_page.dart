@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
+import 'package:vanguard_mobile/presentation/views/legal/terms_privacy_page.dart';
 import 'package:vanguard_mobile/presentation/widgets/buttons/primary_button.dart';
 import 'package:vanguard_mobile/presentation/widgets/inputs/custom_input_field.dart';
 import 'package:vanguard_mobile/presentation/widgets/paint/wave_painter.dart';
@@ -162,11 +163,10 @@ class _RegisterPageState extends State<RegisterPage>
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Image.asset(
-                      'assets/logo/zowe_logo.png',
+                      'assets/logo/vanguard_512_logo.png',
                       fit: BoxFit.cover,
                       height: 150,
                     ),
-                    SizedBox(height: 10),
 
                     Text(
                       "Create Account",
@@ -197,9 +197,8 @@ class _RegisterPageState extends State<RegisterPage>
                           return 'Please enter your email';
                         }
 
-                        if (!RegExp(
-                          r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
-                        ).hasMatch(value)) {
+                        if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
+                            .hasMatch(value)) {
                           return 'Please enter a valid email';
                         }
                         return null;
@@ -248,16 +247,24 @@ class _RegisterPageState extends State<RegisterPage>
                     Wrap(
                       alignment: WrapAlignment.center,
                       children: [
-                        Text(
+                        const Text(
                           "By creating an account, you agree to our ",
                           style: TextStyle(fontSize: 12),
                         ),
-                        Text(
-                          "Terms & Privacy Policy",
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: theme.primary,
-                            fontWeight: FontWeight.w600,
+                        GestureDetector(
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const TermsPrivacyPage(),
+                            ),
+                          ),
+                          child: Text(
+                            "Terms & Privacy Policy",
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: theme.primary,
+                              fontWeight: FontWeight.w600,
+                              decorationColor: theme.primary,
+                            ),
                           ),
                         ),
                       ],

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:vanguard_mobile/data/service/mfa_exception.dart';
+import 'package:vanguard_mobile/data/service/auth/mfa_exception.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/buttons/primary_button.dart';
 import 'package:vanguard_mobile/presentation/widgets/inputs/custom_input_field.dart';
@@ -169,12 +169,11 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Image.asset(
-                      'assets/logo/zowe_logo.png',
+                      'assets/logo/vanguard_512_logo.png',
                       fit: BoxFit.cover,
                       height: 150,
                     ),
 
-                    SizedBox(height: 10),
                     Text(
                       "Vanguard",
                       style: TextStyle(
@@ -198,9 +197,8 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                           return 'Please enter your email';
                         }
 
-                        if (!RegExp(
-                          r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
-                        ).hasMatch(value)) {
+                        if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
+                            .hasMatch(value)) {
                           return 'Please enter a valid email';
                         }
                         return null;

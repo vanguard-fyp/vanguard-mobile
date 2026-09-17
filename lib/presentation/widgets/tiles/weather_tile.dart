@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:vanguard_mobile/data/model/weather.dart';
+import 'package:vanguard_mobile/data/model/home/weather.dart';
 
 class WeatherTile extends StatelessWidget {
   final WeatherInfo weather;

@@ -1,9 +1,9 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:vanguard_mobile/data/model/local_incident.dart';
-import 'package:vanguard_mobile/data/service/incident_service.dart';
-import 'package:vanguard_mobile/data/service/media_upload_service.dart';
+import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
+import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
+import 'package:vanguard_mobile/data/service/notification/media_upload_service.dart';
 
 class IncidentReporterState {
   const IncidentReporterState({

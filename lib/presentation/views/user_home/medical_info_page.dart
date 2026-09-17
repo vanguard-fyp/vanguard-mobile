@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 
-import 'package:vanguard_mobile/data/model/medical_info.dart';
-import 'package:vanguard_mobile/data/service/medical_info_store.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/data/model/user/medical_info.dart';
+import 'package:vanguard_mobile/data/service/user/medical_info_store.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 /// A local medical profile responders can read in an emergency.
 ///
@@ -90,6 +91,10 @@ class _MedicalInfoPageState extends State<MedicalInfoPage> {
       backgroundColor: palette.background,
       appBar: AppBar(
         title: const Text('Medical ID & Info'),
+        leading: GestureDetector(
+          child: Icon(Icons.chevron_left),
+          onTap: () => context.pop(),
+        ),
         elevation: 0,
         actions: [
           if (!_loading && !_isEditing)

@@ -1,8 +1,8 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:speech_to_text/speech_to_text.dart';
-import 'package:vanguard_mobile/data/model/ai_chat_message.dart';
-import 'package:vanguard_mobile/data/service/ai_voice_service.dart';
-import 'package:vanguard_mobile/data/service/tts_service.dart';
+import 'package:vanguard_mobile/data/model/matching/ai_chat_message.dart';
+import 'package:vanguard_mobile/data/service/matching/ai_voice_service.dart';
+import 'package:vanguard_mobile/data/service/matching/tts_service.dart';
 import 'package:vanguard_mobile/domain/ai_voice/ai_voice_assistant_state.dart';
 
 class AIAssistantCubit extends Cubit<AIAssistantState> {

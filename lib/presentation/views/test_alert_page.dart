@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:vanguard_mobile/data/service/disaster_alert_service.dart';
+import 'package:vanguard_mobile/data/service/incidents/disaster_alert_service.dart';
 
 class TestAlertPage extends StatefulWidget {
   const TestAlertPage({super.key});

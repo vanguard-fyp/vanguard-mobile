@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:vanguard_mobile/data/model/gdacs_event.dart';
-import 'package:vanguard_mobile/data/model/incident_feed_item.dart';
-import 'package:vanguard_mobile/data/model/local_incident.dart';
-import 'package:vanguard_mobile/data/service/gdacs_service.dart';
-import 'package:vanguard_mobile/data/service/incident_service.dart';
+import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
+import 'package:vanguard_mobile/data/model/incidents/incident_feed_item.dart';
+import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
+import 'package:vanguard_mobile/data/service/incidents/gdacs_service.dart';
+import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
 
 class IncidentFeedState {
   const IncidentFeedState({

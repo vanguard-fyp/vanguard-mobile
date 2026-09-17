@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:vanguard_mobile/data/model/voice_room.dart';
+import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
 import 'package:vanguard_mobile/domain/ai_voice/ai_voice_assistant_provider.dart';
 import 'package:vanguard_mobile/domain/ai_voice/ai_voice_assistant_state.dart';
 
@@ -121,7 +121,9 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                       onSubmitted: (val) {
                         final trimmed = val.trim();
                         if (trimmed.isNotEmpty) {
-                          context.read<AIAssistantCubit>().sendTextMessage(trimmed);
+                          context.read<AIAssistantCubit>().sendTextMessage(
+                            trimmed,
+                          );
                           Navigator.pop(sheetCtx);
                         }
                       },
@@ -136,7 +138,9 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                     onPressed: () {
                       final trimmed = textCtrl.text.trim();
                       if (trimmed.isNotEmpty) {
-                        context.read<AIAssistantCubit>().sendTextMessage(trimmed);
+                        context.read<AIAssistantCubit>().sendTextMessage(
+                          trimmed,
+                        );
                         Navigator.pop(sheetCtx);
                       }
                     },
@@ -176,7 +180,9 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
     final cardBg = isDark
         ? const Color(0xFF1E293B).withValues(alpha: 0.85)
         : Colors.white.withValues(alpha: 0.92);
-    final cardBorder = isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.08);
+    final cardBorder = isDark
+        ? Colors.white12
+        : Colors.black.withValues(alpha: 0.08);
     final shadowColor = isDark
         ? Colors.black.withValues(alpha: 0.4)
         : Colors.black.withValues(alpha: 0.06);
@@ -201,10 +207,18 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
         statusColor = const Color(0xFF0D9488);
     }
 
-    // Get last assistant message for live caption
-    final lastAssistantMessage = state.messages.reversed
-        .firstWhere((m) => m.role == 'assistant', orElse: () => state.messages.first)
-        .content;
+    // Get last assistant message for live caption. Guard against the brief
+    // first-build window where the cubit is still initialising and has no
+    // messages yet (previously this threw "No element" → red error screen).
+    String lastAssistantMessage = 'Connecting to Vanguard Emergency AI…';
+    if (state.messages.isNotEmpty) {
+      final assistantMsgs = state.messages
+          .where((m) => m.role == 'assistant')
+          .toList();
+      lastAssistantMessage = assistantMsgs.isNotEmpty
+          ? assistantMsgs.last.content
+          : state.messages.last.content;
+    }
 
     return Scaffold(
       body: Container(
@@ -214,11 +228,14 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
             children: [
               // Top Bar
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 child: Row(
                   children: [
                     IconButton(
-                      icon: Icon(Icons.arrow_back_rounded, color: textColor),
+                      icon: Icon(Icons.chevron_left, color: textColor),
                       onPressed: () {
                         notifier.disposeAI();
                         if (context.canPop()) {
@@ -232,13 +249,20 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
 
                     // Duration Timer Pill
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: cardBg,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(color: cardBorder),
                         boxShadow: [
-                          BoxShadow(color: shadowColor, blurRadius: 8, offset: const Offset(0, 2)),
+                          BoxShadow(
+                            color: shadowColor,
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
                         ],
                       ),
                       child: Row(
@@ -267,7 +291,10 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
 
                     // Text Sheet Button
                     IconButton(
-                      icon: Icon(Icons.chat_bubble_outline_rounded, color: textColor),
+                      icon: Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        color: textColor,
+                      ),
                       tooltip: 'Type Emergency Query',
                       onPressed: () => _openTextSheet(context, isDark),
                     ),
@@ -348,7 +375,9 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                         height: 170 * (1.0 + (_pulseController.value * 0.08)),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: statusColor.withValues(alpha: isDark ? 0.15 : 0.12),
+                          color: statusColor.withValues(
+                            alpha: isDark ? 0.15 : 0.12,
+                          ),
                         ),
                       ),
                       // Center Orb
@@ -362,12 +391,16 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                             end: Alignment.bottomRight,
                             colors: [
                               statusColor,
-                              isDark ? const Color(0xFF1E1B4B) : const Color(0xFF2563EB),
+                              isDark
+                                  ? const Color(0xFF1E1B4B)
+                                  : const Color(0xFF2563EB),
                             ],
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: statusColor.withValues(alpha: isDark ? 0.4 : 0.28),
+                              color: statusColor.withValues(
+                                alpha: isDark ? 0.4 : 0.28,
+                              ),
                               blurRadius: 24,
                               spreadRadius: 4,
                             ),
@@ -378,8 +411,8 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                             state.status == AIAssistantStatus.listening
                                 ? Icons.mic_rounded
                                 : (state.status == AIAssistantStatus.speaking
-                                    ? Icons.volume_up_rounded
-                                    : Icons.smart_toy_rounded),
+                                      ? Icons.volume_up_rounded
+                                      : Icons.smart_toy_rounded),
                             color: Colors.white,
                             size: 48,
                           ),
@@ -402,7 +435,11 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: cardBorder),
                   boxShadow: [
-                    BoxShadow(color: shadowColor, blurRadius: 16, offset: const Offset(0, 4)),
+                    BoxShadow(
+                      color: shadowColor,
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
+                    ),
                   ],
                 ),
                 child: SingleChildScrollView(
@@ -470,7 +507,10 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
 
               // Call Action Controls (Mic, End Call, Speaker)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 32,
+                  vertical: 12,
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
@@ -481,13 +521,21 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                         IconButton.filledTonal(
                           style: IconButton.styleFrom(
                             backgroundColor: isDark
-                                ? (_speakerOn ? const Color(0xFF334155) : const Color(0xFF1E293B))
-                                : (_speakerOn ? const Color(0xFFE2E8F0) : const Color(0xFFF1F5F9)),
+                                ? (_speakerOn
+                                      ? const Color(0xFF334155)
+                                      : const Color(0xFF1E293B))
+                                : (_speakerOn
+                                      ? const Color(0xFFE2E8F0)
+                                      : const Color(0xFFF1F5F9)),
                             padding: const EdgeInsets.all(16),
                           ),
                           icon: Icon(
-                            _speakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-                            color: isDark ? Colors.white : const Color(0xFF0F172A),
+                            _speakerOn
+                                ? Icons.volume_up_rounded
+                                : Icons.volume_off_rounded,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF0F172A),
                             size: 26,
                           ),
                           onPressed: () {
@@ -551,9 +599,12 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                       children: [
                         IconButton.filledTonal(
                           style: IconButton.styleFrom(
-                            backgroundColor: state.status == AIAssistantStatus.listening
+                            backgroundColor:
+                                state.status == AIAssistantStatus.listening
                                 ? const Color(0xFFEF4444)
-                                : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+                                : (isDark
+                                      ? const Color(0xFF334155)
+                                      : const Color(0xFFE2E8F0)),
                             padding: const EdgeInsets.all(16),
                           ),
                           icon: Icon(
@@ -562,7 +613,9 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                                 : Icons.mic_none_rounded,
                             color: state.status == AIAssistantStatus.listening
                                 ? Colors.white
-                                : (isDark ? Colors.white : const Color(0xFF0F172A)),
+                                : (isDark
+                                      ? Colors.white
+                                      : const Color(0xFF0F172A)),
                             size: 26,
                           ),
                           onPressed: () {
@@ -572,7 +625,9 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          state.status == AIAssistantStatus.listening ? 'Listening' : 'Talk (Mic)',
+                          state.status == AIAssistantStatus.listening
+                              ? 'Listening'
+                              : 'Talk (Mic)',
                           style: TextStyle(color: textMuted, fontSize: 12),
                         ),
                       ],

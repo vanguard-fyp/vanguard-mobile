@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 
 import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
-import 'package:vanguard_mobile/data/model/evacuation_route.dart';
+import 'package:vanguard_mobile/data/model/map/evacuation_route.dart';
 
 /// Bottom sheet detailing an AI-recommended [EvacuationRoute]: destination,
 /// distance/ETA, safety level, and the AI rationale.
 class EvacuationRouteSheet extends StatelessWidget {
-  const EvacuationRouteSheet({super.key, required this.route});
+  const EvacuationRouteSheet({super.key, required this.route, this.onNavigate});
 
   final EvacuationRoute route;
+
+  /// Invoked when the user chooses to follow this AI-recommended route.
+  final VoidCallback? onNavigate;
 
   Color _safetyColor(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -145,6 +148,24 @@ class EvacuationRouteSheet extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+              ),
+            ],
+            if (onNavigate != null) ...[
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: onNavigate,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: color,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  icon: const Icon(Icons.navigation_rounded),
+                  label: const Text(
+                    'Follow this route',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
               ),
             ],

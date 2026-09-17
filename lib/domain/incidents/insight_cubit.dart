@@ -1,7 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import 'package:vanguard_mobile/data/model/incident_insight.dart';
-import 'package:vanguard_mobile/data/service/i_insight_service.dart';
+import 'package:vanguard_mobile/data/model/incidents/incident_insight.dart';
+import 'package:vanguard_mobile/data/service/interface/incidents/i_insight_service.dart';
 
 class InsightState {
   const InsightState({

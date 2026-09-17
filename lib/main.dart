@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:vanguard_mobile/data/service/firebase_messaging_service.dart';
-import 'package:vanguard_mobile/data/service/supabase_api_service.dart';
+import 'package:vanguard_mobile/data/service/notification/firebase_messaging_service.dart';
+import 'package:vanguard_mobile/data/service/auth/supabase_api_service.dart';
 import 'package:vanguard_mobile/core/config/app_data_mode.dart';
 import 'package:vanguard_mobile/core/router.dart';
 import 'package:vanguard_mobile/core/theme/theme.dart';
@@ -16,28 +16,27 @@ import 'package:vanguard_mobile/domain/emergency_contact/emergency_contacts_cubi
 import 'package:vanguard_mobile/domain/emergency_contact/nearby_contacts_cubit.dart';
 import 'package:vanguard_mobile/data/mock/mock_emergency_contact_service.dart';
 import 'package:vanguard_mobile/data/mock/mock_nearby_contact_service.dart';
-import 'package:vanguard_mobile/data/service/nearby_contact_service.dart';
-import 'package:vanguard_mobile/data/service/location_service.dart';
+import 'package:vanguard_mobile/data/service/emergency_contact/nearby_contact_service.dart';
+import 'package:vanguard_mobile/data/service/location/location_service.dart';
 import 'package:vanguard_mobile/domain/location/location_cubit.dart';
 import 'package:vanguard_mobile/domain/weather/weather_cubit.dart';
-import 'package:vanguard_mobile/domain/sentiment/sentiment_provider.dart';
-import 'package:vanguard_mobile/data/service/weather_service.dart';
+import 'package:vanguard_mobile/data/service/weather/weather_service.dart';
 import 'package:vanguard_mobile/domain/theme/theme_cubit.dart';
 import 'package:vanguard_mobile/domain/agora/agora_provider.dart';
-import 'package:vanguard_mobile/data/service/agora_service.dart';
+import 'package:vanguard_mobile/data/service/matching/agora_service.dart';
 import 'package:vanguard_mobile/domain/ai_voice/ai_voice_assistant_provider.dart';
 import 'package:vanguard_mobile/domain/matching/matching_cubit.dart';
 import 'package:vanguard_mobile/domain/disaster/gdacs_cubit.dart';
-import 'package:vanguard_mobile/data/service/gdacs_service.dart';
-import 'package:vanguard_mobile/data/service/matching_service.dart';
+import 'package:vanguard_mobile/data/service/incidents/gdacs_service.dart';
+import 'package:vanguard_mobile/data/service/matching/matching_service.dart';
 import 'package:vanguard_mobile/data/mock/mock_matching_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:vanguard_mobile/data/service/announcement_service.dart';
+import 'package:vanguard_mobile/data/service/announcement/announcement_service.dart';
 import 'package:vanguard_mobile/data/mock/mock_announcement_service.dart';
-import 'package:vanguard_mobile/data/service/incident_service.dart';
-import 'package:vanguard_mobile/data/service/media_upload_service.dart';
-import 'package:vanguard_mobile/data/service/map_poi_service.dart';
-import 'package:vanguard_mobile/data/service/map_overlay_service.dart';
+import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
+import 'package:vanguard_mobile/data/service/notification/media_upload_service.dart';
+import 'package:vanguard_mobile/data/service/map/map_poi_service.dart';
+import 'package:vanguard_mobile/data/service/map/map_overlay_service.dart';
 import 'package:vanguard_mobile/data/mock/mock_map_overlay_service.dart';
 import 'package:vanguard_mobile/domain/map/map_data_cubit.dart';
 import 'package:vanguard_mobile/domain/announcement/announcement_cubit.dart';
@@ -45,7 +44,7 @@ import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_reporter_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/insight_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
-import 'package:vanguard_mobile/data/service/insight_service.dart';
+import 'package:vanguard_mobile/data/service/incidents/insight_service.dart';
 import 'package:vanguard_mobile/data/mock/mock_insight_service.dart';
 
 void main() async {
@@ -122,7 +121,6 @@ class MyApp extends StatelessWidget {
         ),
         BlocProvider(create: (_) => VoiceCallCubit(AgoraService())),
         BlocProvider(create: (_) => AIAssistantCubit()),
-        BlocProvider(create: (_) => SentimentFeedCubit()),
         BlocProvider(create: (_) => LocationCubit(LocationService())..load()),
         BlocProvider(
           create: (_) =>

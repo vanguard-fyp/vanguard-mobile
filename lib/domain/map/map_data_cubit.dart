@@ -1,11 +1,11 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:vanguard_mobile/data/model/affected_area.dart';
-import 'package:vanguard_mobile/data/model/evacuation_route.dart';
-import 'package:vanguard_mobile/data/model/local_incident.dart';
-import 'package:vanguard_mobile/data/model/map_poi.dart';
-import 'package:vanguard_mobile/data/service/i_map_overlay_service.dart';
-import 'package:vanguard_mobile/data/service/incident_service.dart';
-import 'package:vanguard_mobile/data/service/map_poi_service.dart';
+import 'package:vanguard_mobile/data/model/map/affected_area.dart';
+import 'package:vanguard_mobile/data/model/map/evacuation_route.dart';
+import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
+import 'package:vanguard_mobile/data/model/map/map_poi.dart';
+import 'package:vanguard_mobile/data/service/interface/map/i_map_overlay_service.dart';
+import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
+import 'package:vanguard_mobile/data/service/map/map_poi_service.dart';
 
 class MapDataState {
   const MapDataState({
@@ -71,7 +71,9 @@ class MapDataCubit extends Cubit<MapDataState> {
     try {
       final results = await Future.wait([
         _poiService.fetchPois().catchError((_) => <MapPoi>[]),
-        _incidentService.fetchAll(statusFilter: 'Active,Responding').catchError((_) => <LocalIncident>[]),
+        _incidentService
+            .fetchAll(statusFilter: 'Active,Responding')
+            .catchError((_) => <LocalIncident>[]),
         _overlayService.fetchAffectedAreas().catchError(
           (_) => <AffectedArea>[],
         ),

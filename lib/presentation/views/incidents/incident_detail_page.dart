@@ -8,8 +8,8 @@ import 'package:intl/intl.dart';
 
 import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
 import 'package:vanguard_mobile/core/theme/severity_colors.dart';
-import 'package:vanguard_mobile/data/model/local_incident.dart';
-import 'package:vanguard_mobile/data/service/incident_service.dart';
+import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
+import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
 import 'package:vanguard_mobile/data/static/safety_guide_data.dart';
 import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/status_timeline.dart';
@@ -77,7 +77,10 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
     return BlocProvider.value(
       value: _reportsCubit,
       child: Scaffold(
-        appBar: AppBar(title: Text(_incident?.displayId ?? 'Incident')),
+        appBar: AppBar(title: Text(_incident?.displayId ?? 'Incident'), leading: GestureDetector(
+          child: Icon(Icons.chevron_left),
+          onTap: () => context.pop(),
+        ),),
         body: BlocListener<MyReportsCubit, MyReportsState>(
           listenWhen: (prev, curr) =>
               curr.polledReport != null &&

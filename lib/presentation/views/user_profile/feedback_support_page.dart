@@ -163,6 +163,10 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
         ),
         elevation: 0,
+        leading: GestureDetector(
+          child: Icon(Icons.chevron_left),
+          onTap: () => Navigator.pop(context),
+        ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(50),
           child: Container(

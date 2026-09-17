@@ -5,8 +5,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:vanguard_mobile/core/config/app_data_mode.dart';
-import 'package:vanguard_mobile/data/model/app_user.dart';
-import 'package:vanguard_mobile/data/service/auth_service.dart';
+import 'package:vanguard_mobile/data/model/user/app_user.dart';
+import 'package:vanguard_mobile/data/service/auth/auth_service.dart';
 import 'package:vanguard_mobile/domain/profile_management/edit_profile_state.dart';
 
 class EditProfileCubit extends Cubit<EditProfileState> {

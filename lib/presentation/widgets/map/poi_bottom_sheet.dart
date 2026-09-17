@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
-import 'package:vanguard_mobile/data/model/map_poi.dart';
+import 'package:vanguard_mobile/data/model/map/map_poi.dart';
 
 /// Bottom sheet showing the details of a map [MapPoi].
 ///

@@ -3,7 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:vanguard_mobile/core/theme/severity_colors.dart';
-import 'package:vanguard_mobile/data/model/gdacs_event.dart';
+import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
 
 /// Read-only detail view for a global GDACS disaster [event].
 class GdacsDetailPage extends StatelessWidget {

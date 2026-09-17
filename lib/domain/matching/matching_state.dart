@@ -1,4 +1,4 @@
-import 'package:vanguard_mobile/data/model/voice_room.dart';
+import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
 
 class MatchingState {
   final bool isSearching;

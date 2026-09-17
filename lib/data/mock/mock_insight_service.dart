@@ -1,5 +1,5 @@
-import 'package:vanguard_mobile/data/model/incident_insight.dart';
-import 'package:vanguard_mobile/data/service/i_insight_service.dart';
+import 'package:vanguard_mobile/data/model/incidents/incident_insight.dart';
+import 'package:vanguard_mobile/data/service/interface/incidents/i_insight_service.dart';
 
 /// Offline, deterministic mock for [IInsightService].
 ///

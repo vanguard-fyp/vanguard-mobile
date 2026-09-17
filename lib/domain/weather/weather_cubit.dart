@@ -1,8 +1,8 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:vanguard_mobile/data/model/weather.dart';
-import 'package:vanguard_mobile/data/service/location_service.dart';
-import 'package:vanguard_mobile/data/service/weather_service.dart';
+import 'package:vanguard_mobile/data/model/home/weather.dart';
+import 'package:vanguard_mobile/data/service/location/location_service.dart';
+import 'package:vanguard_mobile/data/service/weather/weather_service.dart';
 import 'package:vanguard_mobile/domain/location/location_cubit.dart';
 
 class WeatherCubit extends Cubit<AsyncState<List<WeatherInfo>>> {

@@ -1,4 +1,4 @@
-import 'package:vanguard_mobile/data/model/gdacs_event.dart';
+import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
 
 /// State for [GdacsCubit].
 ///

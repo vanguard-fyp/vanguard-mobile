@@ -25,13 +25,18 @@ class BottomNavBar extends StatelessWidget {
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
     final primaryColor = theme.colorScheme.primary;
-    final inactiveColor =
-        navTheme.unselectedItemColor ??
-        (isDark ? const Color(0xFF8FA3BF) : const Color(0xFF64748B));
-    final barBgColor =
-        navTheme.backgroundColor ??
-        (isDark ? const Color(0xFF10192B) : Colors.white);
-    final activeBgColor = primaryColor.withValues(alpha: isDark ? 0.22 : 0.12);
+    // In dark mode, brighten the inactive icons so labels read clearly against
+    // the elevated bar surface.
+    final inactiveColor = isDark
+        ? const Color(0xFFAEBED6)
+        : (navTheme.unselectedItemColor ?? const Color(0xFF64748B));
+    // Use a distinctly lighter elevated surface in dark mode (the theme's dark
+    // nav background is nearly the same navy as the scaffold, so the bar was
+    // blending in and hard to see). A lighter slate lifts it off the page.
+    final barBgColor = isDark
+        ? const Color(0xFF243247)
+        : (navTheme.backgroundColor ?? Colors.white);
+    final activeBgColor = primaryColor.withValues(alpha: isDark ? 0.30 : 0.12);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -48,11 +53,11 @@ class BottomNavBar extends StatelessWidget {
             height: 70,
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             decoration: BoxDecoration(
-              color: barBgColor.withValues(alpha: isDark ? 0.94 : 0.96),
+              color: barBgColor.withValues(alpha: isDark ? 0.98 : 0.96),
               borderRadius: BorderRadius.circular(28),
               border: Border.all(
                 color: isDark
-                    ? Colors.white.withValues(alpha: 0.10)
+                    ? Colors.white.withValues(alpha: 0.22)
                     : primaryColor.withValues(alpha: 0.16),
                 width: 1.2,
               ),
