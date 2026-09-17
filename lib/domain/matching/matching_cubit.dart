@@ -31,6 +31,22 @@ class MatchingCubit extends Cubit<MatchingState> {
     }
   }
 
+  /// Connects the user straight to the AI voice assistant, skipping the human
+  /// matching queue. Emits an AI [VoiceRoom] so listeners navigate to the AI
+  /// session page.
+  Future<void> startAiAssistant() async {
+    _cancelAIFallbackTimer();
+    emit(state.copyWith(isSearching: false, role: 'requester', error: null));
+    try {
+      final userId =
+          Supabase.instance.client.auth.currentUser?.id ?? 'mock-user';
+      final aiRoom = await _service.createAIRoom(userId);
+      emit(state.copyWith(isSearching: false, currentRoom: aiRoom));
+    } catch (e) {
+      emit(state.copyWith(isSearching: false, error: e.toString()));
+    }
+  }
+
   Future<void> cancelMatching() async {
     _cancelAIFallbackTimer();
     await _service.leaveQueue();
@@ -57,18 +73,17 @@ class MatchingCubit extends Cubit<MatchingState> {
     if (room.status == 'completed') {
       // Call completed — preserve room for navigation side-effect then reset
       _service.stopListeningRoomStatus();
-      emit(state.copyWith(
-        isSearching: false,
-        currentRoom: room.copyWith(status: 'completed'),
-      ));
+      emit(
+        state.copyWith(
+          isSearching: false,
+          currentRoom: room.copyWith(status: 'completed'),
+        ),
+      );
       return;
     }
 
     // Active / matched room
-    emit(state.copyWith(
-      isSearching: false,
-      currentRoom: room,
-    ));
+    emit(state.copyWith(isSearching: false, currentRoom: room));
 
     _service.listenRoomStatus(room.roomId);
   }
@@ -103,8 +118,7 @@ class MatchingCubit extends Cubit<MatchingState> {
     await _service.leaveQueue();
 
     // Works in both api mode (real user id) and mock mode ('mock-user')
-    final userId =
-        Supabase.instance.client.auth.currentUser?.id ?? 'mock-user';
+    final userId = Supabase.instance.client.auth.currentUser?.id ?? 'mock-user';
 
     final aiRoom = await _service.createAIRoom(userId);
 

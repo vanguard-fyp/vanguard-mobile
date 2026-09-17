@@ -1,162 +1,131 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:lottie/lottie.dart';
+import 'package:geolocator/geolocator.dart';
 
-import 'package:vanguard_mobile/data/model/weather.dart';
 import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
+import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
 import 'package:vanguard_mobile/domain/location/location_cubit.dart';
 import 'package:vanguard_mobile/domain/weather/weather_cubit.dart';
 import 'package:vanguard_mobile/presentation/layout/user_home/panic_overlay.dart';
-import 'package:vanguard_mobile/presentation/widgets/cards/status_card.dart';
-import 'package:vanguard_mobile/presentation/widgets/cards/warning_card.dart';
-import 'package:vanguard_mobile/presentation/widgets/grid/disaster_grid.dart';
-import 'package:vanguard_mobile/presentation/widgets/tiles/weather_tile.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/home_greeting_header.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/quick_actions_row.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/safety_tips_carousel.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/sos_action_sheet.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/sos_hero_card.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/trending_incidents_section.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  static const double _pagePadding = 16;
+
+  @override
+  void initState() {
+    super.initState();
+    // The incident feed isn't auto-loaded at app start, so kick it off here.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadIncidents());
+  }
+
+  Future<void> _loadIncidents() async {
+    Position? pos;
+    try {
+      pos =
+          await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition();
+    } catch (_) {
+      pos = null;
+    }
+    if (!mounted) return;
+    await context.read<IncidentFeedCubit>().loadFeed(pos);
+  }
+
+  Future<void> _refresh() async {
+    context.read<LocationCubit>().load();
+    await Future.wait([
+      context.read<WeatherCubit>().loadNearby(),
+      _loadIncidents(),
+    ]);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final status = context.select<HomeCubit, EqStatus>((cubit) => cubit.state.eqStatus);
+    final panicMode = context.select<HomeCubit, bool>((c) => c.state.panicMode);
+    final palette = HomePalette.of(context);
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Image.asset(
-              'assets/logo/zowe_logo.png',
-              fit: BoxFit.cover,
-              height: 45,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'Vanguard',
-              style: TextStyle(
-                fontSize: 30,
-                fontWeight: FontWeight.bold,
-                fontFamily: GoogleFonts.dancingScript().fontFamily,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search),
-            onPressed: () {
-              context.push('/search-disaster?query=');
-            },
-            tooltip: "Search Disaster, Location, Status",
-          ),
-        ],
-
-        // backgroundColor: Colors.transparent,
-        // elevation: 0,
-        // scrolledUnderElevation: 0,
-      ),
+      backgroundColor: palette.background,
       body: Stack(
         children: [
-          /// =======================
-          /// MAIN UI
-          /// =======================
-          RefreshIndicator(
-            onRefresh: () async {
-              await context.read<LocationCubit>().load();
-            },
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                16 + kToolbarHeight + MediaQuery.of(context).padding.top,
-                16,
-                16,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          SafeArea(
+            bottom: false,
+            child: RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(top: 12, bottom: 110),
                 children: [
-                  StatusCard(status: status),
-                  const SizedBox(height: 16),
-                  const WarningCard(),
-                  const SizedBox(height: 15),
-                  // TextField(
-                  //   onTap: () {
-                  //     context.push('/search-disaster?query=');
-                  //   },
-                  //   decoration: InputDecoration(
-                  //     hintText: 'Search Disaster, Location, Status',
-                  //     prefixIcon: const Icon(Icons.search),
-                  //     filled: true,
-                  //     fillColor: Colors.blue.shade100.withValues(alpha: 0.15),
-                  //     border: OutlineInputBorder(
-                  //       borderRadius: BorderRadius.circular(30),
-                  //       borderSide: BorderSide.none,
-                  //     ),
-                  //   ),
-                  // ),
-                  // const SizedBox(height: 20),
-                  Text(
-                    'Disaster Guide',
-                    style: Theme.of(context).textTheme.titleMedium!.copyWith(
-                      fontWeight: FontWeight.bold,
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      _pagePadding,
+                      0,
+                      _pagePadding,
+                      0,
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  const DisasterGrid(),
-                  const SizedBox(height: 20),
-                  Text(
-                    'Weather Forecast',
-                    style: Theme.of(context).textTheme.titleMedium!.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  BlocBuilder<WeatherCubit, AsyncState<List<WeatherInfo>>>(
-                    builder: (context, weatherAsync) {
-                      final weatherList = weatherAsync.data;
-                      if (weatherAsync.isLoading) {
-                        return Column(
-                          children: [
-                            const SizedBox(height: 10),
-                            Center(
-                              child: Lottie.asset(
-                                'assets/lottie/loading.json',
-                                width: 100,
-                                height: 100,
-                              ),
-                            ),
-                          ],
-                        );
-                      }
-                      if (weatherList == null || weatherList.isEmpty) {
-                        return const Text('Weather unavailable');
-                      }
-                      return SizedBox(
-                        height: 140,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: weatherList.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 12),
-                          itemBuilder: (context, index) =>
-                              WeatherTile(weather: weatherList[index]),
-                        ),
-                      );
-                    },
+                    child: HomeGreetingHeader(),
                   ),
                   const SizedBox(height: 20),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: _pagePadding,
+                    ),
+                    child: SosHeroCard(
+                      onActivate: () => showSosActionSheet(context),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: _pagePadding),
+                    child: _SectionTitle('Quick Actions'),
+                  ),
+                  const SizedBox(height: 12),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: _pagePadding),
+                    child: QuickActionsRow(),
+                  ),
+                  const SizedBox(height: 26),
+                  const SafetyTipsCarousel(pagePadding: _pagePadding),
+                  const SizedBox(height: 26),
+                  const TrendingIncidentsSection(pagePadding: _pagePadding),
                 ],
               ),
             ),
           ),
-
-          /// =======================
-          /// PANIC MODE OVERLAY
-          /// =======================
-          context.select<HomeCubit, bool>((cubit) => cubit.state.panicMode)
-              ? const PanicOverlay()
-              : const SizedBox(),
+          if (panicMode) const PanicOverlay(),
         ],
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.w800,
+        color: HomePalette.of(context).ink,
       ),
     );
   }

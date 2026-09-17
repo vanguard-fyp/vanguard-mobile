@@ -1,22 +1,52 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:flutter_polyline_points/flutter_polyline_points.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' hide MapType;
 import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-class MapPage extends StatefulWidget {
+import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
+import 'package:vanguard_mobile/core/theme/severity_colors.dart';
+import 'package:vanguard_mobile/data/model/affected_area.dart';
+import 'package:vanguard_mobile/data/model/evacuation_route.dart';
+import 'package:vanguard_mobile/data/model/local_incident.dart';
+import 'package:vanguard_mobile/data/model/map_poi.dart';
+import 'package:vanguard_mobile/domain/map/map_data_cubit.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/presentation/widgets/map/affected_area_sheet.dart';
+import 'package:vanguard_mobile/presentation/widgets/map/evacuation_route_sheet.dart';
+import 'package:vanguard_mobile/presentation/widgets/map/layer_toggle_panel.dart';
+import 'package:vanguard_mobile/presentation/widgets/map/poi_bottom_sheet.dart';
+
+/// Public entry point for the Map tab.
+///
+/// Provides a [MapDataCubit] so the page works standalone. Once the cubit is
+/// registered globally in `main.dart` (Group 13) this local provider can be
+/// removed in favour of the ancestor provider.
+class MapPage extends StatelessWidget {
   const MapPage({super.key});
 
   @override
-  State<MapPage> createState() => _MapPageState();
+  Widget build(BuildContext context) {
+    // MapDataCubit is provided globally in main.dart.
+    return const MapView();
+  }
 }
 
-class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
+class MapView extends StatefulWidget {
+  const MapView({super.key});
+
+  @override
+  State<MapView> createState() => _MapViewState();
+}
+
+class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   final Completer<GoogleMapController> _controller = Completer();
   GoogleMapController? _mapController;
   Position? _currentPosition;
@@ -28,8 +58,8 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
   final Set<Polyline> _polylines = {};
   StreamSubscription<Position>? _positionStreamSubscription;
 
-  final bool _showResourceCenters = true;
-  String? _selectedResourceType;
+  // Route request timeout guard (Req 2 — Shelter routing).
+  static const Duration _routeTimeout = Duration(seconds: 10);
 
   @override
   bool get wantKeepAlive => true;
@@ -37,6 +67,8 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
   @override
   void initState() {
     super.initState();
+    // Load POIs and active incidents as soon as the page mounts.
+    context.read<MapDataCubit>().loadMapData();
     _initializeLocation();
   }
 
@@ -47,112 +79,79 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
     super.dispose();
   }
 
+  // ── Location bootstrap ────────────────────────────────────────────────────
+
   Future<void> _initializeLocation() async {
+    Position? position;
     try {
-      // Check if location services are enabled
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-
-      if (!serviceEnabled) {
-        setState(() {
-          _errorMessage = 'Location services are disabled. Please enable them.';
-          _isLoading = false;
-        });
-        return;
-      }
-
-      // Check location permissions
-      LocationPermission permission = await Geolocator.checkPermission();
-
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-
+      if (serviceEnabled) {
+        LocationPermission permission = await Geolocator.checkPermission();
         if (permission == LocationPermission.denied) {
-          setState(() {
-            _errorMessage =
-                'Location permission denied. Please grant permission in settings.';
-            _isLoading = false;
-          });
-          return;
+          permission = await Geolocator.requestPermission();
+        }
+        if (permission != LocationPermission.denied &&
+            permission != LocationPermission.deniedForever) {
+          position = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              timeLimit: Duration(seconds: 6),
+            ),
+          );
         }
       }
+    } catch (_) {}
 
-      if (permission == LocationPermission.deniedForever) {
-        setState(() {
-          _errorMessage =
-              'Location permissions are permanently denied. Please enable in settings.';
-          _isLoading = false;
-        });
-        return;
-      }
+    // Fallback default coordinates (Shah Alam / Klang Valley) if GPS is offline or unpermitted
+    position ??= Position(
+      latitude: 3.0738,
+      longitude: 101.5183,
+      timestamp: DateTime.now(),
+      accuracy: 100.0,
+      altitude: 0.0,
+      altitudeAccuracy: 0.0,
+      heading: 0.0,
+      headingAccuracy: 0.0,
+      speed: 0.0,
+      speedAccuracy: 0.0,
+    );
 
-      // Get current position with timeout
-      Position position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 10),
+    if (mounted) {
+      setState(() {
+        _currentPosition = position;
+        _isLoading = false;
+        _errorMessage = null;
+        _addCurrentLocationMarker();
+      });
+
+      _getAddressFromCoordinates();
+
+      _mapController?.animateCamera(
+        CameraUpdate.newLatLngZoom(
+          LatLng(position.latitude, position.longitude),
+          14,
         ),
       );
 
-      if (mounted) {
-        setState(() {
-          _currentPosition = position;
-          _isLoading = false;
-          _addCurrentLocationMarker();
-        });
-
-        // Get address for current location
-        _getAddressFromCoordinates();
-
-        // Move map to current location immediately
-        _mapController?.animateCamera(
-          CameraUpdate.newLatLngZoom(
-            LatLng(position.latitude, position.longitude),
-            15,
-          ),
-        );
-
-        // Load nearby resource centers
-        _loadResourceCenters();
-
-        // Start real-time location updates
-        _startLocationUpdates();
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage =
-              'Error getting location: $e\n\nPlease check permissions in Settings.';
-          _isLoading = false;
-        });
-      }
+      _startLocationUpdates();
     }
   }
 
   void _startLocationUpdates() {
     const LocationSettings locationSettings = LocationSettings(
       accuracy: LocationAccuracy.high,
-      distanceFilter: 10, // Update every 10 meters
+      distanceFilter: 10,
     );
 
     _positionStreamSubscription =
-        Geolocator.getPositionStream(locationSettings: locationSettings).listen(
-          (Position position) {
-            setState(() {
-              _currentPosition = position;
-              _addCurrentLocationMarker();
+        Geolocator.getPositionStream(locationSettings: locationSettings)
+            .listen((Position position) {
+              setState(() {
+                _currentPosition = position;
+                _addCurrentLocationMarker();
+              });
+              _getAddressFromCoordinates();
             });
-
-            // Get updated address
-            _getAddressFromCoordinates();
-
-            // Animate camera to new position
-            _mapController?.animateCamera(
-              CameraUpdate.newLatLng(
-                LatLng(position.latitude, position.longitude),
-              ),
-            );
-          },
-        );
   }
 
   void _addCurrentLocationMarker() {
@@ -161,17 +160,15 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
     final marker = Marker(
       markerId: const MarkerId('current_location'),
       position: LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
-      icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue),
+      icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
       infoWindow: const InfoWindow(
         title: 'Your Location',
         snippet: 'You are here',
       ),
     );
 
-    setState(() {
-      _markers.removeWhere((m) => m.markerId.value == 'current_location');
-      _markers.add(marker);
-    });
+    _markers.removeWhere((m) => m.markerId.value == 'current_location');
+    _markers.add(marker);
   }
 
   Future<void> _getAddressFromCoordinates() async {
@@ -194,269 +191,359 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
         });
       }
     } catch (e) {
-      // Silently fail - address is optional
+      // Address is optional — fail silently.
     }
   }
 
-  // Get icon for resource type
-  IconData _getResourceIcon(String type) {
-    switch (type) {
-      case 'hospital':
-        return Icons.local_hospital;
+  // ── Marker building from MapDataCubit ─────────────────────────────────────
+
+  /// Normalises a raw POI category into its layer key
+  /// (`Shelter`, `Hospital`, `LogisticsHub`, `RoadClosure`).
+  String _layerKeyForCategory(String category) {
+    switch (category.toLowerCase().replaceAll(' ', '')) {
       case 'shelter':
-        return Icons.home;
-      case 'fire_station':
-        return Icons.local_fire_department;
-      case 'police_station':
-        return Icons.local_police;
-      case 'food_bank':
-        return Icons.restaurant;
-      case 'community_center':
-        return Icons.people;
-      default:
-        return Icons.place;
-    }
-  }
-
-  // Get color for resource type
-  Color _getResourceColor(String type) {
-    switch (type) {
+        return 'Shelter';
       case 'hospital':
-        return Colors.red;
-      case 'shelter':
-        return Colors.orange;
-      case 'fire_station':
-        return Colors.deepOrange;
-      case 'police_station':
-        return Colors.blue;
-      case 'food_bank':
-        return Colors.green;
-      case 'community_center':
-        return Colors.purple;
+        return 'Hospital';
+      case 'logisticshub':
+        return 'LogisticsHub';
+      case 'roadclosure':
+        return 'RoadClosure';
       default:
-        return Colors.grey;
+        return category;
     }
   }
 
-  // Create custom marker from icon
-  Future<BitmapDescriptor> _createCustomMarker(
-    IconData iconData,
-    Color color,
-  ) async {
-    // For now, use default markers with hue
-    // You can implement custom icon rendering here if needed
-    final hue = _colorToHue(color);
-    return BitmapDescriptor.defaultMarkerWithHue(hue);
+  double _poiHue(String layerKey) {
+    switch (layerKey) {
+      case 'Shelter':
+        return BitmapDescriptor.hueGreen;
+      case 'Hospital':
+        return BitmapDescriptor.hueAzure;
+      case 'LogisticsHub':
+        return BitmapDescriptor.hueOrange;
+      case 'RoadClosure':
+        return BitmapDescriptor.hueRed;
+      default:
+        return BitmapDescriptor.hueYellow;
+    }
   }
 
-  // Convert color to hue
-  double _colorToHue(Color color) {
-    if (color == Colors.red) return BitmapDescriptor.hueRed;
-    if (color == Colors.orange) return BitmapDescriptor.hueOrange;
-    if (color == Colors.blue) return BitmapDescriptor.hueBlue;
-    if (color == Colors.green) return BitmapDescriptor.hueGreen;
-    if (color == Colors.purple) return BitmapDescriptor.hueViolet;
-    if (color == Colors.deepOrange) return BitmapDescriptor.hueRose;
-    return BitmapDescriptor.hueYellow;
+  double _incidentHue(String severity) {
+    switch (severity.toLowerCase().trim()) {
+      case 'critical':
+        return BitmapDescriptor.hueRed;
+      case 'high':
+        return BitmapDescriptor.hueOrange;
+      case 'medium':
+        return BitmapDescriptor.hueYellow;
+      case 'low':
+        return BitmapDescriptor.hueGreen;
+      default:
+        return BitmapDescriptor.hueRose;
+    }
   }
 
-  // Load nearby resource centers
-  Future<void> _loadResourceCenters() async {
-    if (_currentPosition == null) return;
+  bool _isActiveShelter(MapPoi poi) {
+    return _layerKeyForCategory(poi.category) == 'Shelter' &&
+        poi.status.toLowerCase().contains('active');
+  }
 
-    try {
-      final supabase = Supabase.instance.client;
+  /// Rebuilds the POI + incident markers from cubit state, respecting the
+  /// visible-layer toggles. Current-location marker is preserved.
+  Set<Marker> _buildDataMarkers(MapDataState state) {
+    final markers = <Marker>{};
 
-      final response = await supabase.rpc(
-        'get_nearby_resource_centers',
-        params: {
-          'user_lat': _currentPosition!.latitude,
-          'user_lng': _currentPosition!.longitude,
-          'radius_km': 10.0,
-          if (_selectedResourceType != null)
-            'center_type': _selectedResourceType,
-        },
+    for (final poi in state.pois) {
+      final layerKey = _layerKeyForCategory(poi.category);
+      if (!state.visibleLayers.contains(layerKey)) continue;
+
+      markers.add(
+        Marker(
+          markerId: MarkerId('poi_${poi.id}'),
+          position: LatLng(poi.lat, poi.lng),
+          icon: BitmapDescriptor.defaultMarkerWithHue(_poiHue(layerKey)),
+          infoWindow: InfoWindow(title: poi.name, snippet: poi.category),
+          onTap: () => _onPoiTapped(poi),
+        ),
       );
+    }
 
-      if (mounted && _showResourceCenters && response != null) {
-        final List<Marker> newMarkers = [];
+    if (state.visibleLayers.contains('incidents')) {
+      for (final incident in state.activeIncidents) {
+        final lat = incident.lat;
+        final lng = incident.lng;
+        if (lat == null || lng == null) continue;
 
-        for (var center in response) {
-          final type = center['type'] as String;
-          final color = _getResourceColor(type);
-          final icon = await _createCustomMarker(_getResourceIcon(type), color);
-
-          final marker = Marker(
-            markerId: MarkerId('resource_${center['id']}'),
-            position: LatLng(
-              center['latitude'] as double,
-              center['longitude'] as double,
+        markers.add(
+          Marker(
+            markerId: MarkerId('incident_${incident.id}'),
+            position: LatLng(lat, lng),
+            icon: BitmapDescriptor.defaultMarkerWithHue(
+              _incidentHue(incident.severity),
             ),
-            icon: icon,
             infoWindow: InfoWindow(
-              title: center['name'] as String,
-              snippet:
-                  '${_getTypeLabel(type)} • ${(center['distance_km'] as double).toStringAsFixed(1)} km away',
+              title: incident.title,
+              snippet: '${incident.type} • ${incident.severity}',
             ),
-            onTap: () => _showResourceDetails(center),
-          );
-
-          newMarkers.add(marker);
-        }
-
-        // Add all markers at once
-        if (mounted) {
-          setState(() {
-            // Keep current location marker and add resource markers
-            _markers.removeWhere(
-              (m) => m.markerId.value.startsWith('resource_'),
-            );
-            _markers.addAll(newMarkers);
-          });
-        }
-      }
-    } catch (e) {
-      // Log error for debugging
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error loading resource centers: ${e.toString()}'),
-            duration: const Duration(seconds: 2),
+            onTap: () => _onIncidentTapped(incident),
           ),
         );
       }
     }
+
+    return markers;
   }
 
-  // Show resource center details
-  void _showResourceDetails(Map<String, dynamic> center) {
-    final theme = Theme.of(context).colorScheme;
+  /// Merges the current-location marker with the cubit-derived data markers.
+  Set<Marker> _allMarkers(MapDataState state) {
+    return {..._markers, ..._buildDataMarkers(state)};
+  }
 
+  // ── Affected areas / evacuation routes ────────────────────────────────────
+
+  double _severityFillOpacity(String severity) {
+    switch (severity.toLowerCase().trim()) {
+      case 'critical':
+        return 0.30;
+      case 'high':
+        return 0.24;
+      case 'medium':
+        return 0.18;
+      default:
+        return 0.14;
+    }
+  }
+
+  Set<Polygon> _buildAffectedPolygons(MapDataState state) {
+    if (!state.visibleLayers.contains('affectedAreas')) return const {};
+    final polygons = <Polygon>{};
+    for (final area in state.affectedAreas) {
+      if (!area.isCircle && area.polygon.length >= 3) {
+        final color = severityColor(context, area.severity);
+        polygons.add(
+          Polygon(
+            polygonId: PolygonId('area_${area.id}'),
+            points: area.polygon
+                .map((p) => LatLng(p.lat, p.lng))
+                .toList(growable: false),
+            strokeColor: color,
+            strokeWidth: 2,
+            fillColor: color.withValues(
+              alpha: _severityFillOpacity(area.severity),
+            ),
+            consumeTapEvents: true,
+            onTap: () => _onAffectedAreaTapped(area),
+          ),
+        );
+      }
+    }
+    return polygons;
+  }
+
+  Set<Circle> _buildAffectedCircles(MapDataState state) {
+    if (!state.visibleLayers.contains('affectedAreas')) return const {};
+    final circles = <Circle>{};
+    for (final area in state.affectedAreas) {
+      if (area.isCircle && area.radiusMeters != null) {
+        final color = severityColor(context, area.severity);
+        circles.add(
+          Circle(
+            circleId: CircleId('area_${area.id}'),
+            center: LatLng(area.centerLat!, area.centerLng!),
+            radius: area.radiusMeters!,
+            strokeColor: color,
+            strokeWidth: 2,
+            fillColor: color.withValues(
+              alpha: _severityFillOpacity(area.severity),
+            ),
+            consumeTapEvents: true,
+            onTap: () => _onAffectedAreaTapped(area),
+          ),
+        );
+      }
+    }
+    return circles;
+  }
+
+  Color _routeColor(String? safetyLevel) {
+    final sem = AppSemanticColors.of(context);
+    switch (safetyLevel?.toLowerCase().trim()) {
+      case 'safe':
+        return sem.success;
+      case 'avoid':
+        return Theme.of(context).colorScheme.error;
+      case 'caution':
+      default:
+        return sem.warning;
+    }
+  }
+
+  /// Merges the manual shelter route with the AI evacuation routes.
+  Set<Polyline> _allPolylines(MapDataState state) {
+    final lines = <Polyline>{..._polylines};
+    if (state.visibleLayers.contains('evacRoutes')) {
+      for (final route in state.evacuationRoutes) {
+        if (route.points.length < 2) continue;
+        lines.add(
+          Polyline(
+            polylineId: PolylineId('evac_${route.id}'),
+            points: route.points
+                .map((p) => LatLng(p.lat, p.lng))
+                .toList(growable: false),
+            color: _routeColor(route.safetyLevel),
+            width: 5,
+            patterns: [PatternItem.dash(30), PatternItem.gap(12)],
+            consumeTapEvents: true,
+            onTap: () => _onEvacRouteTapped(route),
+          ),
+        );
+      }
+    }
+    return lines;
+  }
+
+  void _onAffectedAreaTapped(AffectedArea area) {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) => Padding(
+      builder: (_) => AffectedAreaSheet(area: area),
+    );
+  }
+
+  void _onEvacRouteTapped(EvacuationRoute route) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => EvacuationRouteSheet(route: route),
+    );
+  }
+
+  // ── Marker tap handlers ───────────────────────────────────────────────────
+
+  void _onPoiTapped(MapPoi poi) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => PoiBottomSheet(poi: poi),
+    );
+
+    // Active shelters offer an in-map route from the current location.
+    if (_isActiveShelter(poi)) {
+      _drawRoute(LatLng(poi.lat, poi.lng));
+    }
+  }
+
+  void _onIncidentTapped(LocalIncident incident) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final badgeColor = severityColor(context, incident.severity);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => Padding(
         padding: EdgeInsets.only(
-          bottom:
-              MediaQuery.of(context).viewInsets.bottom +
-              20, // Add extra padding for bottom nav
+          bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 24,
         ),
-        child: Container(
-          padding: const EdgeInsets.all(20),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header with icon
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Text(
+                incident.title.isNotEmpty ? incident.title : 'Incident',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
-                      color: _getResourceColor(
-                        center['type'] as String,
-                      ).withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
+                      color: badgeColor.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(20),
                     ),
-                    child: Icon(
-                      _getResourceIcon(center['type'] as String),
-                      color: _getResourceColor(center['type'] as String),
-                      size: 32,
+                    child: Text(
+                      incident.severity.isNotEmpty
+                          ? incident.severity
+                          : 'Unknown',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: badgeColor,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          center['name'] as String,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _getTypeLabel(center['type'] as String),
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.grey[600],
-                          ),
-                        ),
-                      ],
+                  const SizedBox(width: 8),
+                  Text(
+                    incident.type,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: cs.onSurfaceVariant,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-
-              // Details
-              if (center['address'] != null) ...[
-                _buildDetailRow(Icons.location_on, center['address'] as String),
-                const SizedBox(height: 12),
-              ],
-              if (center['phone'] != null) ...[
-                _buildDetailRow(Icons.phone, center['phone'] as String),
-                const SizedBox(height: 12),
-              ],
-              _buildDetailRow(
-                Icons.directions,
-                '${(center['distance_km'] as double).toStringAsFixed(1)} km away',
+              const SizedBox(height: 16),
+              _incidentDetailRow(
+                context,
+                Icons.people_alt_rounded,
+                'Affected population',
+                incident.affectedPopulation?.toString() ?? 'Not available',
               ),
-              if (center['capacity'] != null) ...[
-                const SizedBox(height: 12),
-                _buildDetailRow(
-                  Icons.people,
-                  'Capacity: ${center['capacity']}',
+              const SizedBox(height: 12),
+              _incidentDetailRow(
+                context,
+                Icons.priority_high_rounded,
+                'AI priority score',
+                incident.aiPriorityScore != null
+                    ? '${incident.aiPriorityScore} / 100'
+                    : 'Not available',
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    context.push('/incidents/${incident.id}');
+                  },
+                  icon: const Icon(Icons.open_in_new_rounded),
+                  label: const Text('View Details'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: cs.primary,
+                    foregroundColor: cs.onPrimary,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
                 ),
-              ],
-              const SizedBox(height: 20),
-
-              // Action buttons
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        _drawRoute(
-                          LatLng(
-                            center['latitude'] as double,
-                            center['longitude'] as double,
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.route),
-                      label: const Text('Show Route'),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        _navigateToLocation(
-                          center['latitude'] as double,
-                          center['longitude'] as double,
-                          center['name'] as String,
-                        );
-                      },
-                      icon: const Icon(Icons.navigation),
-                      label: const Text('Navigate'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: theme.primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),
@@ -465,71 +552,225 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
     );
   }
 
-  // Build detail row
-  Widget _buildDetailRow(IconData icon, String text) {
+  Widget _incidentDetailRow(
+    BuildContext context,
+    IconData icon,
+    String label,
+    String value,
+  ) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 20, color: Colors.grey[600]),
+        Icon(icon, size: 20, color: cs.onSurfaceVariant),
         const SizedBox(width: 12),
-        Expanded(child: Text(text, style: const TextStyle(fontSize: 15))),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(value, style: theme.textTheme.bodyLarge),
+            ],
+          ),
+        ),
       ],
     );
   }
 
-  // Navigate to location using external map app
-  void _navigateToLocation(double lat, double lng, String name) async {
-    // This will open the location in the device's default map app
-    // For iOS: Apple Maps
-    // For Android: Google Maps
+  // ── Layer panel & refresh ────────────────────────────────────────────────
 
-
-    // You can also use url_launcher package for better control:
-    // final uri = Uri.parse(url);
-    // if (await canLaunchUrl(uri)) {
-    //   await launchUrl(uri, mode: LaunchMode.externalApplication);
-    // }
-
-    // For now, just show the route on the map
-    _drawRoute(LatLng(lat, lng));
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Showing route to $name'),
-        action: SnackBarAction(
-          label: 'Open Maps',
-          onPressed: () {
-            // Open external maps app
-          },
-        ),
+  void _openLayerPanel() {
+    final cubit = context.read<MapDataCubit>();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
+      builder: (_) =>
+          BlocProvider.value(value: cubit, child: const LayerTogglePanel()),
     );
   }
 
-  // Get type label
-  String _getTypeLabel(String type) {
-    switch (type) {
-      case 'hospital':
-        return 'Hospital';
-      case 'shelter':
-        return 'Shelter';
-      case 'fire_station':
-        return 'Fire Station';
-      case 'police_station':
-        return 'Police Station';
-      case 'food_bank':
-        return 'Food Bank';
-      case 'community_center':
-        return 'Community Center';
-      default:
-        return type;
+  void _openShelterDirectory(MapDataState state) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final shelters = state.pois
+        .where((p) => _layerKeyForCategory(p.category) == 'Shelter')
+        .toList();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.55,
+          minChildSize: 0.35,
+          maxChildSize: 0.85,
+          expand: false,
+          builder: (_, scrollController) {
+            return Column(
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(top: 12, bottom: 12),
+                    decoration: BoxDecoration(
+                      color: cs.onSurfaceVariant.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                  child: Row(
+                    children: [
+                      Icon(Icons.night_shelter_rounded, color: cs.primary),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Nearby Evacuation Shelters',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: cs.primaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${shelters.length} Found',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: cs.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(),
+                Expanded(
+                  child: shelters.isEmpty
+                      ? Center(
+                          child: Text(
+                            'No relief shelters located in active layer.\nCheck Map Layers toggle.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: cs.onSurfaceVariant),
+                          ),
+                        )
+                      : ListView.separated(
+                          controller: scrollController,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          itemCount: shelters.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
+                            final s = shelters[index];
+                            double? distKm;
+                            if (_currentPosition != null) {
+                              final distMeters = Geolocator.distanceBetween(
+                                _currentPosition!.latitude,
+                                _currentPosition!.longitude,
+                                s.lat,
+                                s.lng,
+                              );
+                              distKm = distMeters / 1000.0;
+                            }
+                            final capacityStr = s.capacityMax != null
+                                ? 'Cap: ${s.capacityCurrent ?? 0}/${s.capacityMax}'
+                                : 'Active Shelter';
+                            return Card(
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                side: BorderSide(
+                                  color: cs.outlineVariant.withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.15),
+                                  child: const Icon(
+                                    Icons.night_shelter_rounded,
+                                    color: Color(0xFF10B981),
+                                  ),
+                                ),
+                                title: Text(
+                                  s.name,
+                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                subtitle: Text(
+                                  '${s.status} • $capacityStr'
+                                  '${distKm != null ? ' • ${distKm.toStringAsFixed(1)} km' : ''}',
+                                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                                ),
+                                trailing: IconButton(
+                                  icon: const Icon(Icons.directions_rounded, color: Color(0xFF2563EB)),
+                                  tooltip: 'Route to Shelter',
+                                  onPressed: () {
+                                    Navigator.pop(ctx);
+                                    _drawRoute(LatLng(s.lat, s.lng));
+                                  },
+                                ),
+                                onTap: () {
+                                  Navigator.pop(ctx);
+                                  _mapController?.animateCamera(
+                                    CameraUpdate.newLatLngZoom(
+                                      LatLng(s.lat, s.lng),
+                                      16,
+                                    ),
+                                  );
+                                  _onPoiTapped(s);
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _refreshMapData() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final cubit = context.read<MapDataCubit>();
+    await cubit.refresh();
+    if (!mounted) return;
+    final error = cubit.state.error;
+    if (error != null) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Failed to refresh map data: $error'),
+          duration: const Duration(seconds: 3),
+        ),
+      );
     }
   }
+
+  // ── Map lifecycle ─────────────────────────────────────────────────────────
 
   void _onMapCreated(GoogleMapController controller) {
     if (!_controller.isCompleted) {
       _controller.complete(controller);
       _mapController = controller;
-      // Immediately move to current location if available
       if (_currentPosition != null) {
         Future.delayed(const Duration(milliseconds: 100), () {
           _mapController?.animateCamera(
@@ -554,7 +795,11 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
     }
   }
 
-  // Draw route between current location and destination using Routes API v2
+  // ── Routing (preserved from original implementation) ───────────────────────
+
+  /// Draws a route from the current location to [destination] via Routes API
+  /// v2. If the request fails or exceeds [_routeTimeout], the partial overlay
+  /// is removed and an error SnackBar is shown.
   Future<void> _drawRoute(LatLng destination) async {
     if (_currentPosition == null) return;
 
@@ -562,6 +807,9 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
       _currentPosition!.latitude,
       _currentPosition!.longitude,
     );
+
+    // Capture the route colour before any async gap.
+    final routeColor = Theme.of(context).colorScheme.primary;
 
     try {
       final apiKey = dotenv.env['GOOGLE_MAPS_API_KEY'];
@@ -579,7 +827,6 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
         return;
       }
 
-      // Use Routes API v2
       final url = Uri.parse(
         'https://routes.googleapis.com/directions/v2:computeRoutes',
       );
@@ -613,16 +860,17 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
         'units': 'METRIC',
       };
 
-      final response = await http.post(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Goog-Api-Key': apiKey,
-          'X-Goog-FieldMask':
-              'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline',
-        },
-        body: json.encode(requestBody),
-      );
+      final response = await http
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': apiKey,
+              'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline',
+            },
+            body: json.encode(requestBody),
+          )
+          .timeout(_routeTimeout);
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -630,19 +878,16 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
         if (data['routes'] != null && (data['routes'] as List).isNotEmpty) {
           final route = data['routes'][0];
 
-          // Check if polyline exists
           if (route['polyline'] == null ||
               route['polyline']['encodedPolyline'] == null) {
             _drawSimpleRoute(origin, destination);
             return;
           }
 
-          // Get the encoded polyline from Routes API v2
           final encodedPolyline =
               route['polyline']['encodedPolyline'] as String;
           final decodedPoints = PolylinePoints.decodePolyline(encodedPolyline);
 
-          // Convert to LatLng
           final List<LatLng> polylineCoordinates = decodedPoints
               .map((point) => LatLng(point.latitude, point.longitude))
               .toList();
@@ -652,17 +897,14 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
             return;
           }
 
-          // Get distance and duration
           final distanceMeters = route['distanceMeters'] as int;
           final durationString = route['duration'] as String;
           final durationSeconds = int.parse(durationString.replaceAll('s', ''));
 
-          // Format distance
           final distance = distanceMeters >= 1000
               ? '${(distanceMeters / 1000).toStringAsFixed(1)} km'
               : '$distanceMeters m';
 
-          // Format duration
           final duration = durationSeconds >= 3600
               ? '${(durationSeconds / 3600).toStringAsFixed(0)} hr ${((durationSeconds % 3600) / 60).toStringAsFixed(0)} min'
               : '${(durationSeconds / 60).toStringAsFixed(0)} min';
@@ -670,7 +912,7 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
           final polyline = Polyline(
             polylineId: const PolylineId('route'),
             points: polylineCoordinates,
-            color: Colors.blue,
+            color: routeColor,
             width: 5,
           );
 
@@ -679,10 +921,8 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
             _polylines.add(polyline);
           });
 
-          // Adjust camera to show entire route
           _fitRouteBounds(origin, destination);
 
-          // Show route info
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -692,7 +932,6 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
             );
           }
         } else {
-          // No routes found
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -704,11 +943,12 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
           _drawSimpleRoute(origin, destination);
         }
       } else {
-        // API error
         final errorData = json.decode(response.body);
         final errorMessage =
             errorData['error']?['message'] ?? 'API request failed';
 
+        // Remove any partial overlay on failure.
+        setState(() => _polylines.clear());
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -719,8 +959,19 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
         }
         _drawSimpleRoute(origin, destination);
       }
+    } on TimeoutException {
+      // Route request exceeded 10 s — remove partial overlay and report.
+      setState(() => _polylines.clear());
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Route request timed out. Please try again.'),
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
     } catch (e) {
-      // Exception occurred
+      setState(() => _polylines.clear());
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -733,13 +984,10 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
     }
   }
 
-  // Fallback to simple route if API fails
   void _drawSimpleRoute(LatLng origin, LatLng destination) {
     final List<LatLng> polylineCoordinates = [];
-
     polylineCoordinates.add(origin);
 
-    // Add intermediate points
     final latDiff = destination.latitude - origin.latitude;
     final lngDiff = destination.longitude - origin.longitude;
 
@@ -755,10 +1003,11 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
 
     polylineCoordinates.add(destination);
 
+    final theme = Theme.of(context).colorScheme;
     final polyline = Polyline(
       polylineId: const PolylineId('route'),
       points: polylineCoordinates,
-      color: Colors.blue,
+      color: theme.primary,
       width: 5,
       patterns: [PatternItem.dash(20), PatternItem.gap(10)],
     );
@@ -771,7 +1020,6 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
     _fitRouteBounds(origin, destination);
   }
 
-  // Fit camera bounds to show entire route
   void _fitRouteBounds(LatLng origin, LatLng destination) {
     final bounds = LatLngBounds(
       southwest: LatLng(
@@ -792,15 +1040,15 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
       ),
     );
 
-    _mapController?.animateCamera(
-      CameraUpdate.newLatLngBounds(bounds, 100), // 100 pixels padding
-    );
+    _mapController?.animateCamera(CameraUpdate.newLatLngBounds(bounds, 100));
   }
+
+  // ── Build ───────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     super.build(context); // Required for AutomaticKeepAliveClientMixin
-    final theme = Theme.of(context).colorScheme;
+    final cs = Theme.of(context).colorScheme;
 
     if (_isLoading) {
       return Scaffold(
@@ -809,7 +1057,7 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              CircularProgressIndicator(color: theme.primary),
+              CircularProgressIndicator(color: cs.primary),
               const SizedBox(height: 16),
               const Text('Getting your location...'),
             ],
@@ -825,12 +1073,12 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.error_outline, size: 64, color: theme.error),
+              Icon(Icons.error_outline, size: 64, color: cs.error),
               const SizedBox(height: 16),
               Text(
                 _errorMessage!,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: theme.error),
+                style: TextStyle(color: cs.error),
               ),
               const SizedBox(height: 16),
               ElevatedButton(
@@ -859,7 +1107,6 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
       );
     }
 
-    // Only show map after we have the actual location
     if (_currentPosition == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Map')),
@@ -867,7 +1114,7 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              CircularProgressIndicator(color: theme.primary),
+              CircularProgressIndicator(color: cs.primary),
               const SizedBox(height: 16),
               const Text('Loading map...'),
             ],
@@ -881,10 +1128,31 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
       _currentPosition!.longitude,
     );
 
+    final palette = HomePalette.of(context);
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Map'),
+        title: Text('Map', style: TextStyle(fontWeight: FontWeight.w800, color: palette.ink),),
         actions: [
+          BlocBuilder<MapDataCubit, MapDataState>(
+            buildWhen: (a, b) => a.isLoading != b.isLoading,
+            builder: (context, state) {
+              return IconButton(
+                icon: state.isLoading
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: cs.onSurface,
+                        ),
+                      )
+                    : const Icon(Icons.refresh),
+                onPressed: state.isLoading ? null : _refreshMapData,
+                tooltip: 'Refresh map data',
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.my_location),
             onPressed: _goToCurrentLocation,
@@ -892,52 +1160,95 @@ class _MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
           ),
         ],
       ),
-      body: Stack(
-        children: [
-          GoogleMap(
-            onMapCreated: _onMapCreated,
-            initialCameraPosition: CameraPosition(
-              target: initialPosition,
-              zoom: 15,
+      body: BlocConsumer<MapDataCubit, MapDataState>(
+        listenWhen: (a, b) => a.error != b.error && b.error != null,
+        listener: (context, state) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed to load map data: ${state.error}'),
+              duration: const Duration(seconds: 3),
             ),
-            markers: _markers,
-            polylines: _polylines,
-            myLocationEnabled: true,
-            myLocationButtonEnabled: false,
-            zoomControlsEnabled: false,
-            mapType: MapType.normal,
-            // Removed onTap to prevent adding markers when tapping map
-          ),
+          );
+        },
+        builder: (context, state) {
+          return Stack(
+            children: [
+              GoogleMap(
+                onMapCreated: _onMapCreated,
+                initialCameraPosition: CameraPosition(
+                  target: initialPosition,
+                  zoom: 15,
+                ),
+                markers: _allMarkers(state),
+                polylines: _allPolylines(state),
+                polygons: _buildAffectedPolygons(state),
+                circles: _buildAffectedCircles(state),
+                myLocationEnabled: true,
+                myLocationButtonEnabled: false,
+                zoomControlsEnabled: false,
+                mapType: MapType.normal,
+              ),
 
-          // Location info card at top
-          if (_currentPosition != null)
-            Positioned(
-              top: 16,
-              left: 16,
-              right: 16,
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.location_on, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _currentAddress ?? 'Getting address...',
-                          style: const TextStyle(fontSize: 14),
+              // Location info card at top
+              Positioned(
+                top: 16,
+                left: 16,
+                right: 16,
+                child: Card(
+                  color: cs.surface,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12.0),
+                    child: Row(
+                      children: [
+                        Icon(Icons.location_on, size: 20, color: cs.primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _currentAddress ?? 'Getting address...',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _goToCurrentLocation,
-        child: const Icon(Icons.my_location),
+      floatingActionButton: BlocBuilder<MapDataCubit, MapDataState>(
+        builder: (context, state) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FloatingActionButton.extended(
+                heroTag: 'map_shelters_fab',
+                onPressed: () => _openShelterDirectory(state),
+                backgroundColor: const Color(0xFF0D9488),
+                foregroundColor: Colors.white,
+                icon: const Icon(Icons.night_shelter_rounded, size: 20),
+                label: const Text('Shelters', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(height: 10),
+              FloatingActionButton.small(
+                heroTag: 'map_layers_fab',
+                onPressed: _openLayerPanel,
+                backgroundColor: cs.secondaryContainer,
+                foregroundColor: cs.onSecondaryContainer,
+                tooltip: 'Map layers',
+                child: const Icon(Icons.layers_rounded),
+              ),
+              const SizedBox(height: 10),
+              FloatingActionButton(
+                heroTag: 'map_location_fab',
+                onPressed: _goToCurrentLocation,
+                tooltip: 'Go to my location',
+                child: const Icon(Icons.my_location),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

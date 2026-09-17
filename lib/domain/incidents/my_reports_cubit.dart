@@ -1,0 +1,147 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vanguard_mobile/data/model/local_incident.dart';
+import 'package:vanguard_mobile/data/service/incident_service.dart';
+
+
+class MyReportsState {
+  const MyReportsState({
+    this.reports = const [],
+    this.isLoading = false,
+    this.error,
+    this.polledReport,
+  });
+
+  final List<LocalIncident> reports;
+  final bool isLoading;
+  final String? error;
+  final LocalIncident? polledReport;
+
+  MyReportsState copyWith({
+    List<LocalIncident>? reports,
+    bool? isLoading,
+    String? error,
+    LocalIncident? polledReport,
+  }) {
+    return MyReportsState(
+      reports: reports ?? this.reports,
+      isLoading: isLoading ?? this.isLoading,
+      error: error,
+      polledReport: polledReport ?? this.polledReport,
+    );
+  }
+}
+
+class MyReportsCubit extends Cubit<MyReportsState> {
+  MyReportsCubit(this._service, this._notificationsPlugin)
+    : super(const MyReportsState());
+
+  final IncidentService _service;
+  final FlutterLocalNotificationsPlugin _notificationsPlugin;
+  Timer? _pollingTimer;
+  String? _polledId;
+  String? _lastKnownStatus;
+
+  static const _androidDetails = AndroidNotificationDetails(
+    'incident_updates',
+    'Incident Updates',
+    channelDescription: 'Status updates for your submitted incident reports.',
+    importance: Importance.high,
+    priority: Priority.high,
+  );
+
+  static const _notificationDetails = NotificationDetails(
+    android: _androidDetails,
+  );
+
+  Future<void> loadMyReports(String reporterContact) async {
+    emit(state.copyWith(isLoading: true, error: null));
+    try {
+      final all = await _service.fetchAll();
+      final prefs = await SharedPreferences.getInstance();
+      final myReportIds = prefs.getStringList('my_report_ids') ?? <String>[];
+
+      final mine = all.where((i) {
+        if (myReportIds.contains(i.id)) return true;
+        if (reporterContact.isNotEmpty &&
+            reporterContact != 'anonymous' &&
+            i.reporterContact == reporterContact) {
+          return true;
+        }
+        if (i.id.startsWith('inc-citizen-')) return true;
+        return false;
+      }).toList();
+
+      emit(state.copyWith(reports: mine, isLoading: false));
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, error: e.toString()));
+    }
+  }
+
+  /// Immediately prepends a newly submitted report for instant UI feedback.
+  void addReport(LocalIncident incident) {
+    final updated = [
+      incident,
+      ...state.reports.where((r) => r.id != incident.id),
+    ];
+    emit(state.copyWith(reports: updated));
+  }
+
+
+
+  /// Begins polling [incidentId] every 30 seconds.
+  /// Stops automatically when this cubit is closed.
+  void startPolling(String incidentId) {
+    _polledId = incidentId;
+    _lastKnownStatus = null;
+    _pollingTimer?.cancel();
+    _pollingTimer = Timer.periodic(const Duration(seconds: 30), (_) => _poll());
+  }
+
+  void stopPolling() {
+    _pollingTimer?.cancel();
+    _pollingTimer = null;
+    _polledId = null;
+    _lastKnownStatus = null;
+  }
+
+  Future<void> _poll() async {
+    if (_polledId == null) return;
+    try {
+      final updated = await _service.fetchById(_polledId!);
+      final prev = _lastKnownStatus;
+      _lastKnownStatus = updated.status;
+
+      if (prev != null && prev != updated.status) {
+        if (updated.status == 'Responding') _notifyResponding();
+        if (updated.status == 'Resolved') _notifyResolved();
+      }
+      emit(state.copyWith(polledReport: updated));
+    } catch (_) {
+      // Silent poll failure — retain last known state
+    }
+  }
+
+  void _notifyResponding() => _notificationsPlugin.show(
+    id: 1,
+    title: 'Help is on the way',
+    body: 'A rescue team has been assigned to your request.',
+    notificationDetails: _notificationDetails,
+  );
+
+  void _notifyResolved() => _notificationsPlugin.show(
+    id: 2,
+    title: 'Incident Resolved',
+    body: 'Your incident report has been marked as resolved.',
+    notificationDetails: _notificationDetails,
+  );
+
+  @override
+  Future<void> close() {
+    _pollingTimer?.cancel(); // invariant: timer always cancelled on close
+    return super.close();
+  }
+}
