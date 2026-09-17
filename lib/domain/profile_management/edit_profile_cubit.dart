@@ -14,10 +14,9 @@ class EditProfileCubit extends Cubit<EditProfileState> {
   final ImagePicker _picker = ImagePicker();
 
   EditProfileCubit({
-    required AppDataMode mode,
+    required this._mode,
     AppUser? initialUser,
-  })  : _mode = mode,
-        super(
+  })  : super(
           EditProfileState(
             user: initialUser,
             originalUser: initialUser,

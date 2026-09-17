@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import 'app_colors.dart';
+import 'app_semantic_colors.dart';
 
 final lightMode = ThemeData(
   brightness: Brightness.light,
-
-  fontFamily: GoogleFonts.lato().fontFamily,
-
-  scaffoldBackgroundColor: Colors.white,
-
+  fontFamily: GoogleFonts.nunito().fontFamily,
+  scaffoldBackgroundColor: AppColors.backgroundLight,
   colorScheme: const ColorScheme.light(
     primary: AppColors.primary,
     secondary: AppColors.secondary,
@@ -16,23 +15,27 @@ final lightMode = ThemeData(
     onPrimary: Colors.white,
     onSecondary: AppColors.surfaceDark,
     onSurface: AppColors.surfaceDark,
+    primaryContainer: AppColors.trustBlueContainer,
+    onPrimaryContainer: AppColors.surfaceDark,
+    secondaryContainer: AppColors.trustBlueContainer,
+    onSecondaryContainer: AppColors.surfaceDark,
     error: Colors.red,
     onError: Colors.white,
-    surfaceContainerHighest: AppColors.offWhite,
-    onSurfaceVariant: AppColors.steelBlue
+    surfaceContainerHighest: Color(0xFFF4F5FB),
+    onSurfaceVariant: AppColors.steelBlue,
+    outlineVariant: AppColors.softBlue,
   ),
-
   appBarTheme: const AppBarTheme(
-    backgroundColor: Colors.white,
+    backgroundColor: AppColors.backgroundLight,
     foregroundColor: AppColors.surfaceDark,
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
   ),
-
-  bottomNavigationBarTheme: BottomNavigationBarThemeData(
-    backgroundColor: AppColors.offWhite,
+  bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+    backgroundColor: Colors.white,
     selectedItemColor: AppColors.primary,
     unselectedItemColor: AppColors.secondary,
   ),
-
   elevatedButtonTheme: ElevatedButtonThemeData(
     style: ElevatedButton.styleFrom(
       backgroundColor: AppColors.primary,
@@ -41,17 +44,14 @@ final lightMode = ThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
   ),
-  textTheme: GoogleFonts.latoTextTheme(ThemeData.light().textTheme),
+  textTheme: GoogleFonts.nunitoTextTheme(ThemeData.light().textTheme),
+  extensions: const [AppSemanticColors.light],
 );
-
 
 final darkMode = ThemeData(
   brightness: Brightness.dark,
-  
-  fontFamily: GoogleFonts.lato().fontFamily,
-
+  fontFamily: GoogleFonts.nunito().fontFamily,
   scaffoldBackgroundColor: AppColors.backgroundDark,
-
   colorScheme: ColorScheme.dark(
     primary: AppColors.primary,
     secondary: AppColors.secondary,
@@ -59,23 +59,27 @@ final darkMode = ThemeData(
     onPrimary: AppColors.textDark,
     onSecondary: AppColors.textDark,
     onSurface: AppColors.textDark,
-    error: Colors.red.shade400,
+    primaryContainer: AppColors.trustBlueContainerDark,
+    onPrimaryContainer: AppColors.textDark,
+    secondaryContainer: AppColors.trustBlueContainerDark,
+    onSecondaryContainer: AppColors.textDark,
+    error: Color(0xFFEF5350),
     onError: Colors.white,
-    surfaceContainerHighest: AppColors.primary,
-    onSurfaceVariant: AppColors.surfaceLight
+    surfaceContainerHighest: AppColors.darkOffSurface,
+    onSurfaceVariant: AppColors.surfaceLight,
+    outlineVariant: AppColors.steelBlue,
   ),
-
   appBarTheme: const AppBarTheme(
     backgroundColor: AppColors.backgroundDark,
     foregroundColor: AppColors.textDark,
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
   ),
-
-  bottomNavigationBarTheme: BottomNavigationBarThemeData(
+  bottomNavigationBarTheme: const BottomNavigationBarThemeData(
     backgroundColor: AppColors.navy,
     selectedItemColor: AppColors.offWhite,
     unselectedItemColor: AppColors.softBlue,
   ),
-
   elevatedButtonTheme: ElevatedButtonThemeData(
     style: ElevatedButton.styleFrom(
       backgroundColor: AppColors.primary,
@@ -83,6 +87,6 @@ final darkMode = ThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     ),
   ),
-
-  textTheme: GoogleFonts.latoTextTheme(ThemeData.dark().textTheme),
+  textTheme: GoogleFonts.nunitoTextTheme(ThemeData.dark().textTheme),
+  extensions: const [AppSemanticColors.dark],
 );

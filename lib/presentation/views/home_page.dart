@@ -11,37 +11,37 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  int _currIndex = 0;
-
   final List<String> _routes = ['/home', '/search', '/map', '/profile'];
 
   final iconList = <IconData>[
-    Icons.home,
-    Icons.search,
-    Icons.map,
-    Icons.person,
+    Icons.home_rounded,
+    Icons.search_rounded,
+    Icons.map_rounded,
+    Icons.person_rounded,
   ];
 
+  int _calculateSelectedIndex(BuildContext context) {
+    try {
+      final location = GoRouterState.of(context).uri.path;
+      if (location.startsWith('/search')) return 1;
+      if (location.startsWith('/map')) return 2;
+      if (location.startsWith('/profile')) return 3;
+    } catch (_) {}
+    return 0;
+  }
+
   void _onNavBarTap(int index) {
-    setState(() {
-      _currIndex = index;
-    });
     context.go(_routes[index]);
   }
 
   @override
   Widget build(BuildContext context) {
+    final currIndex = _calculateSelectedIndex(context);
     return Scaffold(
+      extendBody: true,
       body: widget.child,
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => context.go('/matching'),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),
-        child: Icon(Icons.sos),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: BottomNavBar(
-        currentIndex: _currIndex,
+        currentIndex: currIndex,
         onTap: _onNavBarTap,
         iconList: iconList,
       ),

@@ -18,9 +18,8 @@ class StatusCard extends StatelessWidget {
         Container(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
           decoration: BoxDecoration(
-            color: Theme.of(
-              context,
-            ).colorScheme.secondary.withValues(alpha: 0.1),
+            color: Theme.of(context).colorScheme.secondary
+                .withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(16),
           ),
           child: Row(
@@ -32,7 +31,7 @@ class StatusCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Updated At: ${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year} ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')} GST',
+                      'Updated At: ${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year} ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')} MYT',
                       style: TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                     const SizedBox(height: 8),
@@ -62,26 +61,18 @@ class StatusCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        TextButton(
-                          onPressed: () {
-                            context.read<LocationCubit>().load();
-                          },
-                          child: const Text('Refresh'),
-                        ),
                       ],
                     ),
                   ],
                 ),
               ),
 
-              const SizedBox(width: 8),
-
               /// STATUS BADGE
               IntrinsicWidth(
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
-                    vertical: 8,
+                    vertical: 5,
                   ),
                   decoration: BoxDecoration(
                     color: isNormal
@@ -122,11 +113,11 @@ class StatusCard extends StatelessWidget {
 
         /// FAMILY IMAGE
         Positioned(
-          bottom: 4,
-          right: 4,
+          bottom: 5,
+          right: 5,
           child: Image.asset(
             'assets/images/family.png',
-            height: 100,
+            height: 90,
             fit: BoxFit.contain,
           ),
         ),

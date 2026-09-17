@@ -13,7 +13,10 @@ import 'package:vanguard_mobile/core/theme/theme.dart';
 import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/domain/emergency_contact/emergency_contacts_cubit.dart';
+import 'package:vanguard_mobile/domain/emergency_contact/nearby_contacts_cubit.dart';
 import 'package:vanguard_mobile/data/mock/mock_emergency_contact_service.dart';
+import 'package:vanguard_mobile/data/mock/mock_nearby_contact_service.dart';
+import 'package:vanguard_mobile/data/service/nearby_contact_service.dart';
 import 'package:vanguard_mobile/data/service/location_service.dart';
 import 'package:vanguard_mobile/domain/location/location_cubit.dart';
 import 'package:vanguard_mobile/domain/weather/weather_cubit.dart';
@@ -28,6 +31,22 @@ import 'package:vanguard_mobile/domain/disaster/gdacs_cubit.dart';
 import 'package:vanguard_mobile/data/service/gdacs_service.dart';
 import 'package:vanguard_mobile/data/service/matching_service.dart';
 import 'package:vanguard_mobile/data/mock/mock_matching_service.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:vanguard_mobile/data/service/announcement_service.dart';
+import 'package:vanguard_mobile/data/mock/mock_announcement_service.dart';
+import 'package:vanguard_mobile/data/service/incident_service.dart';
+import 'package:vanguard_mobile/data/service/media_upload_service.dart';
+import 'package:vanguard_mobile/data/service/map_poi_service.dart';
+import 'package:vanguard_mobile/data/service/map_overlay_service.dart';
+import 'package:vanguard_mobile/data/mock/mock_map_overlay_service.dart';
+import 'package:vanguard_mobile/domain/map/map_data_cubit.dart';
+import 'package:vanguard_mobile/domain/announcement/announcement_cubit.dart';
+import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
+import 'package:vanguard_mobile/domain/incidents/incident_reporter_cubit.dart';
+import 'package:vanguard_mobile/domain/incidents/insight_cubit.dart';
+import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
+import 'package:vanguard_mobile/data/service/insight_service.dart';
+import 'package:vanguard_mobile/data/mock/mock_insight_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -53,8 +72,7 @@ void main() async {
 
       // Initialize Firebase Messaging (this will now save token to Supabase)
       await FirebaseMessagingService().initialize();
-    } catch (e) {
-    }
+    } catch (e) {}
   }
 
   final authCubit = AuthCubit(dataMode);
@@ -95,6 +113,13 @@ class MyApp extends StatelessWidget {
               EmergencyContactsCubit(MockEmergencyContactService())
                 ..loadContacts(),
         ),
+        BlocProvider(
+          create: (_) => NearbyContactsCubit(
+            dataMode == AppDataMode.mock
+                ? MockNearbyContactService()
+                : NearbyContactService(),
+          )..loadNearby(),
+        ),
         BlocProvider(create: (_) => VoiceCallCubit(AgoraService())),
         BlocProvider(create: (_) => AIAssistantCubit()),
         BlocProvider(create: (_) => SentimentFeedCubit()),
@@ -112,6 +137,45 @@ class MyApp extends StatelessWidget {
         ),
         BlocProvider(
           create: (_) => GdacsCubit(GdacsService())..loadLocalAlerts(),
+        ),
+        BlocProvider(
+          create: (_) => AnnouncementCubit(
+            dataMode == AppDataMode.mock
+                ? MockAnnouncementService()
+                : AnnouncementService(),
+          )..loadAnnouncements(),
+        ),
+        BlocProvider(
+          create: (_) => IncidentFeedCubit(IncidentService(), GdacsService()),
+        ),
+        BlocProvider(
+          create: (_) => IncidentReporterCubit(
+            IncidentService(),
+            MediaUploadService(),
+            preferences,
+          ),
+        ),
+        BlocProvider(
+          create: (_) => MyReportsCubit(
+            IncidentService(),
+            FlutterLocalNotificationsPlugin(),
+          ),
+        ),
+        BlocProvider(
+          create: (_) => InsightCubit(
+            dataMode == AppDataMode.mock
+                ? MockInsightService()
+                : InsightService(),
+          ),
+        ),
+        BlocProvider(
+          create: (_) => MapDataCubit(
+            MapPoiService(),
+            IncidentService(),
+            dataMode == AppDataMode.mock
+                ? MockMapOverlayService()
+                : MapOverlayService(),
+          ),
         ),
       ],
       child: BlocBuilder<ThemeCubit, ThemeMode>(
