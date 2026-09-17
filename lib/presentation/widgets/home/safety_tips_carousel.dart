@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_detail_page.dart';
-import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_list_page.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
+import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_list_page.dart';
 
 /// Horizontally-pageable safety tips card.
 ///
@@ -30,48 +31,48 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
       label: 'Floods',
       icon: Icons.water_rounded,
       line: 'Move to higher ground and avoid flooded roads.',
-      iconColor: Color(0xFF0369A1),   // sky-700
-      bgColor: Color(0xFFE0F2FE),     // sky-100
+      iconColor: Color(0xFF0369A1), // sky-700
+      bgColor: Color(0xFFE0F2FE), // sky-100
     ),
     _SafetyTip(
       index: 1,
       label: 'Earthquake',
       icon: Icons.public_rounded,
       line: 'Drop, cover and hold on until shaking stops.',
-      iconColor: Color(0xFFB45309),   // amber-700
-      bgColor: Color(0xFFFEF3C7),     // amber-100
+      iconColor: Color(0xFFB45309), // amber-700
+      bgColor: Color(0xFFFEF3C7), // amber-100
     ),
     _SafetyTip(
       index: 2,
       label: 'Tsunami',
       icon: Icons.waves_rounded,
       line: 'Head inland and stay on high ground.',
-      iconColor: Color(0xFF0891B2),   // cyan-600
-      bgColor: Color(0xFFCFFAFE),     // cyan-100
+      iconColor: Color(0xFF0891B2), // cyan-600
+      bgColor: Color(0xFFCFFAFE), // cyan-100
     ),
     _SafetyTip(
       index: 3,
       label: 'Fire',
       icon: Icons.local_fire_department_rounded,
       line: 'Stay low under smoke and get out fast.',
-      iconColor: Color(0xFFDC2626),   // red-600 (OK for fire/SOS icon)
-      bgColor: Color(0xFFFEE2E2),     // red-100
+      iconColor: Color(0xFFDC2626), // red-600 (OK for fire/SOS icon)
+      bgColor: Color(0xFFFEE2E2), // red-100
     ),
     _SafetyTip(
       index: 4,
       label: 'Volcano',
       icon: Icons.terrain_rounded,
       line: 'Follow evacuation routes, avoid ashfall.',
-      iconColor: Color(0xFFEA580C),   // orange-600
-      bgColor: Color(0xFFFFEDD5),     // orange-100
+      iconColor: Color(0xFFEA580C), // orange-600
+      bgColor: Color(0xFFFFEDD5), // orange-100
     ),
     _SafetyTip(
       index: 5,
       label: 'Strong Winds',
       icon: Icons.air_rounded,
       line: 'Stay indoors and secure loose items.',
-      iconColor: Color(0xFF4F46E5),   // indigo-600
-      bgColor: Color(0xFFE0E7FF),     // indigo-100
+      iconColor: Color(0xFF4F46E5), // indigo-600
+      bgColor: Color(0xFFE0E7FF), // indigo-100
     ),
   ];
 
@@ -96,10 +97,7 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
       children: [
         Padding(
           padding: EdgeInsets.symmetric(horizontal: widget.pagePadding),
-          child: _SectionHeader(
-            title: 'Safety Tips',
-            onViewAll: _openAll,
-          ),
+          child: _SectionHeader(title: 'Safety Tips', onViewAll: _openAll),
         ),
         const SizedBox(height: 12),
         SizedBox(
@@ -151,22 +149,19 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
 
   void _open(_SafetyTip tip) {
     HapticFeedback.selectionClick();
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => DisasterGuideDetailPage(
-          icon: tip.icon,
-          label: tip.label,
-          index: tip.index,
-        ),
+    context.push(
+      '/guide-detail',
+      extra: DisasterGuideArgs(
+        icon: tip.icon,
+        label: tip.label,
+        index: tip.index,
       ),
     );
   }
 
   void _openAll() {
     HapticFeedback.selectionClick();
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DisasterGuideListPage()),
-    );
+    context.push('/guide');
   }
 }
 
@@ -198,8 +193,9 @@ class _SafetyTipCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final resolvedBg =
-        isDark ? tip.iconColor.withValues(alpha: 0.15) : tip.bgColor;
+    final resolvedBg = isDark
+        ? tip.iconColor.withValues(alpha: 0.15)
+        : tip.bgColor;
 
     return Material(
       color: palette.surface,

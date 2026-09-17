@@ -142,6 +142,10 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
       appBar: AppBar(
         title: const Text('Emergency Contacts'),
         elevation: 0,
+        leading: GestureDetector(
+          child: Icon(Icons.chevron_left),
+          onTap: () => Navigator.pop(context),
+        ),
       ),
       body: SafeArea(
         child: BlocBuilder<NearbyContactsCubit, NearbyContactsState>(

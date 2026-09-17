@@ -9,13 +9,13 @@ plugins {
 
 // --- ENV CONFIG: MAPS (using local.properties) ---
 
-val localProperties = Properties()
-val localPropertiesFile = rootProject.file("local.properties")
-if (localPropertiesFile.exists()) {
-    localProperties.load(FileInputStream(localPropertiesFile))
-}
+// val localProperties = Properties()
+// val localPropertiesFile = rootProject.file("local.properties")
+// if (localPropertiesFile.exists()) {
+//     localProperties.load(FileInputStream(localPropertiesFile))
+// }
 
-val mapsAPIkey: String = localProperties.getProperty("MAPS_API_KEY", "")
+// val mapsAPIkey: String = localProperties.getProperty("MAPS_API_KEY", "")
 
 android {
     namespace = "com.example.vanguard_mobile"
@@ -44,7 +44,7 @@ android {
         versionName = flutter.versionName
 
         // Inject Maps API Key from local.properties
-        manifestPlaceholders["MAPS_API_KEY"] = localProperties.getProperty("MAPS_API_KEY", "")
+        // manifestPlaceholders["MAPS_API_KEY"] = localProperties.getProperty("MAPS_API_KEY", "")
     }
 
     buildTypes {

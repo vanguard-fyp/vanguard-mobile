@@ -235,7 +235,7 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                 child: Row(
                   children: [
                     IconButton(
-                      icon: Icon(Icons.arrow_back_rounded, color: textColor),
+                      icon: Icon(Icons.chevron_left, color: textColor),
                       onPressed: () {
                         notifier.disposeAI();
                         if (context.canPop()) {

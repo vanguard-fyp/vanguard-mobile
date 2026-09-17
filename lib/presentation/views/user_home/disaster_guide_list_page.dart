@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_detail_page.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
@@ -77,6 +78,10 @@ class DisasterGuideListPage extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Disaster Guide'),
         elevation: 0,
+        leading: GestureDetector(
+          child: Icon(Icons.chevron_left),
+          onTap: () => Navigator.pop(context),
+        ),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,16 +98,20 @@ class DisasterGuideListPage extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.offline_bolt_rounded,
-                      size: 16, color: palette.accent),
+                  Icon(
+                    Icons.offline_bolt_rounded,
+                    size: 16,
+                    color: palette.accent,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'All guides are available offline — no internet required.',
                       style: TextStyle(
-                          fontSize: 12.5,
-                          color: palette.ink,
-                          height: 1.4),
+                        fontSize: 12.5,
+                        color: palette.ink,
+                        height: 1.4,
+                      ),
                     ),
                   ),
                 ],
@@ -122,13 +131,12 @@ class DisasterGuideListPage extends StatelessWidget {
                   entry: g,
                   onTap: () {
                     HapticFeedback.selectionClick();
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => DisasterGuideDetailPage(
-                          icon: g.icon,
-                          label: g.label,
-                          index: g.index,
-                        ),
+                    context.push(
+                      '/guide-detail',
+                      extra: DisasterGuideArgs(
+                        icon: g.icon,
+                        label: g.label,
+                        index: g.index,
                       ),
                     );
                   },
@@ -174,8 +182,9 @@ class _GuideCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final resolvedBg =
-        isDark ? entry.iconColor.withValues(alpha: 0.15) : entry.bgColor;
+    final resolvedBg = isDark
+        ? entry.iconColor.withValues(alpha: 0.15)
+        : entry.bgColor;
 
     // Severity chip colour
     final chipColor = entry.severity == 'Danger'
@@ -227,7 +236,9 @@ class _GuideCard extends StatelessWidget {
                         const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 7, vertical: 2),
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: chipBg,
                             borderRadius: BorderRadius.circular(6),
@@ -249,14 +260,20 @@ class _GuideCard extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 12.5, color: palette.inkSoft, height: 1.35),
+                        fontSize: 12.5,
+                        color: palette.inkSoft,
+                        height: 1.35,
+                      ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              Icon(Icons.chevron_right_rounded,
-                  color: palette.inkSoft, size: 22),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: palette.inkSoft,
+                size: 22,
+              ),
             ],
           ),
         ),

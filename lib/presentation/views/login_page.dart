@@ -169,12 +169,11 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Image.asset(
-                      'assets/logo/zowe_logo.png',
+                      'assets/logo/vanguard_512_logo.png',
                       fit: BoxFit.cover,
                       height: 150,
                     ),
 
-                    SizedBox(height: 10),
                     Text(
                       "Vanguard",
                       style: TextStyle(
@@ -198,9 +197,8 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                           return 'Please enter your email';
                         }
 
-                        if (!RegExp(
-                          r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
-                        ).hasMatch(value)) {
+                        if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
+                            .hasMatch(value)) {
                           return 'Please enter a valid email';
                         }
                         return null;

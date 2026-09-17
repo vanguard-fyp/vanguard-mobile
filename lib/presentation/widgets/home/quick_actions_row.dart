@@ -23,16 +23,20 @@ class QuickActionsRow extends StatelessWidget {
         label: 'Medical\nInfo',
         iconColor: const Color(0xFF0891B2), // cyan-600
         bgColor: const Color(0xFFE0F2FE), // sky-100
-        onTap: () => Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const MedicalInfoPage())),
+        onTap: () => Navigator.of(
+          context,
+          rootNavigator: true,
+        ).push(MaterialPageRoute(builder: (_) => const MedicalInfoPage())),
       ),
       _QuickAction(
         icon: Icons.mic_rounded,
         label: 'Voice\nMessage',
         iconColor: const Color(0xFF7C3AED), // violet-700
         bgColor: const Color(0xFFEDE9FE), // violet-100
-        onTap: () => Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const VoiceMessagePage())),
+        onTap: () => Navigator.of(
+          context,
+          rootNavigator: true,
+        ).push(MaterialPageRoute(builder: (_) => const VoiceMessagePage())),
       ),
       _QuickAction(
         icon: Icons.contact_phone_rounded,

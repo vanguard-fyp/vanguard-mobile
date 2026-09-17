@@ -144,14 +144,15 @@ flutter_launcher_icons:
   ios: true
   web:
     generate: true
-    image_path: "assets/logo/zowe_logo.png"
+    image_path: "assets/logo/vanguard_512_logo.png"
   windows:
     generate: true
-    image_path: "assets/logo/zowe_logo.png"
+    image_path: "assets/logo/vanguard_512_logo.png"
     icon_size: 256
   macos:
     generate: true
-    image_path: "assets/logo/zowe_logo.png"
-  image_path: "assets/logo/zowe_logo.png"
-  adaptive_icon_background: "#ffffff"
-  adaptive_icon_foreground: "assets/logo/zowe_logo.png"
+    image_path: "assets/logo/vanguard_512_logo.png"
+  image_path: "assets/logo/vanguard_512_logo.png"
+  remove_alpha_ios: true
+  adaptive_icon_background: "#f0f1f5"
+  adaptive_icon_foreground: "assets/logo/vanguard_512_logo.png"

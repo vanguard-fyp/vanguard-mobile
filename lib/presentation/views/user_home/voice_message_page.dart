@@ -183,6 +183,10 @@ class _VoiceMessagePageState extends State<VoiceMessagePage>
       appBar: AppBar(
         title: const Text('Emergency Voice Message'),
         elevation: 0,
+        leading: GestureDetector(
+          child: Icon(Icons.chevron_left),
+          onTap: () => Navigator.pop(context),
+        ),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())

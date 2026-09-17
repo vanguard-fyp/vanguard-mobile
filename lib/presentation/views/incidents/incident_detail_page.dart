@@ -77,7 +77,10 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
     return BlocProvider.value(
       value: _reportsCubit,
       child: Scaffold(
-        appBar: AppBar(title: Text(_incident?.displayId ?? 'Incident')),
+        appBar: AppBar(title: Text(_incident?.displayId ?? 'Incident'), leading: GestureDetector(
+          child: Icon(Icons.chevron_left),
+          onTap: () => context.pop(),
+        ),),
         body: BlocListener<MyReportsCubit, MyReportsState>(
           listenWhen: (prev, curr) =>
               curr.polledReport != null &&

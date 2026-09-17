@@ -17,6 +17,7 @@ import 'package:vanguard_mobile/presentation/views/mfa_verify_page.dart';
 import 'package:vanguard_mobile/presentation/views/register_page.dart';
 import 'package:vanguard_mobile/presentation/views/reset_password_page.dart';
 import 'package:vanguard_mobile/presentation/views/safety_guide/safety_guide_page.dart';
+import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_detail_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_list_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_search.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/notifications_page.dart';
@@ -154,6 +155,27 @@ GoRouter createRouter(AuthCubit authCubit) {
         path: '/disaster-guide',
         pageBuilder: (_, state) =>
             _fadeThrough(state, const DisasterGuideListPage()),
+      ),
+      // Disaster guide list + detail are top-level (outside the shell) so they
+      // open full-screen without the bottom nav bar.
+      GoRoute(
+        path: '/guide',
+        pageBuilder: (_, state) =>
+            _fadeThrough(state, const DisasterGuideListPage()),
+      ),
+      GoRoute(
+        path: '/guide-detail',
+        pageBuilder: (_, state) {
+          final args = state.extra as DisasterGuideArgs;
+          return _fadeThrough(
+            state,
+            DisasterGuideDetailPage(
+              icon: args.icon,
+              label: args.label,
+              index: args.index,
+            ),
+          );
+        },
       ),
       ShellRoute(
         navigatorKey: _shellNavigatorKey,

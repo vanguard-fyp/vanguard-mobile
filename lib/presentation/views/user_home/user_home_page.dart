@@ -28,7 +28,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    // The incident feed isn't auto-loaded at app start, so kick it off here.
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadIncidents());
   }
 
