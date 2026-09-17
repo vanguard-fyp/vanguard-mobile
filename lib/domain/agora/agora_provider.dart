@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:vanguard_mobile/data/service/agora_service.dart';
+import 'package:vanguard_mobile/data/service/matching/agora_service.dart';
 import 'package:vanguard_mobile/domain/agora/agora_state.dart';
 
 class VoiceCallCubit extends Cubit<VoiceCallState> {

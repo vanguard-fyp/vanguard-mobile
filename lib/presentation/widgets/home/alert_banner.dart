@@ -3,7 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:vanguard_mobile/core/theme/severity_colors.dart';
-import 'package:vanguard_mobile/data/model/gdacs_event.dart';
+import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
 
 /// A prominent (but not garish) banner surfacing the single most severe
 /// nearby GDACS alert. Only renders when a red or orange local alert exists.

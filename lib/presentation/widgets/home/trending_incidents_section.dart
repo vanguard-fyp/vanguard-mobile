@@ -3,11 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:vanguard_mobile/data/model/gdacs_event.dart';
-import 'package:vanguard_mobile/data/model/incident_feed_item.dart';
-import 'package:vanguard_mobile/data/model/local_incident.dart';
+import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
+import 'package:vanguard_mobile/data/model/incidents/incident_feed_item.dart';
+import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
+import 'package:vanguard_mobile/presentation/widgets/skeleton/incident_card_skeleton.dart';
 
 /// "Trending Incidents" — the highest-priority events happening now.
 class TrendingIncidentsSection extends StatelessWidget {
@@ -49,7 +50,7 @@ class TrendingIncidentsSection extends StatelessWidget {
         padding: EdgeInsets.only(left: pagePadding),
         itemCount: 3,
         separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (context, _) => const _SkeletonIncidentCard(),
+        itemBuilder: (context, _) => const TrendingCardSkeleton(),
       );
     }
     if (state.localError != null && items.isEmpty) {
@@ -228,19 +229,13 @@ class _CardShell extends StatelessWidget {
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: palette.inkSoft,
-                        ),
+                        style: TextStyle(fontSize: 12, color: palette.inkSoft),
                       ),
                     ),
                     const SizedBox(width: 6),
                     Text(
                       trailing,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: palette.inkSoft,
-                      ),
+                      style: TextStyle(fontSize: 12, color: palette.inkSoft),
                     ),
                   ],
                 ),
@@ -249,122 +244,6 @@ class _CardShell extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _SkeletonIncidentCard extends StatefulWidget {
-  const _SkeletonIncidentCard();
-
-  @override
-  State<_SkeletonIncidentCard> createState() => _SkeletonIncidentCardState();
-}
-
-class _SkeletonIncidentCardState extends State<_SkeletonIncidentCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1000),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = HomePalette.of(context);
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final opacity = 0.35 + (_controller.value * 0.4);
-        return Opacity(
-          opacity: opacity,
-          child: Container(
-            width: 240,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: palette.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: palette.accentSoft,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    const Spacer(),
-                    Container(
-                      width: 50,
-                      height: 20,
-                      decoration: BoxDecoration(
-                        color: palette.accentSoft,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  width: 170,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: palette.accentSoft,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  width: 110,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: palette.accentSoft,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                const Spacer(),
-                Row(
-                  children: [
-                    Container(
-                      width: 90,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: palette.accentSoft,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                    const Spacer(),
-                    Container(
-                      width: 30,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: palette.accentSoft,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }
@@ -459,7 +338,11 @@ class _EmptyState extends StatelessWidget {
               color: const Color(0xFF22C55E).withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(Icons.shield_rounded, color: Color(0xFF16A34A), size: 24),
+            child: const Icon(
+              Icons.shield_rounded,
+              color: Color(0xFF16A34A),
+              size: 24,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -511,7 +394,9 @@ class _ErrorState extends StatelessWidget {
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.3)),
+        border: Border.all(
+          color: const Color(0xFFEF4444).withValues(alpha: 0.3),
+        ),
       ),
       child: Row(
         children: [
@@ -521,7 +406,11 @@ class _ErrorState extends StatelessWidget {
               color: const Color(0xFFEF4444).withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(Icons.cloud_off_rounded, color: Color(0xFFDC2626), size: 24),
+            child: const Icon(
+              Icons.cloud_off_rounded,
+              color: Color(0xFFDC2626),
+              size: 24,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -554,7 +443,10 @@ class _ErrorState extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               minimumSize: Size.zero,
             ),
-            child: const Text('Retry', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            child: const Text(
+              'Retry',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),

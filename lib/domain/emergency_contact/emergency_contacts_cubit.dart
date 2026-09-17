@@ -1,6 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vanguard_mobile/data/mock/mock_emergency_contact_service.dart';
-import 'package:vanguard_mobile/data/model/emergency_contact.dart';
+import 'package:vanguard_mobile/data/model/emergency_contact/emergency_contact.dart';
 
 class EmergencyContactsState {
   const EmergencyContactsState({

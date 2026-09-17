@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 /// Record a short emergency voice message and play it back.
 ///

@@ -7,7 +7,7 @@ import 'package:image_gallery_saver_plus/image_gallery_saver_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:vanguard_mobile/data/model/app_user.dart';
+import 'package:vanguard_mobile/data/model/user/app_user.dart';
 import 'package:vanguard_mobile/presentation/widgets/qr/qr_action_button.dart';
 
 class QRBottomSheet extends StatefulWidget {

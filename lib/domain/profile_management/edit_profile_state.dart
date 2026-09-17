@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:vanguard_mobile/data/model/app_user.dart';
+import 'package:vanguard_mobile/data/model/user/app_user.dart';
 
 class EditProfileState {
   final AppUser? user;

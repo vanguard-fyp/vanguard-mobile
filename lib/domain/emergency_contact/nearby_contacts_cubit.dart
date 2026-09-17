@@ -1,8 +1,8 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 
-import 'package:vanguard_mobile/data/model/nearby_contact.dart';
-import 'package:vanguard_mobile/data/service/i_nearby_contact_service.dart';
+import 'package:vanguard_mobile/data/model/emergency_contact/nearby_contact.dart';
+import 'package:vanguard_mobile/data/service/interface/emergency_contact/i_nearby_contact_service.dart';
 
 class NearbyContactsState {
   const NearbyContactsState({

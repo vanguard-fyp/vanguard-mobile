@@ -9,10 +9,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:vanguard_mobile/data/model/emergency_contact.dart';
+import 'package:vanguard_mobile/data/model/emergency_contact/emergency_contact.dart';
 import 'package:vanguard_mobile/domain/emergency_contact/emergency_contacts_cubit.dart';
 import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 /// Full-screen SOS surface shown while panic mode is active.
 ///

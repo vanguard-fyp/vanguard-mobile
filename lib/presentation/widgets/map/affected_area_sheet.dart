@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:vanguard_mobile/core/theme/severity_colors.dart';
-import 'package:vanguard_mobile/data/model/affected_area.dart';
+import 'package:vanguard_mobile/data/model/map/affected_area.dart';
 
 /// Bottom sheet detailing a disaster-[AffectedArea]: type, severity, affected
 /// population, and description.

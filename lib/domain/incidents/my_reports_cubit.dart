@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:vanguard_mobile/data/model/local_incident.dart';
-import 'package:vanguard_mobile/data/service/incident_service.dart';
+import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
+import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
 
 
 class MyReportsState {

@@ -1,4 +1,4 @@
-import 'package:vanguard_mobile/data/model/ai_chat_message.dart';
+import 'package:vanguard_mobile/data/model/matching/ai_chat_message.dart';
 
 enum AIAssistantStatus {
   idle,

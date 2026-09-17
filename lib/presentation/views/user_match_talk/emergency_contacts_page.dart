@@ -3,11 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:vanguard_mobile/data/model/emergency_contact.dart';
-import 'package:vanguard_mobile/data/model/nearby_contact.dart';
+import 'package:vanguard_mobile/data/model/emergency_contact/emergency_contact.dart';
+import 'package:vanguard_mobile/data/model/emergency_contact/nearby_contact.dart';
 import 'package:vanguard_mobile/domain/emergency_contact/emergency_contacts_cubit.dart';
 import 'package:vanguard_mobile/domain/emergency_contact/nearby_contacts_cubit.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 /// An interactive emergency directory allowing one-tap calling with an accordion layout.
 class EmergencyContactsPage extends StatefulWidget {

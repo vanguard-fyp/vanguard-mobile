@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:vanguard_mobile/data/model/app_user.dart';
+import 'package:vanguard_mobile/data/model/user/app_user.dart';
 import 'package:vanguard_mobile/presentation/widgets/qr/qr_bottom_sheet.dart';
 
 void showProfileQR(BuildContext context, AppUser user) {

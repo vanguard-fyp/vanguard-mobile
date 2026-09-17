@@ -7,15 +7,16 @@ import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
-import 'package:vanguard_mobile/data/model/incident_feed_item.dart';
+import 'package:vanguard_mobile/data/model/incidents/incident_feed_item.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/insight_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/incident_feed_card.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/insight_card.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/my_report_card.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/presentation/widgets/sheets/incident_reporter_sheet.dart';
+import 'package:vanguard_mobile/presentation/widgets/skeleton/incident_card_skeleton.dart';
 
 /// Clean, unified Incidents hub with a 3-way segmented scope:
 /// [ Local (Malaysia) ] | [ Global (GDACS) ] | [ My Reports ].
@@ -155,7 +156,10 @@ class _IncidentsPageState extends State<IncidentsPage>
                 ),
                 labelColor: Colors.white,
                 unselectedLabelColor: palette.inkSoft,
-                labelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                labelStyle: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
                 tabs: const [
                   Tab(text: 'Local'),
                   Tab(text: 'Global GDACS'),
@@ -192,7 +196,10 @@ class _IncidentsPageState extends State<IncidentsPage>
           foregroundColor: Colors.white,
           isExtended: _fabExtended,
           icon: const Icon(Icons.add_rounded),
-          label: const Text('Report Hazard', style: TextStyle(fontWeight: FontWeight.w700)),
+          label: const Text(
+            'Report Hazard',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
           tooltip: 'Report Hazard',
         ),
       ),
@@ -220,12 +227,69 @@ class _ScopeView extends StatefulWidget {
 class _ScopeViewState extends State<_ScopeView>
     with AutomaticKeepAliveClientMixin {
   final _controller = TextEditingController();
+  final _scrollController = ScrollController();
   String _query = '';
   String? _severity;
   String? _region;
   String? _disasterType;
 
+  // ── Windowing / infinite-scroll state ──────────────────────────────────
+  // We render a growing window over the (already-loaded) filtered list so the
+  // list is virtualized via ListView.builder and feels like infinite scroll.
+  static const _pageSize = 8;
+  int _visibleCount = _pageSize;
+
+  /// Collapses the trending chips + filter dropdowns behind a toggle so the
+  /// top of the page stays light; only the search bar shows by default.
+  bool _filtersExpanded = false;
+
   bool get _isLocal => widget.scope == 'Local';
+
+  int get _activeFilterCount {
+    var n = 0;
+    if (_isLocal ? _region != null : _disasterType != null) n++;
+    if (_severity != null) n++;
+    return n;
+  }
+
+  /// Display label for a local severity, on the national escalation ladder
+  /// used by the web dashboard (the filter value stays the raw severity).
+  static String _severityLevelLabel(String severity) {
+    switch (severity) {
+      case 'Critical':
+        return 'Level 3 · National';
+      case 'High':
+        return 'Level 2';
+      case 'Medium':
+        return 'Level 1';
+      case 'Low':
+        return 'Level 1 (Minor)';
+      default:
+        return severity;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 400) {
+      _revealMore();
+    }
+  }
+
+  void _revealMore() {
+    if (!mounted) return;
+    setState(() => _visibleCount += _pageSize);
+  }
+
+  /// Reset the window whenever the filters/search change so we don't show a
+  /// stale, over-large window against a freshly narrowed list.
+  void _resetWindow() => _visibleCount = _pageSize;
 
   List<String> get _severities =>
       _isLocal ? const ['Critical', 'High', 'Medium', 'Low'] : const [];
@@ -258,6 +322,8 @@ class _ScopeViewState extends State<_ScopeView>
 
   @override
   void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -269,199 +335,309 @@ class _ScopeViewState extends State<_ScopeView>
 
     return Column(
       children: [
-        // Search Input
+        // Search row: the field + a filter toggle. Everything else (trending
+        // chips + filter dropdowns) collapses behind the toggle so the top
+        // stays uncluttered and only the essentials show first.
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-          child: TextField(
-            controller: _controller,
-            onChanged: (v) => setState(() => _query = v),
-            style: TextStyle(color: palette.ink),
-            decoration: InputDecoration(
-              hintText: _isLocal
-                  ? 'Search incidents, flood, state, description…'
-                  : 'Search global disasters (earthquake, typhoon)…',
-              prefixIcon: const Icon(Icons.search_rounded, size: 20),
-              suffixIcon: _query.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      onPressed: () {
-                        _controller.clear();
-                        setState(() => _query = '');
-                      },
-                    ),
-              filled: true,
-              fillColor: palette.surface,
-              contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: palette.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: palette.border),
-              ),
-            ),
-          ),
-        ),
-
-        // Trending Search Hints (Interactive)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.local_fire_department_rounded, color: Color(0xFFEF4444), size: 16),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Trending:',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        color: palette.inkSoft,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 8),
-                if (_isLocal) ...[
-                  _buildTrendingHintChip('Klang Flood', 'Klang', palette),
-                  const SizedBox(width: 6),
-                  _buildTrendingHintChip('Bukit Antarabangsa', 'Bukit Antarabangsa', palette),
-                  const SizedBox(width: 6),
-                  _buildTrendingHintChip('SMART Tunnel', 'SMART Tunnel', palette),
-                  const SizedBox(width: 6),
-                  _buildTrendingHintChip('Segamat Overflow', 'Segamat', palette),
-                  const SizedBox(width: 6),
-                  _buildTrendingHintChip('Temerloh', 'Temerloh', palette),
-                ] else ...[
-                  _buildTrendingHintChip('Monsoon Floods', 'Flood', palette),
-                  const SizedBox(width: 6),
-                  _buildTrendingHintChip('Tropical Cyclones', 'Cyclone', palette),
-                  const SizedBox(width: 6),
-                  _buildTrendingHintChip('Earthquakes', 'Earthquake', palette),
-                  const SizedBox(width: 6),
-                  _buildTrendingHintChip('Wildfires', 'Wildfire', palette),
-                ],
-              ],
-            ),
-          ),
-        ),
-
-        // Dropdown Filters Row (Clean Dual Selectors)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
           child: Row(
             children: [
-              // Region / Disaster Type Dropdown
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: (_isLocal ? _region != null : _disasterType != null)
-                          ? palette.accent
-                          : palette.border,
+                child: TextField(
+                  controller: _controller,
+                  onChanged: (v) => setState(() {
+                    _query = v;
+                    _resetWindow();
+                  }),
+                  style: TextStyle(color: palette.ink),
+                  decoration: InputDecoration(
+                    hintText: _isLocal
+                        ? 'Search incidents, flood, state…'
+                        : 'Search global disasters…',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _controller.clear();
+                              setState(() {
+                                _query = '';
+                                _resetWindow();
+                              });
+                            },
+                          ),
+                    filled: true,
+                    fillColor: palette.surface,
+                    contentPadding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 14,
                     ),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _isLocal
-                          ? (_region ?? 'All Regions')
-                          : (_disasterType ?? 'All Types'),
-                      isExpanded: true,
-                      icon: Icon(Icons.keyboard_arrow_down_rounded, color: palette.inkSoft, size: 20),
-                      style: TextStyle(
-                        color: palette.ink,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      dropdownColor: palette.surface,
-                      items: (_isLocal ? _malaysiaRegions : _globalDisasterTypes)
-                          .map((val) => DropdownMenuItem(
-                                value: val,
-                                child: Text(val, overflow: TextOverflow.ellipsis),
-                              ))
-                          .toList(),
-                      onChanged: (val) {
-                        setState(() {
-                          if (_isLocal) {
-                            _region = (val == null || val == 'All Regions') ? null : val;
-                          } else {
-                            _disasterType = (val == null || val == 'All Types') ? null : val;
-                          }
-                        });
-                      },
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: palette.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: palette.border),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
+              _buildFilterToggle(palette),
+            ],
+          ),
+        ),
 
-              // Severity / Alert Level Dropdown
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: _severity != null ? palette.accent : palette.border,
-                    ),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _severity ?? (_isLocal ? 'All Severities' : 'All Alerts'),
-                      isExpanded: true,
-                      icon: Icon(Icons.keyboard_arrow_down_rounded, color: palette.inkSoft, size: 20),
-                      style: TextStyle(
-                        color: palette.ink,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
+        // Collapsible section: trending chips + filter dropdowns.
+        if (_filtersExpanded)
+          Column(
+            children: [
+              // Trending Search Hints (Interactive)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.local_fire_department_rounded,
+                            color: Color(0xFFEF4444),
+                            size: 16,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Trending:',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: palette.inkSoft,
+                            ),
+                          ),
+                        ],
                       ),
-                      dropdownColor: palette.surface,
-                      items: [
-                        DropdownMenuItem(
-                          value: _isLocal ? 'All Severities' : 'All Alerts',
-                          child: Text(_isLocal ? 'All Severities' : 'All Alerts', overflow: TextOverflow.ellipsis),
+                      const SizedBox(width: 8),
+                      if (_isLocal) ...[
+                        _buildTrendingHintChip('Klang Flood', 'Klang', palette),
+                        const SizedBox(width: 6),
+                        _buildTrendingHintChip(
+                          'Bukit Antarabangsa',
+                          'Bukit Antarabangsa',
+                          palette,
                         ),
-                        ...(_isLocal ? _severities : _alertLevels).map((s) => DropdownMenuItem(
-                              value: s,
-                              child: Text(s, overflow: TextOverflow.ellipsis),
-                            )),
+                        const SizedBox(width: 6),
+                        _buildTrendingHintChip(
+                          'SMART Tunnel',
+                          'SMART Tunnel',
+                          palette,
+                        ),
+                        const SizedBox(width: 6),
+                        _buildTrendingHintChip(
+                          'Segamat Overflow',
+                          'Segamat',
+                          palette,
+                        ),
+                        const SizedBox(width: 6),
+                        _buildTrendingHintChip('Temerloh', 'Temerloh', palette),
+                      ] else ...[
+                        _buildTrendingHintChip(
+                          'Monsoon Floods',
+                          'Flood',
+                          palette,
+                        ),
+                        const SizedBox(width: 6),
+                        _buildTrendingHintChip(
+                          'Tropical Cyclones',
+                          'Cyclone',
+                          palette,
+                        ),
+                        const SizedBox(width: 6),
+                        _buildTrendingHintChip(
+                          'Earthquakes',
+                          'Earthquake',
+                          palette,
+                        ),
+                        const SizedBox(width: 6),
+                        _buildTrendingHintChip(
+                          'Wildfires',
+                          'Wildfire',
+                          palette,
+                        ),
                       ],
-                      onChanged: (val) {
-                        setState(() {
-                          _severity = (val == null || val.startsWith('All')) ? null : val;
-                        });
-                      },
-                    ),
+                    ],
                   ),
                 ),
               ),
 
-              if (_region != null || _disasterType != null || _severity != null) ...[
-                const SizedBox(width: 6),
-                IconButton(
-                  tooltip: 'Reset Filters',
-                  icon: const Icon(Icons.filter_alt_off_rounded, size: 20),
-                  onPressed: () {
-                    setState(() {
-                      _region = null;
-                      _disasterType = null;
-                      _severity = null;
-                    });
-                  },
+              // Dropdown Filters Row (Clean Dual Selectors)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                child: Row(
+                  children: [
+                    // Region / Disaster Type Dropdown
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color:
+                                (_isLocal
+                                    ? _region != null
+                                    : _disasterType != null)
+                                ? palette.accent
+                                : palette.border,
+                          ),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: _isLocal
+                                ? (_region ?? 'All Regions')
+                                : (_disasterType ?? 'All Types'),
+                            isExpanded: true,
+                            icon: Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: palette.inkSoft,
+                              size: 20,
+                            ),
+                            style: TextStyle(
+                              color: palette.ink,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            dropdownColor: palette.surface,
+                            items:
+                                (_isLocal
+                                        ? _malaysiaRegions
+                                        : _globalDisasterTypes)
+                                    .map(
+                                      (val) => DropdownMenuItem(
+                                        value: val,
+                                        child: Text(
+                                          val,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                            onChanged: (val) {
+                              setState(() {
+                                if (_isLocal) {
+                                  _region =
+                                      (val == null || val == 'All Regions')
+                                      ? null
+                                      : val;
+                                } else {
+                                  _disasterType =
+                                      (val == null || val == 'All Types')
+                                      ? null
+                                      : val;
+                                }
+                                _resetWindow();
+                              });
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+
+                    // Severity / Alert Level Dropdown
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: _severity != null
+                                ? palette.accent
+                                : palette.border,
+                          ),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value:
+                                _severity ??
+                                (_isLocal ? 'All Severities' : 'All Alerts'),
+                            isExpanded: true,
+                            icon: Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: palette.inkSoft,
+                              size: 20,
+                            ),
+                            style: TextStyle(
+                              color: palette.ink,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            dropdownColor: palette.surface,
+                            items: [
+                              DropdownMenuItem(
+                                value: _isLocal
+                                    ? 'All Severities'
+                                    : 'All Alerts',
+                                child: Text(
+                                  _isLocal ? 'All Levels' : 'All Alerts',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              ...(_isLocal ? _severities : _alertLevels).map(
+                                (s) => DropdownMenuItem(
+                                  value: s,
+                                  child: Text(
+                                    _isLocal ? _severityLevelLabel(s) : s,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              setState(() {
+                                _severity =
+                                    (val == null || val.startsWith('All'))
+                                    ? null
+                                    : val;
+                                _resetWindow();
+                              });
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    if (_region != null ||
+                        _disasterType != null ||
+                        _severity != null) ...[
+                      const SizedBox(width: 6),
+                      IconButton(
+                        tooltip: 'Reset Filters',
+                        icon: const Icon(
+                          Icons.filter_alt_off_rounded,
+                          size: 20,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _region = null;
+                            _disasterType = null;
+                            _severity = null;
+                            _resetWindow();
+                          });
+                        },
+                      ),
+                    ],
+                  ],
                 ),
-              ],
+              ),
             ],
           ),
-        ),
 
         const SizedBox(height: 2),
         Expanded(
@@ -476,12 +652,74 @@ class _ScopeViewState extends State<_ScopeView>
     );
   }
 
-  Widget _buildTrendingHintChip(String label, String queryTerm, HomePalette palette) {
+  /// Filter toggle button with an active-filter count badge.
+  Widget _buildFilterToggle(HomePalette palette) {
+    final active = _activeFilterCount;
+    final highlighted = _filtersExpanded || active > 0;
+    return Material(
+      color: highlighted ? palette.accent : palette.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => setState(() => _filtersExpanded = !_filtersExpanded),
+        child: Container(
+          height: 46,
+          width: 52,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: highlighted ? palette.accent : palette.border,
+            ),
+          ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Icon(
+                Icons.tune_rounded,
+                size: 22,
+                color: highlighted ? Colors.white : palette.inkSoft,
+              ),
+              if (active > 0)
+                Positioned(
+                  right: -8,
+                  top: -6,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEF4444),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      '$active',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTrendingHintChip(
+    String label,
+    String queryTerm,
+    HomePalette palette,
+  ) {
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () {
         _controller.text = queryTerm;
-        setState(() => _query = queryTerm);
+        setState(() {
+          _query = queryTerm;
+          _resetWindow();
+        });
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -502,20 +740,24 @@ class _ScopeViewState extends State<_ScopeView>
     );
   }
 
-  Widget _buildBody(BuildContext context, IncidentFeedState state, HomePalette palette) {
+  Widget _buildBody(
+    BuildContext context,
+    IncidentFeedState state,
+    HomePalette palette,
+  ) {
+    // First-load: show skeleton cards instead of a bare spinner so the
+    // transition into real content feels seamless.
     if (state.isLoading &&
         state.localIncidents.isEmpty &&
         state.globalIncidents.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const IncidentListSkeleton(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 96),
+      );
     }
 
     final cubit = context.read<IncidentFeedCubit>();
     final List<IncidentFeedItem> items = _isLocal
-        ? cubit.localView(
-            query: _query,
-            severity: _severity,
-            region: _region,
-          )
+        ? cubit.localView(query: _query, severity: _severity, region: _region)
         : cubit.globalView(
             query: _query,
             severity: _severity,
@@ -524,12 +766,15 @@ class _ScopeViewState extends State<_ScopeView>
 
     final error = _isLocal ? state.localError : state.globalError;
 
-    // Partition items into Active/High Priority and Monitored/Other
+    // Partition items into Active/High Priority and Monitored/Other.
     final activeItems = items.where((item) {
       if (item is LocalFeedItem) {
         final sev = item.incident.severity.toLowerCase();
         final stat = item.incident.status.toLowerCase();
-        return sev == 'critical' || sev == 'high' || stat == 'active' || stat == 'responding';
+        return sev == 'critical' ||
+            sev == 'high' ||
+            stat == 'active' ||
+            stat == 'responding';
       }
       if (item is GlobalFeedItem) {
         final alert = item.event.alertLevel?.toLowerCase();
@@ -538,119 +783,240 @@ class _ScopeViewState extends State<_ScopeView>
       return false;
     }).toList();
 
-    final otherItems = items.where((item) => !activeItems.contains(item)).toList();
+    final otherItems = items
+        .where((item) => !activeItems.contains(item))
+        .toList();
 
-    return ListView(
+    // ── Flatten the sectioned content into a single row list so the whole
+    // thing can be virtualized with ListView.builder and windowed. ──────────
+    final rows = <_FeedRow>[];
+    if (_query.trim().isEmpty) {
+      rows.add(const _FeedRow.insight());
+    }
+    if (error != null) {
+      rows.add(const _FeedRow.error());
+    }
+
+    if (items.isEmpty) {
+      rows.add(const _FeedRow.empty());
+    } else {
+      if (activeItems.isNotEmpty) {
+        rows.add(_FeedRow.activeHeader(activeItems.length));
+        for (final item in activeItems) {
+          rows.add(_FeedRow.card(item));
+        }
+      }
+      if (otherItems.isNotEmpty) {
+        rows.add(_FeedRow.otherHeader(otherItems.length));
+        for (final item in otherItems) {
+          rows.add(_FeedRow.card(item));
+        }
+      }
+    }
+
+    // Window over card rows only: reveal up to _visibleCount cards; keep all
+    // headers/banners visible. When every card is shown, append an end marker.
+    final windowed = <_FeedRow>[];
+    var cardsShown = 0;
+    var totalCards = 0;
+    for (final row in rows) {
+      if (row.type == _FeedRowType.card) {
+        totalCards++;
+        if (cardsShown < _visibleCount) {
+          windowed.add(row);
+          cardsShown++;
+        }
+      } else {
+        windowed.add(row);
+      }
+    }
+
+    final hasMore = cardsShown < totalCards;
+    // Trailing row: a loader while more remain, or an end-of-list marker.
+    if (items.isNotEmpty) {
+      windowed.add(hasMore ? const _FeedRow.loader() : const _FeedRow.end());
+    }
+
+    return ListView.builder(
+      controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-      children: [
-        if (_query.trim().isEmpty)
-          _InsightSection(scope: widget.scope.toLowerCase()),
-        if (error != null)
-          _ErrorBanner(
-            message: _isLocal
-                ? 'Local feed offline. Pull to refresh.'
-                : 'GDACS telemetry offline. Pull to refresh.',
-          ),
-        if (items.isEmpty)
-          _EmptyState(
-            icon: Icons.inbox_rounded,
-            message: _query.trim().isEmpty
-                ? (_isLocal
-                      ? 'No local incidents found in ${_region ?? 'selected filters'}.'
-                      : 'No global hazards detected matching criteria.')
-                : 'No results found matching "$_query".',
-          )
-        else ...[
-          if (activeItems.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 6, bottom: 8),
-              child: Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFEF4444),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Active Emergencies & Critical Alerts',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                      color: palette.ink,
-                    ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '${activeItems.length} Urgent',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFDC2626),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            for (final item in activeItems)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: IncidentFeedCard(
-                  item: item,
-                  onTap: () => widget.onOpen(item),
-                ),
-              ),
-          ],
-          if (otherItems.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 10, bottom: 8),
-              child: Row(
-                children: [
-                  Icon(Icons.shield_outlined, size: 16, color: palette.inkSoft),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Monitored Advisories & Reports',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                      color: palette.inkSoft,
-                    ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    '${otherItems.length} Total',
-                    style: TextStyle(fontSize: 11, color: palette.inkSoft),
-                  ),
-                ],
-              ),
-            ),
-            for (final item in otherItems)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: IncidentFeedCard(
-                  item: item,
-                  onTap: () => widget.onOpen(item),
-                ),
-              ),
-          ],
-        ],
-      ],
+      itemCount: windowed.length,
+      itemBuilder: (context, index) =>
+          _buildRow(context, windowed[index], palette),
     );
+  }
+
+  Widget _buildRow(BuildContext context, _FeedRow row, HomePalette palette) {
+    switch (row.type) {
+      case _FeedRowType.insight:
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: _InsightSection(scope: widget.scope.toLowerCase()),
+        );
+      case _FeedRowType.error:
+        return _ErrorBanner(
+          message: _isLocal
+              ? 'Local feed offline. Pull to refresh.'
+              : 'GDACS telemetry offline. Pull to refresh.',
+        );
+      case _FeedRowType.empty:
+        return _EmptyState(
+          icon: Icons.inbox_rounded,
+          message: _query.trim().isEmpty
+              ? (_isLocal
+                    ? 'No local incidents found in ${_region ?? 'selected filters'}.'
+                    : 'No global hazards detected matching criteria.')
+              : 'No results found matching "$_query".',
+        );
+      case _FeedRowType.activeHeader:
+        return Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 8),
+          child: Row(
+            children: [
+              Icon(Icons.priority_high_rounded, size: 16, color: palette.ink),
+              const SizedBox(width: 6),
+              Text(
+                'Active & Critical',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                  color: palette.ink,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${row.count} urgent',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: palette.inkSoft,
+                ),
+              ),
+            ],
+          ),
+        );
+      case _FeedRowType.otherHeader:
+        return Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 8),
+          child: Row(
+            children: [
+              Icon(Icons.shield_outlined, size: 16, color: palette.inkSoft),
+              const SizedBox(width: 6),
+              Text(
+                'Monitored',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: palette.inkSoft,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${row.count} total',
+                style: TextStyle(fontSize: 11, color: palette.inkSoft),
+              ),
+            ],
+          ),
+        );
+      case _FeedRowType.card:
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: IncidentFeedCard(
+            item: row.item!,
+            onTap: () => widget.onOpen(row.item!),
+          ),
+        );
+      case _FeedRowType.loader:
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          child: Center(
+            child: SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.4),
+            ),
+          ),
+        );
+      case _FeedRowType.end:
+        return _EndOfListMarker(palette: palette);
+    }
   }
 }
 
+// ─── Feed row model (for the virtualized list) ───────────────────────────────
 
+enum _FeedRowType {
+  insight,
+  error,
+  empty,
+  activeHeader,
+  otherHeader,
+  card,
+  loader,
+  end,
+}
+
+class _FeedRow {
+  const _FeedRow._(this.type, {this.item, this.count = 0});
+
+  const _FeedRow.insight() : this._(_FeedRowType.insight);
+  const _FeedRow.loader() : this._(_FeedRowType.loader);
+  const _FeedRow.end() : this._(_FeedRowType.end);
+  const _FeedRow.error() : this._(_FeedRowType.error);
+  const _FeedRow.empty() : this._(_FeedRowType.empty);
+  const _FeedRow.card(IncidentFeedItem item)
+    : this._(_FeedRowType.card, item: item);
+  const _FeedRow.activeHeader(int count)
+    : this._(_FeedRowType.activeHeader, count: count);
+  const _FeedRow.otherHeader(int count)
+    : this._(_FeedRowType.otherHeader, count: count);
+
+  final _FeedRowType type;
+  final IncidentFeedItem? item;
+  final int count;
+}
+
+/// The `____ * ____` end-of-list marker shown once every card is revealed.
+class _EndOfListMarker extends StatelessWidget {
+  const _EndOfListMarker({required this.palette});
+
+  final HomePalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _line(),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Icon(
+              Icons.check_circle_outline_rounded,
+              size: 16,
+              color: palette.inkSoft,
+            ),
+          ),
+          _line(),
+        ],
+      ),
+    );
+  }
+
+  Widget _line() {
+    return Container(
+      width: 48,
+      height: 1.5,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [palette.border.withValues(alpha: 0), palette.border],
+        ),
+      ),
+    );
+  }
+}
 
 // ─── AI Insight Section ──────────────────────────────────────────────────────
 
@@ -676,7 +1042,6 @@ class _InsightSection extends StatelessWidget {
     );
   }
 }
-
 
 // ─── My Reports Tab ──────────────────────────────────────────────────────────
 
@@ -719,11 +1084,7 @@ class _EmptyReports extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.assignment_outlined,
-              size: 56,
-              color: palette.inkSoft,
-            ),
+            Icon(Icons.assignment_outlined, size: 56, color: palette.inkSoft),
             const SizedBox(height: 16),
             Text(
               'No Reports Submitted',
@@ -766,11 +1127,17 @@ class _ErrorBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFFEF4444).withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.25)),
+        border: Border.all(
+          color: const Color(0xFFEF4444).withValues(alpha: 0.25),
+        ),
       ),
       child: Row(
         children: [
-          const Icon(Icons.cloud_off_rounded, size: 16, color: Color(0xFFDC2626)),
+          const Icon(
+            Icons.cloud_off_rounded,
+            size: 16,
+            color: Color(0xFFDC2626),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

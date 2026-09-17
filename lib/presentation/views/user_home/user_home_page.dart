@@ -8,7 +8,7 @@ import 'package:vanguard_mobile/domain/location/location_cubit.dart';
 import 'package:vanguard_mobile/domain/weather/weather_cubit.dart';
 import 'package:vanguard_mobile/presentation/layout/user_home/panic_overlay.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/home_greeting_header.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/quick_actions_row.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/safety_tips_carousel.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/sos_action_sheet.dart';

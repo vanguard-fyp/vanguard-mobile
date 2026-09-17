@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'package:vanguard_mobile/data/model/medical_info.dart';
-import 'package:vanguard_mobile/data/service/medical_info_store.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/data/model/user/medical_info.dart';
+import 'package:vanguard_mobile/data/service/user/medical_info_store.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 /// A local medical profile responders can read in an emergency.
 ///

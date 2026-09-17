@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:vanguard_mobile/data/model/gdacs_event.dart';
-import 'package:vanguard_mobile/data/model/voice_room.dart';
+import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
+import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/presentation/views/forgot_password_page.dart';
 import 'package:vanguard_mobile/presentation/views/home_page.dart';

@@ -1,6 +1,6 @@
-import 'package:vanguard_mobile/data/model/affected_area.dart';
-import 'package:vanguard_mobile/data/model/evacuation_route.dart';
-import 'package:vanguard_mobile/data/service/i_map_overlay_service.dart';
+import 'package:vanguard_mobile/data/model/map/affected_area.dart';
+import 'package:vanguard_mobile/data/model/map/evacuation_route.dart';
+import 'package:vanguard_mobile/data/service/interface/map/i_map_overlay_service.dart';
 
 /// Offline, deterministic mock for [IMapOverlayService].
 ///

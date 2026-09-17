@@ -4,14 +4,14 @@ import 'package:go_router/go_router.dart';
 
 import 'package:vanguard_mobile/presentation/views/user_home/medical_info_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/voice_message_page.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 /// A row of four fast, one-tap safety tools shown under the SOS hero.
 ///
-///  * Medical Info    — store blood type, allergies and notes for responders.
-///  * Voice Message   — record a short message to play in an emergency.
-///  * Nearest Shelter — explore emergency evacuation centers on the map.
-///  * AI Assist       — jump straight into the Sentinel Copilot chat.
+///  * Medical Info       — store blood type, allergies and notes for responders.
+///  * Voice Message      — record a short message to play in an emergency.
+///  * Emergency Contacts — reach your saved next-of-kin fast.
+///  * AI Assist          — jump straight into the Sentinel Copilot chat.
 class QuickActionsRow extends StatelessWidget {
   const QuickActionsRow({super.key});
 
@@ -22,7 +22,7 @@ class QuickActionsRow extends StatelessWidget {
         icon: Icons.medical_information_rounded,
         label: 'Medical\nInfo',
         iconColor: const Color(0xFF0891B2), // cyan-600
-        bgColor: const Color(0xFFE0F2FE),   // sky-100
+        bgColor: const Color(0xFFE0F2FE), // sky-100
         onTap: () => Navigator.of(context)
             .push(MaterialPageRoute(builder: (_) => const MedicalInfoPage())),
       ),
@@ -30,22 +30,22 @@ class QuickActionsRow extends StatelessWidget {
         icon: Icons.mic_rounded,
         label: 'Voice\nMessage',
         iconColor: const Color(0xFF7C3AED), // violet-700
-        bgColor: const Color(0xFFEDE9FE),   // violet-100
+        bgColor: const Color(0xFFEDE9FE), // violet-100
         onTap: () => Navigator.of(context)
             .push(MaterialPageRoute(builder: (_) => const VoiceMessagePage())),
       ),
       _QuickAction(
-        icon: Icons.night_shelter_rounded,
-        label: 'Nearest\nShelter',
+        icon: Icons.contact_phone_rounded,
+        label: 'Emergency\nContacts',
         iconColor: const Color(0xFF0D9488), // teal-600
-        bgColor: const Color(0xFFCCFBF1),   // teal-100
-        onTap: () => context.go('/map'),
+        bgColor: const Color(0xFFCCFBF1), // teal-100
+        onTap: () => context.push('/emergency-contacts'),
       ),
       _QuickAction(
         icon: Icons.smart_toy_rounded,
         label: 'AI\nAssist',
         iconColor: const Color(0xFF2563EB), // blue-600
-        bgColor: const Color(0xFFDBEAFE),   // blue-100
+        bgColor: const Color(0xFFDBEAFE), // blue-100
         onTap: () => context.push('/ai-assist'),
       ),
     ];

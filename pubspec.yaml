@@ -59,10 +59,11 @@ dependencies:
   firebase_core: ^4.14.0
   firebase_messaging: ^16.6.0
 
-  # Maps
+  # Maps (OpenStreetMap via flutter_map — open source, offline-friendly tiles)
   geocoding: ^5.0.0
   geolocator: ^14.0.3
-  google_maps_flutter: ^2.18.0
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
   flutter_polyline_points: ^3.1.0
 
   # AI Voice

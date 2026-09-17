@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:vanguard_mobile/core/theme/app_colors.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 /// A clean, index-based safety guide for a single disaster type.
 ///

@@ -5,7 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:vanguard_mobile/core/theme/severity_colors.dart';
-import 'package:vanguard_mobile/data/model/announcement.dart';
+import 'package:vanguard_mobile/data/model/announcement/announcement.dart';
 import 'package:vanguard_mobile/domain/announcement/announcement_cubit.dart';
 
 /// A gently auto-scrolling strip of active announcements.

@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:vanguard_mobile/domain/announcement/announcement_cubit.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 /// The "Welcome back" greeting, presented as a blue brand card.
 ///

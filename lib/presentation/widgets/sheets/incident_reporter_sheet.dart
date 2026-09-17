@@ -7,14 +7,14 @@ import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 
-import 'package:vanguard_mobile/data/service/incident_service.dart';
+import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
 
-import 'package:vanguard_mobile/data/service/media_upload_service.dart';
+import 'package:vanguard_mobile/data/service/notification/media_upload_service.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_reporter_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 
 /// Modal bottom sheet for citizens to report a disaster incident.

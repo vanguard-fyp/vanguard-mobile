@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_detail_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_list_page.dart';
-import 'package:vanguard_mobile/presentation/widgets/home/home_palette.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 /// Horizontally-pageable safety tips card.
 ///

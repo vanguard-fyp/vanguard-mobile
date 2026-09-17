@@ -1,6 +1,6 @@
 import 'package:rxdart/rxdart.dart';
-import 'package:vanguard_mobile/data/model/voice_room.dart';
-import 'package:vanguard_mobile/data/service/i_matching_service.dart';
+import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
+import 'package:vanguard_mobile/data/service/interface/matching/i_matching_service.dart';
 
 /// In-memory mock for [IMatchingService].
 ///

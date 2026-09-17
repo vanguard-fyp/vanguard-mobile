@@ -1,4 +1,4 @@
-import 'package:vanguard_mobile/data/model/emergency_contact.dart';
+import 'package:vanguard_mobile/data/model/emergency_contact/emergency_contact.dart';
 
 /// In-memory development data.  It is intentionally isolated from widgets so
 /// it can later be replaced by an API-backed implementation without a UI

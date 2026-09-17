@@ -1,5 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:vanguard_mobile/data/service/location_service.dart';
+import 'package:vanguard_mobile/data/service/location/location_service.dart';
 
 class LocationCubit extends Cubit<AsyncState<String>> {
   LocationCubit(this._service) : super(const AsyncState());

@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:vanguard_mobile/core/theme/severity_colors.dart';
-import 'package:vanguard_mobile/data/model/local_incident.dart';
+import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
 
 /// A horizontally scrolling section of incidents reported near the user.
 ///

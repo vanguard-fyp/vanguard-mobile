@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:vanguard_mobile/data/service/weather_service.dart';
+import 'package:vanguard_mobile/data/service/weather/weather_service.dart';
 import 'package:vanguard_mobile/domain/disaster/gdacs_cubit.dart';
 import 'package:vanguard_mobile/domain/disaster/gdacs_state.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_search_detail_page.dart';

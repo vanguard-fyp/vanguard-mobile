@@ -2,22 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
-import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
 import 'package:vanguard_mobile/core/theme/severity_colors.dart';
-import 'package:vanguard_mobile/data/model/gdacs_event.dart';
-import 'package:vanguard_mobile/data/model/incident_feed_item.dart';
-import 'package:vanguard_mobile/data/model/local_incident.dart';
+import 'package:vanguard_mobile/data/model/incidents/incident_feed_item.dart';
+import 'package:vanguard_mobile/presentation/widgets/skeleton/skeleton_box.dart';
 
 /// A single card in the merged incident feed.
 ///
-/// Pattern-matches on the sealed [IncidentFeedItem] union:
-/// - [LocalFeedItem] renders the citizen/authority incident with its
-///   `ai_priority_score` band badge and a `Local` source chip.
-/// - [GlobalFeedItem] renders a GDACS event with its `alertLevel` badge and a
-///   `GDACS` source chip.
-///
-/// All colours come from theme tokens or the severity/alert-level helpers —
-/// there are no hardcoded palette values.
+/// Pattern-matches on the sealed [IncidentFeedItem] union. The design is
+/// intentionally calm: one thin severity accent, a single severity pill, and a
+/// compact meta line. Colour is used sparingly so the list stays scannable.
 class IncidentFeedCard extends StatelessWidget {
   const IncidentFeedCard({super.key, required this.item, this.onTap});
 
@@ -28,303 +21,197 @@ class IncidentFeedCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
+    final Color accent;
+    final String? imageUrl;
+    final IconData icon;
+    final String title;
+    final String type;
+    final String meta;
+    final String severityLabel;
+
+    switch (item) {
+      case LocalFeedItem(:final incident):
+        accent = severityColor(context, incident.severity);
+        imageUrl = incident.mediaUrls.isNotEmpty
+            ? incident.mediaUrls.first
+            : null;
+        icon = _incidentIcon(incident.type);
+        title = incident.title.isEmpty ? 'Incident' : incident.title;
+        type = incident.type.isEmpty ? 'Local report' : incident.type;
+        meta = _metaLine(
+          location: incident.location.isEmpty ? null : incident.location,
+          time: _timeAgo(incident.timestamp),
+        );
+        severityLabel = _localLevelLabel(incident.severity);
+      case GlobalFeedItem(:final event):
+        accent = alertLevelColor(context, event.alertLevel);
+        imageUrl = (event.imageUrl?.isNotEmpty ?? false)
+            ? event.imageUrl
+            : null;
+        icon = event.eventIcon;
+        title = event.title;
+        type = event.eventType ?? 'Global alert';
+        final countries = event.affectedCountries?.trim();
+        meta = _metaLine(
+          location: (countries?.isNotEmpty ?? false) ? countries : null,
+          time: DateFormat('d MMM yyyy').format(event.date),
+        );
+        severityLabel = _alertLabel(event.alertLevel);
+    }
+
     return Material(
       color: cs.surface,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         child: Ink(
           decoration: BoxDecoration(
             color: cs.surface,
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: [
-              BoxShadow(
-                color: cs.onSurface.withValues(alpha: 0.06),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          padding: const EdgeInsets.all(14),
-          child: switch (item) {
-            LocalFeedItem(:final incident) => _LocalBody(incident: incident),
-            GlobalFeedItem(:final event) => _GlobalBody(event: event),
-          },
-        ),
-      ),
-    );
-  }
-}
-
-// ─── Local incident body ─────────────────────────────────────────────────────
-
-class _LocalBody extends StatelessWidget {
-  const _LocalBody({required this.incident});
-
-  final LocalIncident incident;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final accent = severityColor(context, incident.severity);
-    final score = incident.aiPriorityScore;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(9),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(_incidentIcon(incident.type), color: accent, size: 22),
+            borderRadius: BorderRadius.circular(16),
+            // Uniform hairline border (a non-uniform Border with a borderRadius
+            // throws at paint time, which previously blanked the whole list).
+            border: Border.all(
+              color: cs.outlineVariant.withValues(alpha: 0.25),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    incident.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      height: 1.25,
-                      color: cs.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    incident.type.isEmpty ? 'Incident' : incident.type,
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: cs.onSurfaceVariant,
+                  // Leading severity accent stripe — drawn as its own sliver so
+                  // the card border stays uniform.
+                  Container(width: 4, color: accent),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          _Thumbnail(
+                            imageUrl: imageUrl,
+                            icon: icon,
+                            accent: accent,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.25,
+                                    color: cs.onSurface,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  meta.isEmpty ? type : '$type · $meta',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                _SeverityPill(
+                                  label: severityLabel,
+                                  color: accent,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 20,
+                            color: cs.onSurfaceVariant.withValues(alpha: 0.5),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            if (score != null) _PriorityBadge(score: score),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            _SourceChip(label: 'Local', icon: Icons.place_rounded),
-            _Pill(
-              label: incident.severity.isEmpty ? 'Info' : incident.severity,
-              color: accent,
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Icon(
-              Icons.location_on_rounded,
-              size: 14,
-              color: cs.onSurfaceVariant,
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                incident.location.isEmpty ? 'Unknown location' : incident.location,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(Icons.schedule_rounded, size: 14, color: cs.onSurfaceVariant),
-            const SizedBox(width: 4),
-            Text(
-              _timeAgo(incident.timestamp),
-              style: GoogleFonts.inter(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: cs.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-// ─── Global (GDACS) body ─────────────────────────────────────────────────────
-
-class _GlobalBody extends StatelessWidget {
-  const _GlobalBody({required this.event});
-
-  final GdacsEvent event;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final accent = alertLevelColor(context, event.alertLevel);
-    final countries = event.affectedCountries?.trim();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(9),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(event.eventIcon, color: accent, size: 22),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    event.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      height: 1.25,
-                      color: cs.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    event.eventType ?? 'Global alert',
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            _SourceChip(label: 'GDACS', icon: Icons.public_rounded),
-            _Pill(
-              label: _alertLabel(event.alertLevel),
-              color: accent,
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            if (countries != null && countries.isNotEmpty) ...[
-              Icon(Icons.flag_rounded, size: 14, color: cs.onSurfaceVariant),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  countries,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ] else
-              const Spacer(),
-            const SizedBox(width: 8),
-            Icon(
-              Icons.calendar_today_rounded,
-              size: 13,
-              color: cs.onSurfaceVariant,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              DateFormat('d MMM yyyy').format(event.date),
-              style: GoogleFonts.inter(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: cs.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-// ─── Shared bits ─────────────────────────────────────────────────────────────
-
-/// Numeric AI-priority badge, coloured by score band.
-class _PriorityBadge extends StatelessWidget {
-  const _PriorityBadge({required this.score});
-
-  final int score;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _scoreColor(context, score);
-    return Container(
-      width: 42,
-      height: 42,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        shape: BoxShape.circle,
-        border: Border.all(color: color.withValues(alpha: 0.55), width: 1.5),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            '$score',
-            style: GoogleFonts.inter(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              height: 1,
-              color: color,
-            ),
           ),
-          Text(
-            'AI',
-            style: GoogleFonts.inter(
-              fontSize: 8,
-              fontWeight: FontWeight.w700,
-              height: 1.2,
-              color: color.withValues(alpha: 0.85),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _Pill extends StatelessWidget {
-  const _Pill({required this.label, required this.color});
+// ─── Thumbnail (image with skeleton placeholder, or icon fallback) ───────────
+
+class _Thumbnail extends StatelessWidget {
+  const _Thumbnail({
+    required this.imageUrl,
+    required this.icon,
+    required this.accent,
+  });
+
+  final String? imageUrl;
+  final IconData icon;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    const size = 52.0;
+    final radius = BorderRadius.circular(12);
+
+    if (imageUrl == null) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.12),
+          borderRadius: radius,
+        ),
+        child: Icon(icon, color: accent, size: 24),
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: radius,
+      child: Image.network(
+        imageUrl!,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        loadingBuilder: (context, child, progress) {
+          if (progress == null) return child;
+          // Show a skeleton block while the image streams in.
+          return const SkeletonShimmer(
+            child: SkeletonBox(width: size, height: size, radius: 12),
+          );
+        },
+        errorBuilder: (context, error, stack) => Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.12),
+            borderRadius: radius,
+          ),
+          child: Icon(icon, color: accent, size: 24),
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Severity pill ───────────────────────────────────────────────────────────
+
+class _SeverityPill extends StatelessWidget {
+  const _SeverityPill({required this.label, required this.color});
 
   final String label;
   final Color color;
@@ -332,15 +219,15 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         label,
         style: GoogleFonts.inter(
-          fontSize: 11,
+          fontSize: 10.5,
           fontWeight: FontWeight.w700,
           color: color,
         ),
@@ -349,50 +236,31 @@ class _Pill extends StatelessWidget {
   }
 }
 
-class _SourceChip extends StatelessWidget {
-  const _SourceChip({required this.label, required this.icon});
-
-  final String label;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: cs.onSurfaceVariant),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: GoogleFonts.inter(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: cs.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-/// Colour band for an AI priority score (0–100): green ≤ 40, amber 41–70,
-/// red > 70. Reuses the semantic tokens so it stays theme-consistent.
-Color _scoreColor(BuildContext context, int score) {
-  final cs = Theme.of(context).colorScheme;
-  final sem = AppSemanticColors.of(context);
-  if (score > 70) return cs.error;
-  if (score > 40) return sem.warning;
-  return sem.success;
+String _metaLine({String? location, required String time}) {
+  if (location != null && location.isNotEmpty) return '$location · $time';
+  return time;
+}
+
+/// Maps a local incident severity onto the national disaster escalation
+/// ladder used on the web dashboard:
+///   * Low / Medium → Level 1 (localised)
+///   * High         → Level 2 (state)
+///   * Critical     → Level 3 · National
+String _localLevelLabel(String severity) {
+  switch (severity.toLowerCase().trim()) {
+    case 'critical':
+      return 'Level 3 · National';
+    case 'high':
+      return 'Level 2';
+    case 'medium':
+      return 'Level 1';
+    case 'low':
+      return 'Level 1';
+    default:
+      return 'Advisory';
+  }
 }
 
 String _alertLabel(String? level) {

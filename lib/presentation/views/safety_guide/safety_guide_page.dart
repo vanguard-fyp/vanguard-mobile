@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
-import 'package:vanguard_mobile/data/model/safety_guide.dart';
+import 'package:vanguard_mobile/data/model/home/safety_guide.dart';
 import 'package:vanguard_mobile/data/static/safety_guide_data.dart';
 
 /// A calm, reassuring step-by-step safety guide for a single [disasterType].
