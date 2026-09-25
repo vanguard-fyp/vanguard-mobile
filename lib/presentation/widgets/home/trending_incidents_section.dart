@@ -1,20 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
 import 'package:vanguard_mobile/data/model/incidents/incident_feed_item.dart';
 import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
-import 'package:vanguard_mobile/core/theme/home_palette.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/trending_incident_cards.dart';
 import 'package:vanguard_mobile/presentation/widgets/skeleton/incident_card_skeleton.dart';
 
-/// "Trending Incidents" — the highest-priority events happening now.
+/// "Recent Incidents" — the highest-priority events happening now.
+///
+/// Local incidents within [nearbyRadiusMeters] of [userPosition] are flagged
+/// with a "Nearby" badge so the user can immediately tell what's around them.
 class TrendingIncidentsSection extends StatelessWidget {
-  const TrendingIncidentsSection({super.key, this.pagePadding = 16});
+  const TrendingIncidentsSection({
+    super.key,
+    this.pagePadding = 16,
+    this.userPosition,
+    this.nearbyRadiusMeters = 10000,
+  });
 
   final double pagePadding;
+  final Position? userPosition;
+  final double nearbyRadiusMeters;
 
   static const _maxItems = 6;
 
@@ -29,7 +40,9 @@ class TrendingIncidentsSection extends StatelessWidget {
           children: [
             Padding(
               padding: EdgeInsets.symmetric(horizontal: pagePadding),
-              child: _SectionHeader(onViewAll: () => context.go('/search')),
+              child: TrendingSectionHeader(
+                onViewAll: () => context.go('/search'),
+              ),
             ),
             const SizedBox(height: 12),
             SizedBox(height: 156, child: _body(context, state, items)),
@@ -37,6 +50,22 @@ class TrendingIncidentsSection extends StatelessWidget {
         );
       },
     );
+  }
+
+  /// True when [incident] has coordinates within [nearbyRadiusMeters] of the
+  /// user's current position.
+  bool _isNearby(LocalIncident incident) {
+    final pos = userPosition;
+    if (pos == null || incident.lat == null || incident.lng == null) {
+      return false;
+    }
+    final dist = Geolocator.distanceBetween(
+      pos.latitude,
+      pos.longitude,
+      incident.lat!,
+      incident.lng!,
+    );
+    return dist <= nearbyRadiusMeters;
   }
 
   Widget _body(
@@ -56,7 +85,7 @@ class TrendingIncidentsSection extends StatelessWidget {
     if (state.localError != null && items.isEmpty) {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: pagePadding),
-        child: _ErrorState(
+        child: TrendingErrorState(
           onRetry: () => context.read<IncidentFeedCubit>().loadFeed(null),
         ),
       );
@@ -64,7 +93,7 @@ class TrendingIncidentsSection extends StatelessWidget {
     if (items.isEmpty) {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: pagePadding),
-        child: _EmptyState(
+        child: TrendingEmptyState(
           onRefresh: () => context.read<IncidentFeedCubit>().loadFeed(null),
         ),
       );
@@ -78,7 +107,10 @@ class TrendingIncidentsSection extends StatelessWidget {
       itemBuilder: (context, index) {
         final item = items[index];
         return switch (item) {
-          LocalFeedItem(:final incident) => _LocalCard(incident: incident),
+          LocalFeedItem(:final incident) => _LocalCard(
+            incident: incident,
+            isNearby: _isNearby(incident),
+          ),
           GlobalFeedItem(:final event) => _GlobalCard(event: event),
         };
       },
@@ -89,13 +121,14 @@ class TrendingIncidentsSection extends StatelessWidget {
 // ─── Local incident card ─────────────────────────────────────────────────────
 
 class _LocalCard extends StatelessWidget {
-  const _LocalCard({required this.incident});
+  const _LocalCard({required this.incident, this.isNearby = false});
 
   final LocalIncident incident;
+  final bool isNearby;
 
   @override
   Widget build(BuildContext context) {
-    return _CardShell(
+    return TrendingCardShell(
       onTap: () {
         HapticFeedback.selectionClick();
         context.push('/incidents/${incident.id}');
@@ -104,7 +137,8 @@ class _LocalCard extends StatelessWidget {
       badge: incident.severity,
       title: incident.title,
       subtitle: incident.location,
-      trailing: _timeAgo(incident.timestamp),
+      trailing: trendingTimeAgo(incident.timestamp),
+      isNearby: isNearby,
     );
   }
 
@@ -136,7 +170,7 @@ class _GlobalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _CardShell(
+    return TrendingCardShell(
       onTap: () {
         HapticFeedback.selectionClick();
         context.push('/gdacs/${event.eventId ?? ''}', extra: event);
@@ -145,321 +179,7 @@ class _GlobalCard extends StatelessWidget {
       badge: 'Global',
       title: event.title,
       subtitle: event.affectedCountries ?? 'Global alert',
-      trailing: _timeAgo(event.date),
+      trailing: trendingTimeAgo(event.date),
     );
   }
-}
-
-// ─── Shared card shell ───────────────────────────────────────────────────────
-
-class _CardShell extends StatelessWidget {
-  const _CardShell({
-    required this.onTap,
-    required this.icon,
-    required this.badge,
-    required this.title,
-    required this.subtitle,
-    required this.trailing,
-  });
-
-  final VoidCallback onTap;
-  final IconData icon;
-  final String badge;
-  final String title;
-  final String subtitle;
-  final String trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = HomePalette.of(context);
-    return SizedBox(
-      width: 240,
-      child: Material(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: palette.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: palette.accentSoft,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(icon, color: palette.accent, size: 20),
-                    ),
-                    const Spacer(),
-                    _Badge(label: badge),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
-                    color: palette.ink,
-                  ),
-                ),
-                const Spacer(),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.location_on_rounded,
-                      size: 13,
-                      color: palette.inkSoft,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: palette.inkSoft),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      trailing,
-                      style: TextStyle(fontSize: 12, color: palette.inkSoft),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = HomePalette.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: palette.accentSoft,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: palette.accent,
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.onViewAll});
-
-  final VoidCallback onViewAll;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = HomePalette.of(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          'Recent Incidents',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: palette.ink,
-          ),
-        ),
-        TextButton(
-          onPressed: onViewAll,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: Text(
-            'View all',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: palette.accent,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.onRefresh});
-
-  final VoidCallback onRefresh;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = HomePalette.of(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: palette.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF22C55E).withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              Icons.shield_rounded,
-              color: Color(0xFF16A34A),
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'No active incidents nearby',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: palette.ink,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'All local sectors report normal conditions.',
-                  style: TextStyle(fontSize: 12, color: palette.inkSoft),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              onRefresh();
-            },
-            icon: const Icon(Icons.refresh_rounded, size: 20),
-            tooltip: 'Refresh feed',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorState extends StatelessWidget {
-  const _ErrorState({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = HomePalette.of(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFEF4444).withValues(alpha: 0.3),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEF4444).withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              Icons.cloud_off_rounded,
-              color: Color(0xFFDC2626),
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'Could not load incidents',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: palette.ink,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Check connection and tap retry.',
-                  style: TextStyle(fontSize: 12, color: palette.inkSoft),
-                ),
-              ],
-            ),
-          ),
-          FilledButton.tonal(
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              onRetry();
-            },
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              minimumSize: Size.zero,
-            ),
-            child: const Text(
-              'Retry',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-String _timeAgo(DateTime time) {
-  final diff = DateTime.now().difference(time);
-  if (diff.inMinutes < 1) return 'now';
-  if (diff.inMinutes < 60) return '${diff.inMinutes}m';
-  if (diff.inHours < 24) return '${diff.inHours}h';
-  return '${diff.inDays}d';
 }

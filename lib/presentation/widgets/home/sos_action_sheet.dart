@@ -7,16 +7,6 @@ import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
-/// Opens the SOS action sheet: one deliberate choice under calm, three help
-/// paths under stress.
-///
-///  1. Alert my contacts — activates the panic overlay, which alerts the user's
-///     saved emergency contacts with their live location.
-///  2. Connect to a responder — opens the matching flow, where the user can
-///     request a helper or offer to help someone.
-///
-/// (Calling nearby authorities lives in the home quick actions row, so it is
-/// intentionally not duplicated here.)
 Future<void> showSosActionSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,

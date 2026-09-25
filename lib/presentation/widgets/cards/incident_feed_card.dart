@@ -77,70 +77,61 @@ class IncidentFeedCard extends StatelessWidget {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(16),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Leading severity accent stripe — drawn as its own sliver so
-                  // the card border stays uniform.
-                  Container(width: 4, color: accent),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
+            // The card height is driven by its content (the text column). The
+            // severity accent is drawn as a left border on the padded content
+            // rather than as a stretched flex child — that avoids both the
+            // first-load vertical overflow (from IntrinsicHeight pinning) and
+            // the collapsed/blank cards (from stretching a height-less stripe).
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border(left: BorderSide(color: accent, width: 4)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    _Thumbnail(imageUrl: imageUrl, icon: icon, accent: accent),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          _Thumbnail(
-                            imageUrl: imageUrl,
-                            icon: icon,
-                            accent: accent,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.25,
-                                    color: cs.onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  meta.isEmpty ? type : '$type · $meta',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 12,
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                _SeverityPill(
-                                  label: severityLabel,
-                                  color: accent,
-                                ),
-                              ],
+                          Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              height: 1.25,
+                              color: cs.onSurface,
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            size: 20,
-                            color: cs.onSurfaceVariant.withValues(alpha: 0.5),
+                          const SizedBox(height: 4),
+                          Text(
+                            meta.isEmpty ? type : '$type · $meta',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              color: cs.onSurfaceVariant,
+                            ),
                           ),
+                          const SizedBox(height: 8),
+                          _SeverityPill(label: severityLabel, color: accent),
                         ],
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: cs.onSurfaceVariant.withValues(alpha: 0.5),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

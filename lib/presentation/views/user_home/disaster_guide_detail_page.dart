@@ -1,18 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'package:vanguard_mobile/data/static/hazard_guide_data.dart';
 import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
-/// A clean, index-based safety guide for a single disaster type.
-///
-/// Content is held in parallel lists keyed by [index] (0–5, matching the home
-/// Safety Tips order). The page is organised into calm, consistent sections —
-/// a header, a quick tip, Do / Don't checklists, essential supplies, the
-/// nearest evacuation centre and emergency contacts — all styled from the
-/// shared [HomePalette] so light and dark modes stay consistent. Red is used
-/// only for the "Don't" list and to dial emergency numbers.
-/// Arguments passed via go_router `extra` to open a disaster guide detail
-/// inside the shell (so the bottom nav bar stays visible).
 class DisasterGuideArgs {
   const DisasterGuideArgs({
     required this.icon,
@@ -44,15 +35,6 @@ class DisasterGuideDetailPage extends StatelessWidget {
     'Stay low to avoid smoke inhalation. Exit the building quickly but safely.',
     'Follow local evacuation routes and stay away from all lava zones and ash fall areas.',
     'Secure all loose objects and avoid outdoor activities until winds subside.',
-  ];
-
-  static const _severity = [
-    'Alert',
-    'Danger',
-    'Danger',
-    'Alert',
-    'Alert',
-    'Alert',
   ];
 
   static const _dosList = [
@@ -187,35 +169,18 @@ class DisasterGuideDetailPage extends StatelessWidget {
     'Community Center F, West End',
   ];
 
-  static const _iconColors = <Color>[
-    Color(0xFF0369A1), // Floods
-    Color(0xFFB45309), // Earthquake
-    Color(0xFF0891B2), // Tsunami
-    Color(0xFFDC2626), // Fire
-    Color(0xFFEA580C), // Volcano
-    Color(0xFF4F46E5), // Strong Winds
-  ];
-
-  static const _bgColors = <Color>[
-    Color(0xFFE0F2FE), // Floods
-    Color(0xFFFEF3C7), // Earthquake
-    Color(0xFFCFFAFE), // Tsunami
-    Color(0xFFFEE2E2), // Fire
-    Color(0xFFFFEDD5), // Volcano
-    Color(0xFFE0E7FF), // Strong Winds
-  ];
-
   @override
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
-    final isDanger = _severity[index] == 'Danger';
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final iconColor = index >= 0 && index < _iconColors.length
-        ? _iconColors[index]
-        : palette.accent;
-    final bgColor = index >= 0 && index < _bgColors.length
-        ? (isDark ? iconColor.withValues(alpha: 0.18) : _bgColors[index])
-        : palette.accentSoft;
+    final guide = (index >= 0 && index < kHazardGuides.length)
+        ? kHazardGuides[index]
+        : null;
+    final isDanger = guide?.isDanger ?? false;
+    final severityLabel = guide?.severityLabel ?? 'Alert';
+    final iconColor = guide?.iconColor ?? palette.accent;
+    final bgColor =
+        guide?.resolveTileBg(Theme.of(context).brightness) ??
+        palette.accentSoft;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -238,7 +203,7 @@ class DisasterGuideDetailPage extends StatelessWidget {
             iconColor: iconColor,
             bgColor: bgColor,
             label: label,
-            severity: _severity[index],
+            severity: severityLabel,
             isDanger: isDanger,
             palette: palette,
           ),

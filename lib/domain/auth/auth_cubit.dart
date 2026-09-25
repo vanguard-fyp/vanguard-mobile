@@ -80,6 +80,26 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
+  /// Signs in with Google. In mock mode this returns a demo Google user so the
+  /// UI can proceed into the profile-completion flow. In API mode this should
+  /// call the Supabase OAuth flow (wired up later); for now it surfaces a clear
+  /// error rather than silently succeeding.
+  Future<AppUser?> signInWithGoogle() async {
+    emit(state.copyWith(isLoading: true, clearError: true));
+    try {
+      if (_mode == AppDataMode.mock) {
+        final user = _mockGoogleUser();
+        emit(AuthState(user: user));
+        return user;
+      }
+      // TODO: integrate Supabase Google OAuth here.
+      throw Exception('Google sign-in is not configured yet.');
+    } catch (error) {
+      emit(state.copyWith(isLoading: false, error: error.toString()));
+      rethrow;
+    }
+  }
+
   Future<void> logout() async {
     if (_mode == AppDataMode.api) await _apiService.logout();
     emit(const AuthState());
@@ -124,8 +144,7 @@ class AuthCubit extends Cubit<AuthState> {
     if (_mode == AppDataMode.mock) {
       return const MfaEnrollResult(
         factorId: 'mock-factor-id',
-        qrUri:
-            'otpauth://totp/Vanguard:demo@vanguard.local?secret=JBSWY3DPEHPK3PXP&issuer=Vanguard',
+        qrUri: 'otpauth://totp/Vanguard:demo@vanguard.local?secret=JBSWY3DPEHPK3PXP&issuer=Vanguard',
       );
     }
     final res = await _apiService.enrollTotp(
@@ -181,6 +200,19 @@ class AuthCubit extends Cubit<AuthState> {
       displayName: normalizedEmail.split('@').first,
       emailVerified: true,
       phone: '+60123456789',
+      role: 'citizen',
+      status: 'active',
+      createdAt: DateTime.now(),
+    );
+  }
+
+  AppUser _mockGoogleUser() {
+    return AppUser(
+      id: 'mock-google-user',
+      email: 'demo.google@vanguard.local',
+      displayName: 'Google User',
+      emailVerified: true,
+      phone: '',
       role: 'citizen',
       status: 'active',
       createdAt: DateTime.now(),

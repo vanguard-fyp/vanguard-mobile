@@ -1,16 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_detail_page.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
-import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_list_page.dart';
 
-/// Horizontally-pageable safety tips card.
-///
-/// Each card links to the full [DisasterGuideDetailPage].
-/// "View all" opens [DisasterGuideListPage] — the full offline guide library.
-/// Emergency contacts have been removed; they live under the SOS sheet instead.
 class SafetyTipsCarousel extends StatefulWidget {
   const SafetyTipsCarousel({super.key, this.pagePadding = 16});
 
@@ -31,59 +28,84 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
       label: 'Floods',
       icon: Icons.water_rounded,
       line: 'Move to higher ground and avoid flooded roads.',
-      iconColor: Color(0xFF0369A1), // sky-700
-      bgColor: Color(0xFFE0F2FE), // sky-100
+      iconColor: AppColors.hazardFloodIcon,
+      bgColor: AppColors.hazardFloodBg,
     ),
     _SafetyTip(
       index: 1,
       label: 'Earthquake',
       icon: Icons.public_rounded,
       line: 'Drop, cover and hold on until shaking stops.',
-      iconColor: Color(0xFFB45309), // amber-700
-      bgColor: Color(0xFFFEF3C7), // amber-100
+      iconColor: AppColors.hazardQuakeIcon,
+      bgColor: AppColors.hazardQuakeBg,
     ),
     _SafetyTip(
       index: 2,
       label: 'Tsunami',
       icon: Icons.waves_rounded,
       line: 'Head inland and stay on high ground.',
-      iconColor: Color(0xFF0891B2), // cyan-600
-      bgColor: Color(0xFFCFFAFE), // cyan-100
+      iconColor: AppColors.hazardTsunamiIcon,
+      bgColor: AppColors.hazardTsunamiBg,
     ),
     _SafetyTip(
       index: 3,
       label: 'Fire',
       icon: Icons.local_fire_department_rounded,
       line: 'Stay low under smoke and get out fast.',
-      iconColor: Color(0xFFDC2626), // red-600 (OK for fire/SOS icon)
-      bgColor: Color(0xFFFEE2E2), // red-100
+      iconColor: AppColors.hazardFireIcon,
+      bgColor: AppColors.hazardFireBg,
     ),
     _SafetyTip(
       index: 4,
       label: 'Volcano',
       icon: Icons.terrain_rounded,
       line: 'Follow evacuation routes, avoid ashfall.',
-      iconColor: Color(0xFFEA580C), // orange-600
-      bgColor: Color(0xFFFFEDD5), // orange-100
+      iconColor: AppColors.hazardVolcanoIcon,
+      bgColor: AppColors.hazardVolcanoBg,
     ),
     _SafetyTip(
       index: 5,
       label: 'Strong Winds',
       icon: Icons.air_rounded,
       line: 'Stay indoors and secure loose items.',
-      iconColor: Color(0xFF4F46E5), // indigo-600
-      bgColor: Color(0xFFE0E7FF), // indigo-100
+      iconColor: AppColors.hazardWindIcon,
+      bgColor: AppColors.hazardWindBg,
     ),
   ];
+
+  Timer? _autoScrollTimer;
+  static const Duration _autoScrollInterval = Duration(seconds: 4);
 
   @override
   void initState() {
     super.initState();
     _controller = PageController();
+    _startAutoScroll();
+  }
+
+  void _startAutoScroll() {
+    _autoScrollTimer?.cancel();
+    _autoScrollTimer = Timer.periodic(_autoScrollInterval, (_) {
+      if (!mounted || !_controller.hasClients) return;
+      final next = (_page + 1) % _tips.length;
+      _controller.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
+  /// Pauses auto-advance briefly after a manual interaction so the timer does
+  /// not fight the user's own swipe/tap.
+  void _pauseThenResumeAutoScroll() {
+    _autoScrollTimer?.cancel();
+    _autoScrollTimer = Timer(const Duration(seconds: 6), _startAutoScroll);
   }
 
   @override
   void dispose() {
+    _autoScrollTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -102,17 +124,26 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
         const SizedBox(height: 12),
         SizedBox(
           height: 108,
-          child: PageView.builder(
-            controller: _controller,
-            itemCount: _tips.length,
-            onPageChanged: (i) => setState(() => _page = i),
-            itemBuilder: (context, index) {
-              final tip = _tips[index];
-              return Padding(
-                padding: EdgeInsets.symmetric(horizontal: widget.pagePadding),
-                child: _SafetyTipCard(tip: tip, onTap: () => _open(tip)),
-              );
+          child: NotificationListener<ScrollNotification>(
+            // Pause auto-scroll while the user is manually dragging.
+            onNotification: (notification) {
+              if (notification is UserScrollNotification) {
+                _pauseThenResumeAutoScroll();
+              }
+              return false;
             },
+            child: PageView.builder(
+              controller: _controller,
+              itemCount: _tips.length,
+              onPageChanged: (i) => setState(() => _page = i),
+              itemBuilder: (context, index) {
+                final tip = _tips[index];
+                return Padding(
+                  padding: EdgeInsets.symmetric(horizontal: widget.pagePadding),
+                  child: _SafetyTipCard(tip: tip, onTap: () => _open(tip)),
+                );
+              },
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -122,11 +153,14 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
             children: List.generate(_tips.length, (i) {
               final active = i == _page;
               return GestureDetector(
-                onTap: () => _controller.animateToPage(
-                  i,
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeInOut,
-                ),
+                onTap: () {
+                  _pauseThenResumeAutoScroll();
+                  _controller.animateToPage(
+                    i,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
+                  );
+                },
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 250),
                   margin: const EdgeInsets.symmetric(horizontal: 3),

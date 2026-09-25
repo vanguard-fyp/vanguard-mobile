@@ -38,9 +38,6 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final currIndex = _calculateSelectedIndex(context);
-    // The Map tab needs the full screen (sheets/contacts were being covered by
-    // the floating nav bar), so we hide the nav bar there. The map provides its
-    // own on-map navigation affordance instead.
     final isMap = currIndex == 2;
     return Scaffold(
       extendBody: true,
