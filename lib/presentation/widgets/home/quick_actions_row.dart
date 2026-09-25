@@ -6,12 +6,6 @@ import 'package:vanguard_mobile/presentation/views/user_home/medical_info_page.d
 import 'package:vanguard_mobile/presentation/views/user_home/voice_message_page.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
-/// A row of four fast, one-tap safety tools shown under the SOS hero.
-///
-///  * Medical Info       — store blood type, allergies and notes for responders.
-///  * Voice Message      — record a short message to play in an emergency.
-///  * Emergency Contacts — reach your saved next-of-kin fast.
-///  * AI Assist          — jump straight into the Sentinel Copilot chat.
 class QuickActionsRow extends StatelessWidget {
   const QuickActionsRow({super.key});
 

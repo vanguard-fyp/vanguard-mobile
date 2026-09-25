@@ -2,22 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:vanguard_mobile/data/service/auth/mfa_exception.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
-import 'package:vanguard_mobile/presentation/views/legal/terms_privacy_page.dart';
 import 'package:vanguard_mobile/presentation/widgets/buttons/primary_button.dart';
 import 'package:vanguard_mobile/presentation/widgets/inputs/custom_input_field.dart';
 import 'package:vanguard_mobile/presentation/widgets/paint/wave_painter.dart';
 import 'package:vanguard_mobile/presentation/widgets/utils/snackbar_utility.dart';
 
-class RegisterPage extends StatefulWidget {
-  const RegisterPage({super.key});
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
 
   @override
-  State<RegisterPage> createState() => _RegisterPageState();
+  State<LoginPage> createState() => _LoginPageState();
 }
 
-class _RegisterPageState extends State<RegisterPage>
-    with TickerProviderStateMixin {
+class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
   late AnimationController _waveController;
   late AnimationController _bubbleController;
 
@@ -29,13 +28,11 @@ class _RegisterPageState extends State<RegisterPage>
 
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _confirmPasswordController =
-      TextEditingController();
   final _formKey = GlobalKey<FormState>();
   final bool _obscurePassword = true;
 
-  void navLogin() {
-    context.go('/login');
+  void navSignUp() {
+    context.go('/register');
   }
 
   @override
@@ -82,18 +79,36 @@ class _RegisterPageState extends State<RegisterPage>
     super.dispose();
   }
 
-  Future<void> register() async {
+  void _login() async {
     if (!_formKey.currentState!.validate()) return;
 
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
 
     try {
-      await context.read<AuthCubit>().register(email, password);
-      if (mounted) {
-        showCustomSnackbar(context, 'Registration successful!', isError: false);
-        context.go('/login');
-      }
+      await context.read<AuthCubit>().login(email, password);
+      if (!mounted) return;
+      context.read<AuthCubit>().setMfaFactor(null);
+      showCustomSnackbar(context, 'Login successful!', isError: false);
+      context.go('/home');
+    } on ForceMfaException catch (e) {
+      if (!mounted) return;
+      // Redirect to MFA verification page
+      context.read<AuthCubit>().setMfaFactor(e.factorId);
+      context.go('/mfa-verify');
+    } catch (e) {
+      if (mounted) showCustomSnackbar(context, e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _googleSignIn() async {
+    try {
+      final user = await context.read<AuthCubit>().signInWithGoogle();
+      if (!mounted) return;
+      // New Google users complete their safety profile (medical + emergency
+      // contact) before landing on the home screen.
+      final name = Uri.encodeQueryComponent(user?.displayName ?? '');
+      context.go('/complete-profile?name=$name');
     } catch (e) {
       if (mounted) showCustomSnackbar(context, e.toString(), isError: true);
     }
@@ -121,15 +136,12 @@ class _RegisterPageState extends State<RegisterPage>
                 ),
               );
             },
-            child: Hero(
-              tag: 'waveHero',
-              child: SizedBox(
-                height: 220,
-                child: CustomPaint(
-                  painter: WavePainter(
-                    theme.secondary.withValues(alpha: 0.2),
-                    false,
-                  ),
+            child: SizedBox(
+              height: 220,
+              child: CustomPaint(
+                painter: WavePainter(
+                  theme.primary.withValues(alpha: 0.2),
+                  true,
                 ),
               ),
             ),
@@ -139,8 +151,8 @@ class _RegisterPageState extends State<RegisterPage>
             animation: _bubbleFloat,
             builder: (context, child) {
               return Positioned(
-                bottom: -100 + _bubbleFloat.value,
-                left: -100,
+                bottom: -80 + _bubbleFloat.value,
+                right: -80,
                 child: child!,
               );
             },
@@ -169,19 +181,13 @@ class _RegisterPageState extends State<RegisterPage>
                     ),
 
                     Text(
-                      "Create Account",
+                      "Vanguard",
                       style: TextStyle(
                         fontSize: 40,
                         fontWeight: FontWeight.bold,
                         fontFamily: GoogleFonts.dancingScript().fontFamily,
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      "Join Vanguard and get started",
-                      style: TextStyle(color: theme.onSurfaceVariant),
-                    ),
-
                     const SizedBox(height: 20),
 
                     // Email
@@ -218,80 +224,118 @@ class _RegisterPageState extends State<RegisterPage>
                         if (value == null || value.isEmpty) {
                           return 'Please enter your password';
                         }
-                        if (value.length < 6) return 'Password too short';
                         return null;
                       },
                       contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     ),
 
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 5),
 
-                    CustomInputField(
-                      label: "Confirm Password",
-                      controller: _confirmPasswordController,
-                      obscureText: true,
-                      prefixIcon: Icons.lock_outline,
-                      fillColor: theme.surface.withValues(alpha: 0.1),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Please confirm your password';
-                        }
-                        if (value != _passwordController.text) {
-                          return 'Passwords do not match';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 15),
+                    // Forgot Password
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => context.go('/forgot-password'),
+                        // () async {
+                        //   final email = _emailController.text.trim();
+                        //   if (email.isEmpty) {
+                        //     showCustomSnackbar(
+                        //       context,
+                        //       "Please enter your email",
+                        //       isError: true,
+                        //     );
+                        //     return;
+                        //   }
 
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      children: [
-                        const Text(
-                          "By creating an account, you agree to our ",
-                          style: TextStyle(fontSize: 12),
+                        //   // TODO: SETUP FORGOT PASSWORD FUNCTION
+                        // },
+                        child: Text(
+                          "Forgot Password?",
+                          style: TextStyle(color: theme.onSurface),
                         ),
-                        GestureDetector(
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const TermsPrivacyPage(),
-                            ),
-                          ),
-                          child: Text(
-                            "Terms & Privacy Policy",
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: theme.primary,
-                              fontWeight: FontWeight.w600,
-                              decorationColor: theme.primary,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
+                    const SizedBox(height: 10),
 
-                    const SizedBox(height: 20),
-
-                    // Create Account
+                    // Sign In
                     PrimaryButton(
-                      btnText: "Create Account",
-                      onPressed: register,
+                      btnText: "Login",
+                      onPressed: _login,
                       fontSize: 16,
                       padding: const EdgeInsets.symmetric(vertical: 12.0),
                       isLoading: isLoading,
                     ),
+                    const SizedBox(height: 15),
+
+                    // Divider
+                    Row(
+                      children: [
+                        Expanded(child: Divider(color: Colors.grey[400])),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                          child: Text(
+                            "Or",
+                            style: TextStyle(color: Colors.grey[600]),
+                          ),
+                        ),
+                        Expanded(child: Divider(color: Colors.grey[400])),
+                      ],
+                    ),
 
                     const SizedBox(height: 15),
 
-                    // Login
+                    // Google Sign In
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        icon: Image.asset(
+                          'assets/logo/google_logo.png',
+                          width: 24,
+                          height: 24,
+                        ),
+                        label: const Text(
+                          'Google Sign In',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        onPressed: _googleSignIn,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: theme.onSurface,
+                          backgroundColor: theme.surface,
+                          disabledBackgroundColor: theme.secondary.withValues(
+                            alpha: 0.6,
+                          ),
+                          disabledForegroundColor: theme.onSecondary.withValues(
+                            alpha: 0.5,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                            horizontal: 12,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            side: BorderSide(
+                              color: theme.primary.withValues(alpha: 0.2),
+                              width: 1,
+                            ),
+                          ),
+                          elevation: 0,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Sign Up
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Text("Already have an account? "),
+                        const Text("Don't have an account yet? "),
                         GestureDetector(
-                          onTap: navLogin,
+                          onTap: navSignUp,
                           child: const Text(
-                            "Login",
+                            "Sign up",
                             style: TextStyle(
                               color: Colors.blue,
                               fontWeight: FontWeight.bold,

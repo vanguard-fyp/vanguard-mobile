@@ -5,17 +5,18 @@ import 'package:go_router/go_router.dart';
 import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
 import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
-import 'package:vanguard_mobile/presentation/views/forgot_password_page.dart';
+import 'package:vanguard_mobile/presentation/views/auth/multi_step_register_page.dart';
+import 'package:vanguard_mobile/presentation/views/onboarding/onboarding_page.dart';
+import 'package:vanguard_mobile/presentation/views/auth/forgot_password_page.dart';
 import 'package:vanguard_mobile/presentation/views/home_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_search_detail_page.dart';
 import 'package:vanguard_mobile/presentation/views/incidents/incident_detail_page.dart';
 import 'package:vanguard_mobile/presentation/views/incidents/incidents_page.dart';
 import 'package:vanguard_mobile/presentation/views/landing_page.dart';
-import 'package:vanguard_mobile/presentation/views/login_page.dart';
-import 'package:vanguard_mobile/presentation/views/map_page.dart';
-import 'package:vanguard_mobile/presentation/views/mfa_verify_page.dart';
-import 'package:vanguard_mobile/presentation/views/register_page.dart';
-import 'package:vanguard_mobile/presentation/views/reset_password_page.dart';
+import 'package:vanguard_mobile/presentation/views/auth/login_page.dart';
+import 'package:vanguard_mobile/presentation/views/map/map_page.dart';
+import 'package:vanguard_mobile/presentation/views/auth/mfa_verify_page.dart';
+import 'package:vanguard_mobile/presentation/views/auth/reset_password_page.dart';
 import 'package:vanguard_mobile/presentation/views/safety_guide/safety_guide_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_detail_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_list_page.dart';
@@ -49,12 +50,14 @@ CustomTransitionPage<void> _fadeThrough(GoRouterState state, Widget child) {
 GoRouter createRouter(AuthCubit authCubit) {
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
-    initialLocation: '/login',
+    initialLocation: '/landing',
     refreshListenable: _CubitRefreshNotifier(authCubit.stream),
     redirect: (context, state) {
       final auth = authCubit.state;
       final location = state.matchedLocation;
       final isAuthRoute = const {
+        '/landing',
+        '/onboarding',
         '/login',
         '/register',
         '/forgot-password',
@@ -70,13 +73,24 @@ GoRouter createRouter(AuthCubit authCubit) {
     },
     routes: [
       GoRoute(path: '/landing', builder: (_, _) => const LandingPage()),
+      GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingPage()),
       GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
       GoRoute(
         path: '/forgot-password',
         builder: (_, _) => ForgotPasswordPage(),
       ),
       GoRoute(path: '/reset-password', builder: (_, _) => ResetPasswordPage()),
-      GoRoute(path: '/register', builder: (_, _) => const RegisterPage()),
+      GoRoute(
+        path: '/register',
+        builder: (_, _) => const MultiStepRegisterPage(),
+      ),
+      GoRoute(
+        path: '/complete-profile',
+        builder: (_, state) => MultiStepRegisterPage(
+          profileCompletionOnly: true,
+          prefilledName: state.uri.queryParameters['name'],
+        ),
+      ),
       GoRoute(path: '/two-fa', builder: (_, _) => const TwoFactorPage()),
       GoRoute(path: '/matching', builder: (_, _) => MatchingPage()),
       GoRoute(

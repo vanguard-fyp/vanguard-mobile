@@ -2,72 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:vanguard_mobile/data/static/hazard_guide_data.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_detail_page.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
-/// Full offline disaster guide library.
-///
-/// Lists all supported disaster types. Tapping any entry opens
-/// [DisasterGuideDetailPage]. Content is fully bundled — no network required.
 class DisasterGuideListPage extends StatelessWidget {
   const DisasterGuideListPage({super.key});
-
-  static const _guides = <_GuideEntry>[
-    _GuideEntry(
-      index: 0,
-      label: 'Floods',
-      subtitle: 'Move to high ground, avoid flooded roads.',
-      icon: Icons.water_rounded,
-      iconColor: Color(0xFF0369A1),
-      bgColor: Color(0xFFE0F2FE),
-      severity: 'Alert',
-    ),
-    _GuideEntry(
-      index: 1,
-      label: 'Earthquake',
-      subtitle: 'Drop, cover and hold on until shaking stops.',
-      icon: Icons.public_rounded,
-      iconColor: Color(0xFFB45309),
-      bgColor: Color(0xFFFEF3C7),
-      severity: 'Danger',
-    ),
-    _GuideEntry(
-      index: 2,
-      label: 'Tsunami',
-      subtitle: 'Head inland immediately and stay on high ground.',
-      icon: Icons.waves_rounded,
-      iconColor: Color(0xFF0891B2),
-      bgColor: Color(0xFFCFFAFE),
-      severity: 'Danger',
-    ),
-    _GuideEntry(
-      index: 3,
-      label: 'Fire',
-      subtitle: 'Stay low under smoke and evacuate fast.',
-      icon: Icons.local_fire_department_rounded,
-      iconColor: Color(0xFFDC2626),
-      bgColor: Color(0xFFFEE2E2),
-      severity: 'Alert',
-    ),
-    _GuideEntry(
-      index: 4,
-      label: 'Volcano',
-      subtitle: 'Follow evacuation routes, avoid ashfall areas.',
-      icon: Icons.terrain_rounded,
-      iconColor: Color(0xFFEA580C),
-      bgColor: Color(0xFFFFEDD5),
-      severity: 'Alert',
-    ),
-    _GuideEntry(
-      index: 5,
-      label: 'Strong Winds',
-      subtitle: 'Stay indoors and secure all loose items.',
-      icon: Icons.air_rounded,
-      iconColor: Color(0xFF4F46E5),
-      bgColor: Color(0xFFE0E7FF),
-      severity: 'Alert',
-    ),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -123,10 +64,10 @@ class DisasterGuideListPage extends StatelessWidget {
           Expanded(
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              itemCount: _guides.length,
+              itemCount: kHazardGuides.length,
               separatorBuilder: (context, index) => const SizedBox(height: 10),
               itemBuilder: (context, i) {
-                final g = _guides[i];
+                final g = kHazardGuides[i];
                 return _GuideCard(
                   entry: g,
                   onTap: () {
@@ -152,44 +93,21 @@ class DisasterGuideListPage extends StatelessWidget {
 
 // ─────────────────────────────────────────────
 
-class _GuideEntry {
-  const _GuideEntry({
-    required this.index,
-    required this.label,
-    required this.subtitle,
-    required this.icon,
-    required this.iconColor,
-    required this.bgColor,
-    required this.severity,
-  });
-
-  final int index;
-  final String label;
-  final String subtitle;
-  final IconData icon;
-  final Color iconColor;
-  final Color bgColor;
-  final String severity;
-}
-
 class _GuideCard extends StatelessWidget {
   const _GuideCard({required this.entry, required this.onTap});
 
-  final _GuideEntry entry;
+  final HazardGuide entry;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final resolvedBg = isDark
-        ? entry.iconColor.withValues(alpha: 0.15)
-        : entry.bgColor;
+    final resolvedBg = entry.resolveTileBg(Theme.of(context).brightness);
 
-    // Severity chip colour
-    final chipColor = entry.severity == 'Danger'
-        ? const Color(0xFFDC2626)
-        : const Color(0xFFF59E0B);
+    // Severity chip colour — resolved from the theme's caution/danger tokens.
+    final chipColor = entry.isDanger
+        ? AppColors.dangerStrong
+        : AppColors.cautionAmber;
     final chipBg = chipColor.withValues(alpha: 0.10);
 
     return Material(
@@ -244,7 +162,7 @@ class _GuideCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            entry.severity,
+                            entry.severityLabel,
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,

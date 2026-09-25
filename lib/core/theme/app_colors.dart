@@ -69,4 +69,27 @@ class AppColors {
   static const Color greetingBorderDark = Color(0xFF334155);
   static const Color brandGradientLightEnd = Color(0xFF2563EB);
   static const Color brandGradientDarkEnd = Color(0xFF0F172A);
+
+  // ── Emergency / danger surface (reserved red — used sparingly) ────────────
+  static const Color dangerStrong = Color(0xFFDC2626); // red-600
+  static const Color dangerText = Color(0xFFB91C1C); // red-700
+
+  // Caution / "Alert" tier (amber) — softer than danger red.
+  static const Color cautionAmber = Color(0xFFF59E0B); // amber-500
+  static const Color dangerSurfaceLight = Color(0xFFFEE2E2); // red-100
+  static const Color dangerBorderLight = Color(0xFFFECACA); // red-200
+
+  // ── Hazard accent palette (icon + tint pairs per disaster type) ───────────
+  static const Color hazardFloodIcon = Color(0xFF0369A1); // sky-700
+  static const Color hazardFloodBg = Color(0xFFE0F2FE); // sky-100
+  static const Color hazardQuakeIcon = Color(0xFFB45309); // amber-700
+  static const Color hazardQuakeBg = Color(0xFFFEF3C7); // amber-100
+  static const Color hazardTsunamiIcon = Color(0xFF0891B2); // cyan-600
+  static const Color hazardTsunamiBg = Color(0xFFCFFAFE); // cyan-100
+  static const Color hazardFireIcon = Color(0xFFDC2626); // red-600
+  static const Color hazardFireBg = Color(0xFFFEE2E2); // red-100
+  static const Color hazardVolcanoIcon = Color(0xFFEA580C); // orange-600
+  static const Color hazardVolcanoBg = Color(0xFFFFEDD5); // orange-100
+  static const Color hazardWindIcon = Color(0xFF4F46E5); // indigo-600
+  static const Color hazardWindBg = Color(0xFFE0E7FF); // indigo-100
 }

@@ -9,6 +9,7 @@ import 'package:vanguard_mobile/domain/weather/weather_cubit.dart';
 import 'package:vanguard_mobile/presentation/layout/user_home/panic_overlay.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/home_greeting_header.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/proximity_warning_banner.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/quick_actions_row.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/safety_tips_carousel.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/sos_action_sheet.dart';
@@ -24,6 +25,9 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   static const double _pagePadding = 16;
+
+  /// Last known device position, reused for the proximity warning banner.
+  Position? _userPosition;
 
   @override
   void initState() {
@@ -41,6 +45,9 @@ class _HomeScreenState extends State<HomeScreen> {
       pos = null;
     }
     if (!mounted) return;
+    if (pos != null && pos != _userPosition) {
+      setState(() => _userPosition = pos);
+    }
     await context.read<IncidentFeedCubit>().loadFeed(pos);
   }
 
@@ -78,6 +85,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     child: HomeGreetingHeader(),
                   ),
+                  // Temporary cartoon "be careful" nudge when near an incident.
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: ProximityWarningBanner(position: _userPosition),
+                  ),
                   const SizedBox(height: 20),
                   Padding(
                     padding: const EdgeInsets.symmetric(
@@ -100,7 +112,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 26),
                   const SafetyTipsCarousel(pagePadding: _pagePadding),
                   const SizedBox(height: 26),
-                  const TrendingIncidentsSection(pagePadding: _pagePadding),
+                  TrendingIncidentsSection(
+                    pagePadding: _pagePadding,
+                    userPosition: _userPosition,
+                  ),
                 ],
               ),
             ),

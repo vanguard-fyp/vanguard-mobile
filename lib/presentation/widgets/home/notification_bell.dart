@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 import 'package:vanguard_mobile/domain/announcement/announcement_cubit.dart';
 
@@ -11,7 +12,7 @@ class NotificationBell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final palette = HomePalette.of(context);
     return BlocBuilder<AnnouncementCubit, AnnouncementState>(
       buildWhen: (a, b) => a.announcements.length != b.announcements.length,
       builder: (context, state) {
@@ -19,29 +20,43 @@ class NotificationBell extends StatelessWidget {
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            IconButton(
-              icon: const Icon(Icons.notifications_none_rounded),
-              tooltip: 'Notifications',
-              onPressed: () => context.push('/notifications'),
+            Material(
+              color: Colors.white,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => context.push('/notifications'),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Icon(
+                    Icons.notifications_none_rounded,
+                    color: palette.brandGradient.last,
+                    size: 22,
+                  ),
+                ),
+              ),
             ),
             if (count > 0)
               Positioned(
-                right: 6,
-                top: 6,
+                right: 0,
+                top: 0,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                  constraints: const BoxConstraints(minWidth: 18),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  constraints: const BoxConstraints(minWidth: 16),
                   decoration: BoxDecoration(
-                    color: cs.error,
+                    color: const Color(0xFFD32F2F),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: cs.surface, width: 1.5),
+                    border: Border.all(color: Colors.white, width: 1.5),
                   ),
                   child: Text(
                     count > 9 ? '9+' : '$count',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: cs.onError,
-                      fontSize: 10,
+                      color: Colors.white,
+                      fontSize: 9,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
