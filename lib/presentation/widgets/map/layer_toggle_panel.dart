@@ -4,22 +4,26 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
 import 'package:vanguard_mobile/domain/map/map_data_cubit.dart';
 
-/// A compact panel of switches allowing the user to toggle the visibility of
+/// A scrollable bottom sheet allowing the citizen to toggle the visibility of
 /// each map layer. Reflects and mutates [MapDataCubit.state.visibleLayers].
-///
-/// Layer keys map to: `incidents`, `Shelter`, `Hospital`, `LogisticsHub`,
-/// `RoadClosure`.
 class LayerTogglePanel extends StatelessWidget {
   const LayerTogglePanel({super.key});
 
-  static const List<_LayerEntry> _layers = [
+  // ── Disaster response & live hazard layers ────────────────────────────────
+  static const List<_LayerEntry> _hazardLayers = [
     _LayerEntry('incidents', 'Active Incidents', Icons.warning_amber_rounded),
-    _LayerEntry('affectedAreas', 'Affected Areas', Icons.crisis_alert_rounded),
+    _LayerEntry('affectedAreas', 'Hazard / Warning Zones', Icons.crisis_alert_rounded),
     _LayerEntry('evacRoutes', 'Evacuation Routes', Icons.route_rounded),
-    _LayerEntry('Shelter', 'Shelter', Icons.home_rounded),
-    _LayerEntry('Hospital', 'Hospital', Icons.local_hospital_rounded),
-    _LayerEntry('LogisticsHub', 'Logistics Hub', Icons.local_shipping_rounded),
-    _LayerEntry('RoadClosure', 'Road Closure', Icons.do_not_disturb_on_rounded),
+  ];
+
+  // ── Public emergency facilities (Live OpenStreetMap / Overpass) ───────────
+  static const List<_LayerEntry> _facilityLayers = [
+    _LayerEntry('OsmShelter', 'Evacuation Shelters & Relief Centres', Icons.night_shelter_rounded),
+    _LayerEntry('OsmHospital', 'Hospitals & Medical Centres', Icons.local_hospital_rounded),
+    _LayerEntry('OsmClinic', 'Clinics & Health Posts', Icons.medical_services_rounded),
+    _LayerEntry('OsmPharmacy', 'Pharmacies', Icons.local_pharmacy_rounded),
+    _LayerEntry('OsmFireStation', 'Fire & Rescue Stations', Icons.local_fire_department_rounded),
+    _LayerEntry('OsmPolice', 'Police Stations', Icons.local_police_rounded),
   ];
 
   Color _colorFor(BuildContext context, String key) {
@@ -32,14 +36,18 @@ class LayerTogglePanel extends StatelessWidget {
         return sem.warning;
       case 'evacRoutes':
         return cs.primary;
-      case 'Shelter':
+      case 'OsmShelter':
         return sem.success;
-      case 'Hospital':
+      case 'OsmHospital':
+        return Colors.red.shade700;
+      case 'OsmClinic':
         return cs.primary;
-      case 'LogisticsHub':
-        return sem.warning;
-      case 'RoadClosure':
-        return cs.error;
+      case 'OsmPharmacy':
+        return Colors.teal.shade700;
+      case 'OsmFireStation':
+        return Colors.deepOrange.shade800;
+      case 'OsmPolice':
+        return Colors.indigo.shade700;
       default:
         return cs.onSurfaceVariant;
     }
@@ -53,57 +61,181 @@ class LayerTogglePanel extends StatelessWidget {
 
     return BlocBuilder<MapDataCubit, MapDataState>(
       builder: (context, state) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: cs.onSurfaceVariant.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    Icon(Icons.layers_rounded, color: cs.primary),
-                    const SizedBox(width: 12),
-                    Text(
-                      'Map Layers',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
+        return DraggableScrollableSheet(
+          initialChildSize: 0.58,
+          minChildSize: 0.35,
+          maxChildSize: 0.92,
+          expand: false,
+          builder: (_, scrollController) {
+            return SafeArea(
+              top: false,
+              child: Column(
+                children: [
+                  // Drag handle
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(top: 12, bottom: 12),
+                      decoration: BoxDecoration(
+                        color: cs.onSurfaceVariant.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                for (final layer in _layers)
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    secondary: Icon(
-                      layer.icon,
-                      color: _colorFor(context, layer.key),
-                    ),
-                    title: Text(layer.label),
-                    value: state.visibleLayers.contains(layer.key),
-                    activeThumbColor: cs.primary,
-                    onChanged: (_) => cubit.toggleLayer(layer.key),
                   ),
-              ],
-            ),
-          ),
+                  // Header
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                    child: Row(
+                      children: [
+                        Icon(Icons.layers_rounded, color: cs.primary),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Map Layers & Filters',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  // Scrollable layer list
+                  Expanded(
+                    child: ListView(
+                      controller: scrollController,
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                      children: [
+                        // ── Hazards & Routes ──────────────────────────────
+                        _SectionHeader(
+                          label: 'Disaster Hazards & Routes',
+                          cs: cs,
+                          theme: theme,
+                        ),
+                        for (final layer in _hazardLayers)
+                          _LayerTile(
+                            layer: layer,
+                            color: _colorFor(context, layer.key),
+                            isOn: state.visibleLayers.contains(layer.key),
+                            onToggle: () => cubit.toggleLayer(layer.key),
+                            cs: cs,
+                          ),
+                        const SizedBox(height: 12),
+                        // ── Live OSM Public Facilities ─────────────────────
+                        _SectionHeader(
+                          label: 'Emergency Facilities',
+                          cs: cs,
+                          theme: theme,
+                          subtitle: 'Live OpenStreetMap (Overpass API)',
+                        ),
+                        for (final layer in _facilityLayers)
+                          _LayerTile(
+                            layer: layer,
+                            color: _colorFor(context, layer.key),
+                            isOn: state.visibleLayers.contains(layer.key),
+                            onToggle: () => cubit.toggleLayer(layer.key),
+                            cs: cs,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         );
       },
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.label,
+    required this.cs,
+    required this.theme,
+    this.subtitle,
+  });
+
+  final String label;
+  final ColorScheme cs;
+  final ThemeData theme;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label.toUpperCase(),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+              color: cs.primary,
+            ),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              subtitle!,
+              style: TextStyle(
+                fontSize: 11,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LayerTile extends StatelessWidget {
+  const _LayerTile({
+    required this.layer,
+    required this.color,
+    required this.isOn,
+    required this.onToggle,
+    required this.cs,
+  });
+
+  final _LayerEntry layer;
+  final Color color;
+  final bool isOn;
+  final VoidCallback onToggle;
+  final ColorScheme cs;
+
+  @override
+  Widget build(BuildContext context) {
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      secondary: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: isOn ? color.withValues(alpha: 0.15) : cs.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(
+          layer.icon,
+          color: isOn ? color : cs.onSurfaceVariant.withValues(alpha: 0.5),
+          size: 20,
+        ),
+      ),
+      title: Text(
+        layer.label,
+        style: TextStyle(
+          fontWeight: isOn ? FontWeight.w600 : FontWeight.normal,
+          color: isOn ? null : cs.onSurfaceVariant,
+        ),
+      ),
+      value: isOn,
+      activeTrackColor: color,
+      onChanged: (_) => onToggle(),
     );
   }
 }

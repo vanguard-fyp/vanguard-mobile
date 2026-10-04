@@ -170,37 +170,44 @@ class _IncidentsPageState extends State<IncidentsPage>
           ),
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _ScopeView(
-            scope: 'Local',
-            onRefresh: _refreshFeed,
-            onOpen: _openItem,
-          ),
-          _ScopeView(
-            scope: 'Global',
-            onRefresh: _refreshGlobal,
-            onOpen: _openItem,
-          ),
-          _MyReportsTab(
-            onOpen: (report) => context.push('/incidents/${report.id}'),
-          ),
-        ],
+      body: SafeArea(
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            _ScopeView(
+              scope: 'Local',
+              onRefresh: _refreshFeed,
+              onOpen: _openItem,
+            ),
+            _ScopeView(
+              scope: 'Global',
+              onRefresh: _refreshGlobal,
+              onOpen: _openItem,
+            ),
+            _MyReportsTab(
+              onOpen: (report) => context.push('/incidents/${report.id}'),
+            ),
+          ],
+        ),
       ),
-      floatingActionButton: Padding(
-        padding: const EdgeInsets.only(bottom: 96),
-        child: FloatingActionButton.extended(
-          onPressed: () => IncidentReporterSheet.show(context),
-          backgroundColor: palette.accent,
-          foregroundColor: Colors.white,
-          isExtended: _fabExtended,
-          icon: const Icon(Icons.add_rounded),
-          label: const Text(
-            'Report Hazard',
-            style: TextStyle(fontWeight: FontWeight.w700),
+      floatingActionButton: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 106),
+          // Report a disaster hazard — writes to the incidents table. Emergency
+          // rescue/medical requests live in the SOS long-press sheet on Home.
+          child: FloatingActionButton.extended(
+            heroTag: 'incidents_report_fab',
+            onPressed: () => IncidentReporterSheet.show(context),
+            backgroundColor: palette.accent,
+            foregroundColor: Colors.white,
+            isExtended: _fabExtended,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text(
+              'Report Hazard',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            tooltip: 'Report a disaster hazard',
           ),
-          tooltip: 'Report Hazard',
         ),
       ),
     );
@@ -236,7 +243,7 @@ class _ScopeViewState extends State<_ScopeView>
   // ── Windowing / infinite-scroll state ──────────────────────────────────
   // We render a growing window over the (already-loaded) filtered list so the
   // list is virtualized via ListView.builder and feels like infinite scroll.
-  static const _pageSize = 8;
+  static const _pageSize = 10;
   int _visibleCount = _pageSize;
 
   /// Collapses the trending chips + filter dropdowns behind a toggle so the
@@ -252,18 +259,17 @@ class _ScopeViewState extends State<_ScopeView>
     return n;
   }
 
-  /// Display label for a local severity, on the national escalation ladder
-  /// used by the web dashboard (the filter value stays the raw severity).
+  /// Display label for a local severity filter
   static String _severityLevelLabel(String severity) {
     switch (severity) {
       case 'Critical':
-        return 'Level 3 · National';
+        return 'Critical';
       case 'High':
-        return 'Level 2';
+        return 'High';
       case 'Medium':
-        return 'Level 1';
+        return 'Medium';
       case 'Low':
-        return 'Level 1 (Minor)';
+        return 'Low';
       default:
         return severity;
     }
@@ -298,14 +304,22 @@ class _ScopeViewState extends State<_ScopeView>
 
   static const _malaysiaRegions = [
     'All Regions',
-    'Selangor',
-    'Kuala Lumpur',
     'Johor',
-    'Penang',
+    'Kedah',
+    'Kelantan',
+    'Kuala Lumpur',
+    'Labuan',
+    'Melaka',
+    'Negeri Sembilan',
     'Pahang',
+    'Penang',
     'Perak',
+    'Perlis',
+    'Putrajaya',
     'Sabah',
     'Sarawak',
+    'Selangor',
+    'Terengganu',
   ];
 
   static const _globalDisasterTypes = [
@@ -424,27 +438,7 @@ class _ScopeViewState extends State<_ScopeView>
                       ),
                       const SizedBox(width: 8),
                       if (_isLocal) ...[
-                        _buildTrendingHintChip('Klang Flood', 'Klang', palette),
-                        const SizedBox(width: 6),
-                        _buildTrendingHintChip(
-                          'Bukit Antarabangsa',
-                          'Bukit Antarabangsa',
-                          palette,
-                        ),
-                        const SizedBox(width: 6),
-                        _buildTrendingHintChip(
-                          'SMART Tunnel',
-                          'SMART Tunnel',
-                          palette,
-                        ),
-                        const SizedBox(width: 6),
-                        _buildTrendingHintChip(
-                          'Segamat Overflow',
-                          'Segamat',
-                          palette,
-                        ),
-                        const SizedBox(width: 6),
-                        _buildTrendingHintChip('Temerloh', 'Temerloh', palette),
+                        ..._buildLocalTrendingChips(context, palette),
                       ] else ...[
                         _buildTrendingHintChip(
                           'Monsoon Floods',
@@ -502,6 +496,8 @@ class _ScopeViewState extends State<_ScopeView>
                                 ? (_region ?? 'All Regions')
                                 : (_disasterType ?? 'All Types'),
                             isExpanded: true,
+                            menuMaxHeight: 280,
+                            borderRadius: BorderRadius.circular(14),
                             icon: Icon(
                               Icons.keyboard_arrow_down_rounded,
                               color: palette.inkSoft,
@@ -568,6 +564,8 @@ class _ScopeViewState extends State<_ScopeView>
                                 _severity ??
                                 (_isLocal ? 'All Severities' : 'All Alerts'),
                             isExpanded: true,
+                            menuMaxHeight: 280,
+                            borderRadius: BorderRadius.circular(14),
                             icon: Icon(
                               Icons.keyboard_arrow_down_rounded,
                               color: palette.inkSoft,
@@ -585,7 +583,7 @@ class _ScopeViewState extends State<_ScopeView>
                                     ? 'All Severities'
                                     : 'All Alerts',
                                 child: Text(
-                                  _isLocal ? 'All Levels' : 'All Alerts',
+                                  _isLocal ? 'All Severities' : 'All Alerts',
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -707,6 +705,37 @@ class _ScopeViewState extends State<_ScopeView>
     );
   }
 
+  /// Trending chips derived from the actual top active local incidents
+  /// (composite-scored), not a hardcoded list. Tapping searches that district.
+  List<Widget> _buildLocalTrendingChips(
+    BuildContext context,
+    HomePalette palette,
+  ) {
+    final trending = context.read<IncidentFeedCubit>().trendingLocal(limit: 6);
+    if (trending.isEmpty) {
+      return [
+        Text(
+          'No active incidents right now.',
+          style: TextStyle(fontSize: 11.5, color: palette.inkSoft),
+        ),
+      ];
+    }
+    final seen = <String>{};
+    final chips = <Widget>[];
+    for (final inc in trending) {
+      // Prefer district, then state, then a short location label as the term.
+      final term = (inc.district?.trim().isNotEmpty ?? false)
+          ? inc.district!.trim()
+          : (inc.state?.trim().isNotEmpty ?? false)
+          ? inc.state!.trim()
+          : inc.location.split(',').first.trim();
+      if (term.isEmpty || !seen.add(term.toLowerCase())) continue;
+      if (chips.isNotEmpty) chips.add(const SizedBox(width: 6));
+      chips.add(_buildTrendingHintChip('$term ${inc.type}', term, palette));
+    }
+    return chips;
+  }
+
   Widget _buildTrendingHintChip(
     String label,
     String queryTerm,
@@ -745,8 +774,6 @@ class _ScopeViewState extends State<_ScopeView>
     IncidentFeedState state,
     HomePalette palette,
   ) {
-    // First-load: show skeleton cards instead of a bare spinner so the
-    // transition into real content feels seamless.
     if (state.isLoading &&
         state.localIncidents.isEmpty &&
         state.globalIncidents.isEmpty) {
@@ -783,199 +810,185 @@ class _ScopeViewState extends State<_ScopeView>
       return false;
     }).toList();
 
-    final otherItems = items
+    final monitoredItems = items
         .where((item) => !activeItems.contains(item))
         .toList();
 
-    // ── Flatten the sectioned content into a single row list so the whole
-    // thing can be virtualized with ListView.builder and windowed. ──────────
-    final rows = <_FeedRow>[];
-    if (_query.trim().isEmpty) {
-      rows.add(const _FeedRow.insight());
-    }
     if (error != null) {
-      rows.add(const _FeedRow.error());
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        children: [
+          _ErrorBanner(
+            message: _isLocal
+                ? 'Local feed offline. Pull to refresh.'
+                : 'GDACS telemetry offline. Pull to refresh.',
+          ),
+        ],
+      );
     }
 
     if (items.isEmpty) {
-      rows.add(const _FeedRow.empty());
-    } else {
-      if (activeItems.isNotEmpty) {
-        rows.add(_FeedRow.activeHeader(activeItems.length));
-        for (final item in activeItems) {
-          rows.add(_FeedRow.card(item));
-        }
-      }
-      if (otherItems.isNotEmpty) {
-        rows.add(_FeedRow.otherHeader(otherItems.length));
-        for (final item in otherItems) {
-          rows.add(_FeedRow.card(item));
-        }
-      }
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        children: [
+          if (_query.trim().isEmpty)
+            _InsightSection(scope: widget.scope.toLowerCase()),
+          _EmptyState(
+            icon: Icons.inbox_rounded,
+            message: _query.trim().isEmpty
+                ? (_isLocal
+                    ? 'No local incidents found in ${_region ?? 'selected filters'}.'
+                    : 'No global hazards detected matching criteria.')
+                : 'No results found matching "$_query".',
+          ),
+        ],
+      );
     }
 
-    // Window over card rows only: reveal up to _visibleCount cards; keep all
-    // headers/banners visible. When every card is shown, append an end marker.
-    final windowed = <_FeedRow>[];
-    var cardsShown = 0;
-    var totalCards = 0;
-    for (final row in rows) {
-      if (row.type == _FeedRowType.card) {
-        totalCards++;
-        if (cardsShown < _visibleCount) {
-          windowed.add(row);
-          cardsShown++;
-        }
-      } else {
-        windowed.add(row);
-      }
+    // If query/filters are active, display matching results in a paginated list
+    final hasActiveFilter = _query.trim().isNotEmpty || _severity != null || (_isLocal ? _region != null : _disasterType != null);
+    if (hasActiveFilter) {
+      return ListView.separated(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        itemCount: items.take(_visibleCount).length + 1,
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder: (context, index) {
+          final visibleItems = items.take(_visibleCount).toList();
+          if (index == visibleItems.length) {
+            return _visibleCount < items.length
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Center(
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.4),
+                      ),
+                    ),
+                  )
+                : _EndOfListMarker(palette: palette);
+          }
+          final item = visibleItems[index];
+          return IncidentFeedCard(
+            item: item,
+            onTap: () => widget.onOpen(item),
+          );
+        },
+      );
     }
 
-    final hasMore = cardsShown < totalCards;
-    // Trailing row: a loader while more remain, or an end-of-list marker.
-    if (items.isNotEmpty) {
-      windowed.add(hasMore ? const _FeedRow.loader() : const _FeedRow.end());
-    }
-
-    return ListView.builder(
+    // Vertical List Tile Feed Mode with Clean Section Headers
+    return ListView(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-      itemCount: windowed.length,
-      itemBuilder: (context, index) =>
-          _buildRow(context, windowed[index], palette),
+      children: [
+        if (_query.trim().isEmpty)
+          _InsightSection(scope: widget.scope.toLowerCase()),
+
+        if (activeItems.isNotEmpty) ...[
+          _buildSectionHeader(
+            title: 'Active & Critical',
+            icon: Icons.priority_high_rounded,
+            count: activeItems.length,
+            palette: palette,
+          ),
+          const SizedBox(height: 8),
+          for (final item in activeItems.take(_visibleCount))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: IncidentFeedCard(
+                item: item,
+                onTap: () => widget.onOpen(item),
+              ),
+            ),
+          const SizedBox(height: 12),
+        ],
+
+        if (monitoredItems.isNotEmpty) ...[
+          _buildSectionHeader(
+            title: 'Monitored',
+            icon: Icons.shield_outlined,
+            count: monitoredItems.length,
+            palette: palette,
+          ),
+          const SizedBox(height: 8),
+          for (final item in monitoredItems.take(_visibleCount))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: IncidentFeedCard(
+                item: item,
+                onTap: () => widget.onOpen(item),
+              ),
+            ),
+          const SizedBox(height: 12),
+        ],
+
+        if (_visibleCount < items.length)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 20),
+            child: Center(
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.4),
+              ),
+            ),
+          )
+        else
+          _EndOfListMarker(palette: palette),
+      ],
     );
   }
 
-  Widget _buildRow(BuildContext context, _FeedRow row, HomePalette palette) {
-    switch (row.type) {
-      case _FeedRowType.insight:
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: _InsightSection(scope: widget.scope.toLowerCase()),
-        );
-      case _FeedRowType.error:
-        return _ErrorBanner(
-          message: _isLocal
-              ? 'Local feed offline. Pull to refresh.'
-              : 'GDACS telemetry offline. Pull to refresh.',
-        );
-      case _FeedRowType.empty:
-        return _EmptyState(
-          icon: Icons.inbox_rounded,
-          message: _query.trim().isEmpty
-              ? (_isLocal
-                    ? 'No local incidents found in ${_region ?? 'selected filters'}.'
-                    : 'No global hazards detected matching criteria.')
-              : 'No results found matching "$_query".',
-        );
-      case _FeedRowType.activeHeader:
-        return Padding(
-          padding: const EdgeInsets.only(top: 6, bottom: 8),
-          child: Row(
-            children: [
-              Icon(Icons.priority_high_rounded, size: 16, color: palette.ink),
-              const SizedBox(width: 6),
-              Text(
-                'Active & Critical',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
-                  color: palette.ink,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                '${row.count} urgent',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: palette.inkSoft,
-                ),
-              ),
-            ],
-          ),
-        );
-      case _FeedRowType.otherHeader:
-        return Padding(
-          padding: const EdgeInsets.only(top: 10, bottom: 8),
-          child: Row(
-            children: [
-              Icon(Icons.shield_outlined, size: 16, color: palette.inkSoft),
-              const SizedBox(width: 6),
-              Text(
-                'Monitored',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  color: palette.inkSoft,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                '${row.count} total',
-                style: TextStyle(fontSize: 11, color: palette.inkSoft),
-              ),
-            ],
-          ),
-        );
-      case _FeedRowType.card:
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: IncidentFeedCard(
-            item: row.item!,
-            onTap: () => widget.onOpen(row.item!),
-          ),
-        );
-      case _FeedRowType.loader:
-        return const Padding(
-          padding: EdgeInsets.symmetric(vertical: 20),
-          child: Center(
-            child: SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2.4),
+  Widget _buildSectionHeader({
+    required String title,
+    required IconData icon,
+    required int count,
+    required HomePalette palette,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: palette.ink),
+          const SizedBox(width: 6),
+          Text(
+            title,
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 14,
+              color: palette.ink,
             ),
           ),
-        );
-      case _FeedRowType.end:
-        return _EndOfListMarker(palette: palette);
-    }
+          const Spacer(),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: palette.surfaceAlt,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: palette.border),
+            ),
+            child: Text(
+              '$count',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: palette.inkSoft,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
-// ─── Feed row model (for the virtualized list) ───────────────────────────────
 
-enum _FeedRowType {
-  insight,
-  error,
-  empty,
-  activeHeader,
-  otherHeader,
-  card,
-  loader,
-  end,
-}
-
-class _FeedRow {
-  const _FeedRow._(this.type, {this.item, this.count = 0});
-
-  const _FeedRow.insight() : this._(_FeedRowType.insight);
-  const _FeedRow.loader() : this._(_FeedRowType.loader);
-  const _FeedRow.end() : this._(_FeedRowType.end);
-  const _FeedRow.error() : this._(_FeedRowType.error);
-  const _FeedRow.empty() : this._(_FeedRowType.empty);
-  const _FeedRow.card(IncidentFeedItem item)
-    : this._(_FeedRowType.card, item: item);
-  const _FeedRow.activeHeader(int count)
-    : this._(_FeedRowType.activeHeader, count: count);
-  const _FeedRow.otherHeader(int count)
-    : this._(_FeedRowType.otherHeader, count: count);
-
-  final _FeedRowType type;
-  final IncidentFeedItem? item;
-  final int count;
-}
 
 /// The `____ * ____` end-of-list marker shown once every card is revealed.
 class _EndOfListMarker extends StatelessWidget {

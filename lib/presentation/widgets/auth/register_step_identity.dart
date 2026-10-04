@@ -15,12 +15,14 @@ class RegisterStepIdentity extends StatelessWidget {
     super.key,
     required this.formKey,
     required this.fullNameController,
+    required this.phoneController,
     required this.emergencyNameController,
     required this.emergencyPhoneController,
   });
 
   final GlobalKey<FormState> formKey;
   final TextEditingController fullNameController;
+  final TextEditingController phoneController;
   final TextEditingController emergencyNameController;
   final TextEditingController emergencyPhoneController;
 
@@ -45,6 +47,25 @@ class RegisterStepIdentity extends StatelessWidget {
               if (v == null || v.trim().isEmpty) return 'Full name is required';
               if (!_namePattern.hasMatch(v)) {
                 return 'Name should contain letters only';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: 16),
+          CustomInputField(
+            label: 'Your Phone Number',
+            controller: phoneController,
+            obscureText: false,
+            prefixIcon: Icons.phone_iphone_outlined,
+            hintText: '+60-12-345 6789',
+            keyboardType: TextInputType.phone,
+            inputFormatters: [MalaysianPhoneFormatter()],
+            validator: (v) {
+              if (v == null || v.isEmpty) {
+                return 'Your phone number is required';
+              }
+              if (!isValidMalaysianPhone(v)) {
+                return 'Enter a valid Malaysian phone number';
               }
               return null;
             },
@@ -87,8 +108,11 @@ class _EmergencyContactCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.emergency_outlined,
-                  size: 18, color: AppColors.dangerStrong),
+              const Icon(
+                Icons.emergency_outlined,
+                size: 18,
+                color: AppColors.dangerStrong,
+              ),
               const SizedBox(width: 8),
               Text(
                 'Emergency Contact',
@@ -116,6 +140,7 @@ class _EmergencyContactCard extends StatelessWidget {
             prefixIcon: Icons.person_outline,
             hintText: 'e.g. Siti Rahmah binti Aziz',
             textCapitalization: TextCapitalization.words,
+            fillColor: Colors.white.withValues(alpha: 0.85),
             validator: (v) {
               if (v == null || v.trim().isEmpty) {
                 return 'Emergency contact name required';
@@ -132,9 +157,10 @@ class _EmergencyContactCard extends StatelessWidget {
             controller: phoneController,
             obscureText: false,
             prefixIcon: Icons.phone_outlined,
-            hintText: '+60 12-3456 7890',
+            hintText: '+60-12-345 6789',
             keyboardType: TextInputType.phone,
             inputFormatters: [MalaysianPhoneFormatter()],
+            fillColor: Colors.white.withValues(alpha: 0.85),
             validator: (v) {
               if (v == null || v.isEmpty) return 'Phone number required';
               if (!isValidMalaysianPhone(v)) {

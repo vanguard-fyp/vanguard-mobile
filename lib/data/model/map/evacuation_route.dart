@@ -12,6 +12,7 @@ class EvacuationRoute {
     this.etaMinutes,
     this.recommendation,
     this.safetyLevel,
+    this.generatedAt,
   });
 
   final String id;
@@ -27,17 +28,27 @@ class EvacuationRoute {
   /// 'Safe' | 'Caution' | 'Avoid' — informs the polyline colour.
   final String? safetyLevel;
 
+  /// When the recommendation was generated (route timestamp).
+  final DateTime? generatedAt;
+
   factory EvacuationRoute.fromJson(Map<String, dynamic> json) {
     return EvacuationRoute(
       id: (json['id'] ?? '').toString(),
       name: (json['name'] ?? '').toString(),
       points: _toPoints(json['points'] ?? json['path']),
-      destinationName: json['destination_name'] as String?,
-      distanceKm: _toDouble(json['distance_km']),
-      etaMinutes: _toInt(json['eta_minutes']),
+      destinationName:
+          (json['destination_name'] ?? json['destinationName']) as String?,
+      distanceKm: _toDouble(json['distance_km'] ?? json['distanceKm']),
+      etaMinutes: _toInt(json['eta_minutes'] ?? json['etaMinutes']),
       recommendation: json['recommendation'] as String?,
-      safetyLevel: json['safety_level'] as String?,
+      safetyLevel: (json['safety_level'] ?? json['safetyLevel']) as String?,
+      generatedAt: _toDate(json['generated_at'] ?? json['generatedAt']),
     );
+  }
+
+  static DateTime? _toDate(dynamic value) {
+    if (value == null) return null;
+    return DateTime.tryParse(value.toString());
   }
 
   static List<RoutePoint> _toPoints(dynamic value) {

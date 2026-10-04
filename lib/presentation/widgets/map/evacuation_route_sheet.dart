@@ -13,6 +13,15 @@ class EvacuationRouteSheet extends StatelessWidget {
   /// Invoked when the user chooses to follow this AI-recommended route.
   final VoidCallback? onNavigate;
 
+  /// Human-friendly relative timestamp, e.g. "just now", "4 min ago".
+  String _formatTimestamp(DateTime ts) {
+    final diff = DateTime.now().difference(ts);
+    if (diff.inSeconds < 60) return 'just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+    if (diff.inHours < 24) return '${diff.inHours} h ago';
+    return '${ts.day}/${ts.month} ${ts.hour.toString().padLeft(2, '0')}:${ts.minute.toString().padLeft(2, '0')}';
+  }
+
   Color _safetyColor(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final sem = AppSemanticColors.of(context);
@@ -149,6 +158,25 @@ class EvacuationRouteSheet extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+            ],
+            if (route.generatedAt != null) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(
+                    Icons.update_rounded,
+                    size: 14,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Recommendation generated ${_formatTimestamp(route.generatedAt!)}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ],
             if (onNavigate != null) ...[

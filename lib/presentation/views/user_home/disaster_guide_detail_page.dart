@@ -16,6 +16,10 @@ class DisasterGuideArgs {
   final int index;
 }
 
+/// Detail view for a single disaster guide.
+///
+/// All content (quick tip, dos, don'ts, supplies) is now driven entirely by
+/// [HazardGuide] from [kHazardGuides] — no more parallel index arrays here.
 class DisasterGuideDetailPage extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -27,147 +31,6 @@ class DisasterGuideDetailPage extends StatelessWidget {
     required this.label,
     required this.index,
   });
-
-  static const _tips = [
-    'Move to higher ground immediately and avoid all flooded areas and roads.',
-    'Drop, cover, and hold on. Stay indoors until shaking stops completely.',
-    'Evacuate immediately to higher ground. Follow all tsunami alerts and warnings.',
-    'Stay low to avoid smoke inhalation. Exit the building quickly but safely.',
-    'Follow local evacuation routes and stay away from all lava zones and ash fall areas.',
-    'Secure all loose objects and avoid outdoor activities until winds subside.',
-  ];
-
-  static const _dosList = [
-    [
-      'Move to higher ground',
-      'Turn off utilities if safe',
-      'Prepare emergency kit',
-      'Monitor weather updates',
-    ],
-    [
-      'Drop under sturdy furniture',
-      'Stay away from windows',
-      'Keep emergency supplies ready',
-      'Identify safe spots in advance',
-    ],
-    [
-      'Evacuate to high ground',
-      'Follow evacuation routes',
-      'Listen to emergency broadcasts',
-      'Move inland immediately',
-    ],
-    [
-      'Crawl low under smoke',
-      'Test doors before opening',
-      'Use stairs only',
-      'Close doors behind you',
-    ],
-    [
-      'Evacuate if instructed',
-      'Wear protective masks',
-      'Stay indoors during ashfall',
-      'Follow official guidance',
-    ],
-    [
-      'Stay indoors',
-      'Close windows and doors',
-      'Avoid windows',
-      'Secure outdoor items',
-    ],
-  ];
-
-  static const _dontsList = [
-    [
-      "Don't drive through water",
-      "Don't touch electrical equipment",
-      "Don't return home too early",
-      "Don't ignore warnings",
-    ],
-    [
-      "Don't use elevators",
-      "Don't rush outside",
-      "Don't stand near windows",
-      "Don't light matches if gas smell",
-    ],
-    [
-      "Don't wait for visible waves",
-      "Don't return before all-clear",
-      "Don't go to beach",
-      "Don't ignore warning signs",
-    ],
-    [
-      "Don't use elevators",
-      "Don't open hot doors",
-      "Don't go back inside",
-      "Don't inhale smoke",
-    ],
-    [
-      "Don't approach lava flows",
-      "Don't ignore evacuation orders",
-      "Don't breathe volcanic ash",
-      "Don't drive through ashfall",
-    ],
-    [
-      "Don't go outside",
-      "Don't stand near windows",
-      "Don't use umbrellas",
-      "Don't park under trees",
-    ],
-  ];
-
-  static const _supplies = [
-    [
-      'Water (3-day supply)',
-      'Non-perishable food',
-      'Waterproof bags',
-      'Life jackets',
-      'Battery radio',
-    ],
-    [
-      'First aid kit',
-      'Flashlight & batteries',
-      'Whistle',
-      'Sturdy shoes',
-      'Water bottles',
-    ],
-    [
-      'Emergency backpack',
-      'Important documents',
-      'Phone charger',
-      'Whistle',
-      'First aid kit',
-    ],
-    [
-      'Fire extinguisher',
-      'Escape ladder',
-      'Smoke masks',
-      'Flashlight',
-      'Blanket',
-    ],
-    [
-      'Dust masks/N95',
-      'Goggles',
-      'Emergency supplies',
-      'Battery radio',
-      'Sealed food/water',
-    ],
-    [
-      'Flashlight',
-      'Battery radio',
-      'First aid kit',
-      'Water supply',
-      'Non-perishable food',
-    ],
-  ];
-
-  static const _evacuationCenters = [
-    'Community Hall A, Downtown',
-    'School Gym B, Central District',
-    'Sports Complex C, Seaside',
-    'City Fire Station D, Main Street',
-    'Town Hall E, North Side',
-    'Community Center F, West End',
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -182,6 +45,13 @@ class DisasterGuideDetailPage extends StatelessWidget {
         guide?.resolveTileBg(Theme.of(context).brightness) ??
         palette.accentSoft;
 
+    if (guide == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(label)),
+        body: const Center(child: Text('Guide not available.')),
+      );
+    }
+
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
@@ -191,7 +61,7 @@ class DisasterGuideDetailPage extends StatelessWidget {
         foregroundColor: palette.ink,
         title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
         leading: GestureDetector(
-          child: Icon(Icons.chevron_left),
+          child: const Icon(Icons.chevron_left),
           onTap: () => Navigator.pop(context),
         ),
       ),
@@ -208,27 +78,24 @@ class DisasterGuideDetailPage extends StatelessWidget {
             palette: palette,
           ),
           const SizedBox(height: 16),
-          _QuickTip(text: _tips[index], palette: palette),
+          _QuickTip(text: guide.quickTip, palette: palette),
           const SizedBox(height: 24),
-          _SectionTitle('What to do', palette.accent),
+          _SectionTitle('Should Do', palette.accent),
           const SizedBox(height: 12),
-          ..._dosList[index].map(
+          ...guide.dosList.map(
             (item) => _CheckItem(text: item, isDo: true, palette: palette),
           ),
           const SizedBox(height: 24),
-          _SectionTitle("What not to do", AppColors.urgencyRed),
+          _SectionTitle('Avoid', AppColors.urgencyRed),
           const SizedBox(height: 12),
-          ..._dontsList[index].map(
+          ...guide.dontsList.map(
             (item) => _CheckItem(text: item, isDo: false, palette: palette),
           ),
           const SizedBox(height: 24),
-          _SectionTitle('Essential supplies', palette.accent),
+          _SectionTitle('Emergency Supplies', palette.accent),
           const SizedBox(height: 12),
-          _SuppliesCard(supplies: _supplies[index], palette: palette),
+          _SuppliesCard(supplies: guide.supplies, palette: palette),
           const SizedBox(height: 24),
-          _SectionTitle('Nearest evacuation center', palette.accent),
-          const SizedBox(height: 12),
-          _EvacuationCard(center: _evacuationCenters[index], palette: palette),
         ],
       ),
     );
@@ -320,7 +187,7 @@ class _HeaderCard extends StatelessWidget {
   }
 }
 
-// ─── Quick tip ─────────────────────────────────────────────────────────────
+// ─── Quick tip ───────────────────────────────────────────────────────────────
 
 class _QuickTip extends StatelessWidget {
   const _QuickTip({required this.text, required this.palette});
@@ -436,7 +303,7 @@ class _CheckItem extends StatelessWidget {
   }
 }
 
-// ─── Supplies ─────────────────────────────────────────────────────────────
+// ─── Supplies ────────────────────────────────────────────────────────────────
 
 class _SuppliesCard extends StatelessWidget {
   const _SuppliesCard({required this.supplies, required this.palette});
@@ -478,53 +345,6 @@ class _SuppliesCard extends StatelessWidget {
               ),
             )
             .toList(),
-      ),
-    );
-  }
-}
-
-// ─── Evacuation centre ───────────────────────────────────────────────────────
-
-class _EvacuationCard extends StatelessWidget {
-  const _EvacuationCard({required this.center, required this.palette});
-
-  final String center;
-  final HomePalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: palette.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: palette.accentSoft,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(Icons.location_on_rounded, color: palette.accent),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              center,
-              style: TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w600,
-                color: palette.ink,
-              ),
-            ),
-          ),
-          Icon(Icons.chevron_right_rounded, color: palette.inkSoft),
-        ],
       ),
     );
   }

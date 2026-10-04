@@ -26,19 +26,32 @@ class SearchingView extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Text(
-            'Matching you now...',
-            style: theme.textTheme.titleLarge,
+            role == 'requester'
+                ? 'Searching for nearby responders…'
+                : 'Looking for citizens needing help…',
+            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+            textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Text(
-            'Please stay here',
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(color: theme.hintColor),
+            role == 'requester'
+                ? 'If no responder connects within 10 seconds, Vanguard AI Assist will answer automatically.'
+                : 'Please stay on this screen while we route an incoming distress call.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.hintColor,
+              height: 1.4,
+            ),
+            textAlign: TextAlign.center,
           ),
           const SizedBox(height: 24),
-          TextButton(
+          OutlinedButton(
             onPressed: onCancel,
-            child: const Text('Cancel'),
+            style: OutlinedButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: const Text('Cancel Search'),
           ),
         ],
       ),

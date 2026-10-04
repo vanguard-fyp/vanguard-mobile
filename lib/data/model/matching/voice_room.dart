@@ -26,13 +26,23 @@ class VoiceRoom {
   });
 
   factory VoiceRoom.fromSupabase(Map<String, dynamic> json) {
+    // BIGINT from Supabase Postgres can arrive as int or String depending on
+    // the driver version. Parse both to avoid a silent null that forces uid=1.
+    int? parseUid(dynamic v) {
+      if (v == null) return null;
+      if (v is int) return v;
+      if (v is String) return int.tryParse(v);
+      return null;
+    }
+
     return VoiceRoom(
       id: json['id'] as String,
       roomId: json['room_id'] as String,
       requesterId: json['requester_id'] as String,
       helperId: json['helper_id'] as String,
-      requesterUid: json['requester_uid'] as int?,
-      helperUid: json['helper_uid'] as int?,
+      // refine-schema uses requester_agora_uid / helper_agora_uid
+      requesterUid: parseUid(json['requester_agora_uid'] ?? json['requester_uid']),
+      helperUid: parseUid(json['helper_agora_uid'] ?? json['helper_uid']),
       status: json['status'] as String,
       createdAt: DateTime.parse(json['created_at'] as String),
       endedAt: json['ended_at'] != null

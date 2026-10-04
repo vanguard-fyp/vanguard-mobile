@@ -115,14 +115,28 @@ class MatchingCubit extends Cubit<MatchingState> {
 
   Future<void> _redirectToAIAssistant() async {
     _cancelAIFallbackTimer();
-    await _service.leaveQueue();
+    try {
+      await _service.leaveQueue();
+    } catch (_) {}
 
-    // Works in both api mode (real user id) and mock mode ('mock-user')
     final userId = Supabase.instance.client.auth.currentUser?.id ?? 'mock-user';
 
-    final aiRoom = await _service.createAIRoom(userId);
-
-    emit(state.copyWith(isSearching: false, currentRoom: aiRoom));
+    try {
+      final aiRoom = await _service.createAIRoom(userId);
+      emit(state.copyWith(isSearching: false, currentRoom: aiRoom));
+    } catch (e) {
+      // Fallback AI room so citizen always gets connected to Vanguard AI Assist
+      final fallbackRoom = VoiceRoom(
+        id: 'ai-${DateTime.now().millisecondsSinceEpoch}',
+        roomId: 'ai-assist-${DateTime.now().millisecondsSinceEpoch}',
+        requesterId: userId,
+        helperId: 'vanguard-ai',
+        status: 'active',
+        createdAt: DateTime.now(),
+        isAI: true,
+      );
+      emit(state.copyWith(isSearching: false, currentRoom: fallbackRoom));
+    }
   }
 
   // ---------------------------------------------------------------------------

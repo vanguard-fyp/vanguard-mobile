@@ -11,6 +11,7 @@ import 'package:vanguard_mobile/presentation/views/auth/forgot_password_page.dar
 import 'package:vanguard_mobile/presentation/views/home_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_search_detail_page.dart';
 import 'package:vanguard_mobile/presentation/views/incidents/incident_detail_page.dart';
+import 'package:vanguard_mobile/presentation/views/incidents/incident_list_page.dart';
 import 'package:vanguard_mobile/presentation/views/incidents/incidents_page.dart';
 import 'package:vanguard_mobile/presentation/views/landing_page.dart';
 import 'package:vanguard_mobile/presentation/views/auth/login_page.dart';
@@ -22,6 +23,7 @@ import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_deta
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_list_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_search.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/notifications_page.dart';
+import 'package:vanguard_mobile/presentation/views/user_home/request_help_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/user_home_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_match_talk/emergency_contacts_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_match_talk/matching_page.dart';
@@ -65,9 +67,24 @@ GoRouter createRouter(AuthCubit authCubit) {
       if (auth.needsMfaFactorId != null && location != '/mfa-verify') {
         return '/mfa-verify';
       }
-      if (location == '/reset-password' || location == '/mfa-verify') {
+      if (location == '/reset-password' ||
+          location == '/mfa-verify') {
         return null;
       }
+
+      // If user signed in with Google but hasn't completed their emergency & safety profile
+      if (auth.isAuthenticated && auth.user?.status == 'new_google') {
+        if (location != '/complete-profile' && location != '/register') {
+          final name = Uri.encodeQueryComponent(auth.user?.displayName ?? '');
+          return '/complete-profile?name=$name';
+        }
+        return null;
+      }
+
+      if (location == '/complete-profile') {
+        return auth.isAuthenticated ? null : '/login';
+      }
+
       if (!auth.isAuthenticated) return isAuthRoute ? null : '/login';
       return isAuthRoute ? '/home' : null;
     },
@@ -82,7 +99,9 @@ GoRouter createRouter(AuthCubit authCubit) {
       GoRoute(path: '/reset-password', builder: (_, _) => ResetPasswordPage()),
       GoRoute(
         path: '/register',
-        builder: (_, _) => const MultiStepRegisterPage(),
+        builder: (_, state) => MultiStepRegisterPage(
+          prefilledName: state.uri.queryParameters['googleName'],
+        ),
       ),
       GoRoute(
         path: '/complete-profile',
@@ -141,6 +160,25 @@ GoRouter createRouter(AuthCubit authCubit) {
         builder: (_, state) => DisasterSearchPage(
           initialQuery: state.uri.queryParameters['query'] ?? '',
         ),
+      ),
+      GoRoute(
+        path: '/request-help',
+        pageBuilder: (_, state) => _fadeThrough(state, const RequestHelpPage()),
+      ),
+      GoRoute(
+        path: '/incidents-list',
+        pageBuilder: (_, state) {
+          final args = state.extra is IncidentListArgs
+              ? state.extra as IncidentListArgs
+              : const IncidentListArgs();
+          return _fadeThrough(
+            state,
+            IncidentListPage(
+              scope: args.scope,
+              initialSection: args.initialSection,
+            ),
+          );
+        },
       ),
       GoRoute(
         path: '/incidents/:id',

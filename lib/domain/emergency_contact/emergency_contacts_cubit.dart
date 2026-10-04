@@ -1,6 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:vanguard_mobile/data/mock/mock_emergency_contact_service.dart';
 import 'package:vanguard_mobile/data/model/emergency_contact/emergency_contact.dart';
+import 'package:vanguard_mobile/data/service/interface/emergency_contact/i_emergency_contact_service.dart';
 
 class EmergencyContactsState {
   const EmergencyContactsState({
@@ -28,7 +28,7 @@ class EmergencyContactsState {
 class EmergencyContactsCubit extends Cubit<EmergencyContactsState> {
   EmergencyContactsCubit(this._service) : super(const EmergencyContactsState());
 
-  final MockEmergencyContactService _service;
+  final IEmergencyContactService _service;
 
   Future<void> loadContacts() async {
     emit(state.copyWith(isLoading: true, clearError: true));

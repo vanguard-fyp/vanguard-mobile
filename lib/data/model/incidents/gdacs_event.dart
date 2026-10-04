@@ -6,7 +6,7 @@ class GdacsEvent {
   final DateTime date;
   final double lat;
   final double lon;
-  
+
   // Additional fields from GDACS XML
   final String? eventId;
   final String? eventType;
@@ -44,6 +44,28 @@ class GdacsEvent {
     this.isTemporary,
     this.severity,
   });
+
+  /// Builds an event from the Vanguard API `/incidents/global` JSON shape
+  /// (keys: eventId, title, description, hazardCode, alertLevel, lat, lng,
+  /// date, severity, country, link).
+  factory GdacsEvent.fromApiJson(Map<String, dynamic> json) {
+    double toD(dynamic v) =>
+        v is num ? v.toDouble() : (double.tryParse('${v ?? ''}') ?? 0);
+    return GdacsEvent(
+      title: (json['title'] ?? 'Global Disaster Alert').toString(),
+      description: (json['description'] ?? '').toString(),
+      date: DateTime.tryParse('${json['date'] ?? ''}') ?? DateTime.now(),
+      lat: toD(json['lat']),
+      lon: toD(json['lng'] ?? json['lon']),
+      eventId: (json['eventId'] ?? json['id'])?.toString(),
+      eventType: (json['hazardCode'] ?? json['eventType'])?.toString(),
+      alertLevel: json['alertLevel']?.toString(),
+      link: json['link']?.toString(),
+      affectedCountries: json['country']?.toString(),
+      isCurrent: json['isCurrent'] as bool? ?? true,
+      severity: json['severity']?.toString(),
+    );
+  }
 
   // Helper to get color based on alert level
   Color get alertColor {

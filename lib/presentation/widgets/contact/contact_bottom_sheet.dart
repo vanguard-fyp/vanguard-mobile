@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vanguard_mobile/core/utils/phone_formatter.dart';
 import 'package:vanguard_mobile/data/model/emergency_contact/emergency_contact.dart';
 import 'package:vanguard_mobile/domain/emergency_contact/emergency_contacts_cubit.dart';
 import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
@@ -23,8 +24,7 @@ class AddEditContactSheet extends StatefulWidget {
   }
 
   @override
-  State<AddEditContactSheet> createState() =>
-      _AddEditContactSheetState();
+  State<AddEditContactSheet> createState() => _AddEditContactSheetState();
 }
 
 class _AddEditContactSheetState extends State<AddEditContactSheet>
@@ -32,7 +32,9 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
   late TextEditingController nameController;
   late TextEditingController phoneController;
   late AnimationController _animationController;
-  String relationship = 'Parent';
+  // Match the relationship values used during registration so contacts created
+  // via the register flow and via this sheet are consistent.
+  String relationship = 'Emergency Contact';
   bool _isValid = false;
 
   final _nameFocusNode = FocusNode();
@@ -45,7 +47,7 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
     phoneController = TextEditingController(
       text: widget.contact?.phoneNumber ?? '',
     );
-    relationship = widget.contact?.relationship ?? 'Parent';
+    relationship = widget.contact?.relationship ?? 'Emergency Contact';
 
     _animationController = AnimationController(
       duration: const Duration(milliseconds: 300),
@@ -83,6 +85,10 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
     HapticFeedback.mediumImpact();
 
     final notifier = context.read<EmergencyContactsCubit>();
+    // Capture messenger and elderMode BEFORE pop() disposes the sheet context.
+    final messenger = ScaffoldMessenger.of(context);
+    final elderMode = context.read<HomeCubit>().state.elderMode;
+
     final contact = EmergencyContact(
       id: widget.contact?.id ?? DateTime.now().toString(),
       name: nameController.text.trim(),
@@ -98,8 +104,8 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
 
     context.pop();
 
-    // Show success feedback
-    ScaffoldMessenger.of(context).showSnackBar(
+    // Use pre-captured messenger — the sheet's BuildContext is invalid after pop().
+    messenger.showSnackBar(
       SnackBar(
         content: Row(
           children: [
@@ -109,7 +115,7 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
               widget.contact == null
                   ? 'Contact added successfully'
                   : 'Contact updated successfully',
-              style: TextStyle(fontSize: context.read<HomeCubit>().state.elderMode ? 16 : 14),
+              style: TextStyle(fontSize: elderMode ? 16 : 14),
             ),
           ],
         ),
@@ -123,7 +129,9 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
 
   @override
   Widget build(BuildContext context) {
-    final elderMode = context.select<HomeCubit, bool>((cubit) => cubit.state.elderMode);
+    final elderMode = context.select<HomeCubit, bool>(
+      (cubit) => cubit.state.elderMode,
+    );
 
     return FadeTransition(
       opacity: _animationController,
@@ -169,9 +177,8 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
       height: 4,
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: Theme.of(
-          context,
-        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+        color: Theme.of(context).colorScheme.onSurfaceVariant
+            .withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(2),
       ),
     );
@@ -213,9 +220,8 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
                     ? 'Update contact information'
                     : 'Add someone you trust',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.6),
+                  color: Theme.of(context).colorScheme.onSurface
+                      .withValues(alpha: 0.6),
                   fontSize: elderMode ? 14 : 12,
                 ),
               ),
@@ -246,10 +252,11 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
           controller: phoneController,
           focusNode: _phoneFocusNode,
           label: 'Phone Number',
-          hint: '+60 12-345 6789',
+          hint: '+60-12-345 6789',
           icon: Icons.phone_outlined,
           elderMode: elderMode,
           keyboardType: TextInputType.phone,
+          inputFormatters: [MalaysianPhoneFormatter()],
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _isValid ? _save() : null,
         ),
@@ -268,6 +275,7 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
     required IconData icon,
     required bool elderMode,
     TextInputType? keyboardType,
+    List<TextInputFormatter>? inputFormatters,
     TextInputAction? textInputAction,
     Function(String)? onSubmitted,
   }) {
@@ -275,6 +283,7 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
       controller: controller,
       focusNode: focusNode,
       keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
       textInputAction: textInputAction,
       onSubmitted: onSubmitted,
       style: TextStyle(fontSize: elderMode ? 18 : 16),
@@ -305,9 +314,8 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
           ),
         ),
         filled: true,
-        fillColor: Theme.of(
-          context,
-        ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest
+            .withValues(alpha: 0.5),
         contentPadding: EdgeInsets.symmetric(
           horizontal: elderMode ? 20 : 16,
           vertical: elderMode ? 20 : 16,
@@ -318,11 +326,13 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
 
   Widget _buildRelationshipDropdown(BuildContext context, bool elderMode) {
     final relationships = [
+      {'value': 'Emergency Contact', 'icon': Icons.emergency_outlined},
       {'value': 'Parent', 'icon': Icons.elderly},
       {'value': 'Spouse', 'icon': Icons.favorite},
       {'value': 'Sibling', 'icon': Icons.people},
+      {'value': 'Child', 'icon': Icons.child_care_outlined},
       {'value': 'Friend', 'icon': Icons.person},
-      {'value': 'Neighbor', 'icon': Icons.home_work},
+      {'value': 'Neighbour', 'icon': Icons.home_work},
       {'value': 'Other', 'icon': Icons.person_outline},
     ];
 
@@ -357,9 +367,8 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
           ),
         ),
         filled: true,
-        fillColor: Theme.of(
-          context,
-        ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest
+            .withValues(alpha: 0.5),
         contentPadding: EdgeInsets.symmetric(
           horizontal: elderMode ? 20 : 16,
           vertical: elderMode ? 20 : 16,
@@ -401,12 +410,11 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(elderMode ? 16 : 14),
           ),
-          disabledBackgroundColor: Theme.of(
-            context,
-          ).colorScheme.surfaceContainerHighest,
-          disabledForegroundColor: Theme.of(
-            context,
-          ).colorScheme.onSurface.withValues(alpha: 0.38),
+          disabledBackgroundColor: Theme.of(context)
+              .colorScheme
+              .surfaceContainerHighest,
+          disabledForegroundColor: Theme.of(context).colorScheme.onSurface
+              .withValues(alpha: 0.38),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,

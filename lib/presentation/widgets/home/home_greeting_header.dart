@@ -13,6 +13,9 @@ class HomeGreetingHeader extends StatelessWidget {
     final name = context.select<AuthCubit, String>(
       (c) => c.state.user?.displayNameOrEmail ?? 'there',
     );
+    final profilePic = context.select<AuthCubit, String?>(
+      (c) => c.state.user?.profileLink,
+    );
     final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
 
     return Container(
@@ -46,14 +49,33 @@ class HomeGreetingHeader extends StatelessWidget {
                 width: 2,
               ),
             ),
-            child: Text(
-              initial,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+            child: profilePic != null && profilePic.trim().isNotEmpty
+                ? ClipOval(
+                    child: Image.network(
+                      profilePic,
+                      width: 52,
+                      height: 52,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) {
+                        return Text(
+                          initial,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        );
+                      },
+                    ),
+                  )
+                : Text(
+                    initial,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
           ),
           const SizedBox(width: 14),
           Expanded(

@@ -4,10 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:vanguard_mobile/data/static/hazard_guide_data.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_detail_page.dart';
-import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
+/// Auto-scrolling carousel of disaster safety tips driven by [kHazardGuides].
+///
+/// Previously maintained its own duplicated _tips list — now reads directly
+/// from the single source of truth so any guide added to [kHazardGuides]
+/// automatically appears here.
 class SafetyTipsCarousel extends StatefulWidget {
   const SafetyTipsCarousel({super.key, this.pagePadding = 16});
 
@@ -20,58 +25,6 @@ class SafetyTipsCarousel extends StatefulWidget {
 class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
   late final PageController _controller;
   int _page = 0;
-
-  // Order and indices match DisasterGuideDetailPage's index-based content.
-  static const _tips = <_SafetyTip>[
-    _SafetyTip(
-      index: 0,
-      label: 'Floods',
-      icon: Icons.water_rounded,
-      line: 'Move to higher ground and avoid flooded roads.',
-      iconColor: AppColors.hazardFloodIcon,
-      bgColor: AppColors.hazardFloodBg,
-    ),
-    _SafetyTip(
-      index: 1,
-      label: 'Earthquake',
-      icon: Icons.public_rounded,
-      line: 'Drop, cover and hold on until shaking stops.',
-      iconColor: AppColors.hazardQuakeIcon,
-      bgColor: AppColors.hazardQuakeBg,
-    ),
-    _SafetyTip(
-      index: 2,
-      label: 'Tsunami',
-      icon: Icons.waves_rounded,
-      line: 'Head inland and stay on high ground.',
-      iconColor: AppColors.hazardTsunamiIcon,
-      bgColor: AppColors.hazardTsunamiBg,
-    ),
-    _SafetyTip(
-      index: 3,
-      label: 'Fire',
-      icon: Icons.local_fire_department_rounded,
-      line: 'Stay low under smoke and get out fast.',
-      iconColor: AppColors.hazardFireIcon,
-      bgColor: AppColors.hazardFireBg,
-    ),
-    _SafetyTip(
-      index: 4,
-      label: 'Volcano',
-      icon: Icons.terrain_rounded,
-      line: 'Follow evacuation routes, avoid ashfall.',
-      iconColor: AppColors.hazardVolcanoIcon,
-      bgColor: AppColors.hazardVolcanoBg,
-    ),
-    _SafetyTip(
-      index: 5,
-      label: 'Strong Winds',
-      icon: Icons.air_rounded,
-      line: 'Stay indoors and secure loose items.',
-      iconColor: AppColors.hazardWindIcon,
-      bgColor: AppColors.hazardWindBg,
-    ),
-  ];
 
   Timer? _autoScrollTimer;
   static const Duration _autoScrollInterval = Duration(seconds: 4);
@@ -87,7 +40,7 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
     _autoScrollTimer?.cancel();
     _autoScrollTimer = Timer.periodic(_autoScrollInterval, (_) {
       if (!mounted || !_controller.hasClients) return;
-      final next = (_page + 1) % _tips.length;
+      final next = (_page + 1) % kHazardGuides.length;
       _controller.animateToPage(
         next,
         duration: const Duration(milliseconds: 450),
@@ -96,8 +49,6 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
     });
   }
 
-  /// Pauses auto-advance briefly after a manual interaction so the timer does
-  /// not fight the user's own swipe/tap.
   void _pauseThenResumeAutoScroll() {
     _autoScrollTimer?.cancel();
     _autoScrollTimer = Timer(const Duration(seconds: 6), _startAutoScroll);
@@ -125,7 +76,6 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
         SizedBox(
           height: 108,
           child: NotificationListener<ScrollNotification>(
-            // Pause auto-scroll while the user is manually dragging.
             onNotification: (notification) {
               if (notification is UserScrollNotification) {
                 _pauseThenResumeAutoScroll();
@@ -134,13 +84,16 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
             },
             child: PageView.builder(
               controller: _controller,
-              itemCount: _tips.length,
+              itemCount: kHazardGuides.length,
               onPageChanged: (i) => setState(() => _page = i),
-              itemBuilder: (context, index) {
-                final tip = _tips[index];
+              itemBuilder: (context, i) {
+                final guide = kHazardGuides[i];
                 return Padding(
                   padding: EdgeInsets.symmetric(horizontal: widget.pagePadding),
-                  child: _SafetyTipCard(tip: tip, onTap: () => _open(tip)),
+                  child: _SafetyTipCard(
+                    guide: guide,
+                    onTap: () => _open(guide),
+                  ),
                 );
               },
             ),
@@ -150,7 +103,7 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
         Center(
           child: Row(
             mainAxisSize: MainAxisSize.min,
-            children: List.generate(_tips.length, (i) {
+            children: List.generate(kHazardGuides.length, (i) {
               final active = i == _page;
               return GestureDetector(
                 onTap: () {
@@ -181,14 +134,14 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
     );
   }
 
-  void _open(_SafetyTip tip) {
+  void _open(HazardGuide guide) {
     HapticFeedback.selectionClick();
     context.push(
       '/guide-detail',
       extra: DisasterGuideArgs(
-        icon: tip.icon,
-        label: tip.label,
-        index: tip.index,
+        icon: guide.icon,
+        label: guide.label,
+        index: guide.index,
       ),
     );
   }
@@ -199,37 +152,18 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
   }
 }
 
-class _SafetyTip {
-  const _SafetyTip({
-    required this.index,
-    required this.label,
-    required this.icon,
-    required this.line,
-    required this.iconColor,
-    required this.bgColor,
-  });
-
-  final int index;
-  final String label;
-  final IconData icon;
-  final String line;
-  final Color iconColor;
-  final Color bgColor;
-}
+// ─── Tip card ────────────────────────────────────────────────────────────────
 
 class _SafetyTipCard extends StatelessWidget {
-  const _SafetyTipCard({required this.tip, required this.onTap});
+  const _SafetyTipCard({required this.guide, required this.onTap});
 
-  final _SafetyTip tip;
+  final HazardGuide guide;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final resolvedBg = isDark
-        ? tip.iconColor.withValues(alpha: 0.15)
-        : tip.bgColor;
+    final resolvedBg = guide.resolveTileBg(Theme.of(context).brightness);
 
     return Material(
       color: palette.surface,
@@ -253,7 +187,7 @@ class _SafetyTipCard extends StatelessWidget {
                   color: resolvedBg,
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: Icon(tip.icon, color: tip.iconColor, size: 30),
+                child: Icon(guide.icon, color: guide.iconColor, size: 30),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -262,7 +196,7 @@ class _SafetyTipCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      tip.label,
+                      guide.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -273,7 +207,7 @@ class _SafetyTipCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      tip.line,
+                      guide.subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -291,12 +225,12 @@ class _SafetyTipCard extends StatelessWidget {
                 height: 34,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: tip.iconColor.withValues(alpha: 0.12),
+                  color: guide.iconColor.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   Icons.arrow_forward_rounded,
-                  color: tip.iconColor,
+                  color: guide.iconColor,
                   size: 17,
                 ),
               ),
@@ -307,6 +241,8 @@ class _SafetyTipCard extends StatelessWidget {
     );
   }
 }
+
+// ─── Section header ──────────────────────────────────────────────────────────
 
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({required this.title, required this.onViewAll});

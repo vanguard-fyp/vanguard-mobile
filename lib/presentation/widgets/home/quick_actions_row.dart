@@ -33,11 +33,11 @@ class QuickActionsRow extends StatelessWidget {
         ).push(MaterialPageRoute(builder: (_) => const VoiceMessagePage())),
       ),
       _QuickAction(
-        icon: Icons.contact_phone_rounded,
-        label: 'Emergency\nContacts',
-        iconColor: const Color(0xFF0D9488), // teal-600
-        bgColor: const Color(0xFFCCFBF1), // teal-100
-        onTap: () => context.push('/emergency-contacts'),
+        icon: Icons.volunteer_activism_rounded,
+        label: 'Request\nHelp',
+        iconColor: const Color(0xFFEA580C), // orange-600
+        bgColor: const Color(0xFFFFEDD5), // orange-100
+        onTap: () => context.push('/request-help'),
       ),
       _QuickAction(
         icon: Icons.smart_toy_rounded,

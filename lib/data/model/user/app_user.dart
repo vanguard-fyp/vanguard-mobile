@@ -11,8 +11,6 @@ class AppUser {
   final DateTime createdAt;
   final DateTime? updatedAt;
   final DateTime? lastActive;
-
-  // Extended backend fields (nullable; populated from backend users table)
   final String? agency;
   final String? status; // 'active' | 'inactive'
 
@@ -39,7 +37,7 @@ class AppUser {
       emailVerified: user.emailConfirmedAt != null,
       phone: user.userMetadata?['phone'] ?? '',
       profileLink: user.userMetadata?['profile_link'],
-      role: user.userMetadata?['role'] ?? user.role ?? '',
+      role: user.userMetadata?['role'] ?? '',  // Never use user.role — it's the JWT system role ('authenticated')
       createdAt: DateTime.parse(user.createdAt.toString()),
       updatedAt: user.updatedAt != null
           ? DateTime.tryParse(user.updatedAt!)

@@ -10,12 +10,29 @@ import 'package:vanguard_mobile/presentation/widgets/contact/contact_bottom_shee
 import 'package:vanguard_mobile/presentation/widgets/contact/contact_error.dart';
 import 'package:vanguard_mobile/presentation/widgets/contact/empty_contact.dart';
 
-class ContactList extends StatelessWidget {
+class ContactList extends StatefulWidget {
   const ContactList({super.key});
 
   @override
+  State<ContactList> createState() => _ContactListState();
+}
+
+class _ContactListState extends State<ContactList> {
+  @override
+  void initState() {
+    super.initState();
+    // Reload now that the user is authenticated (the provider's initial load
+    // at app start runs before sign-in, so it returns nothing).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<EmergencyContactsCubit>().loadContacts();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final elderMode = context.select<HomeCubit, bool>((cubit) => cubit.state.elderMode);
+    final elderMode = context.select<HomeCubit, bool>(
+      (cubit) => cubit.state.elderMode,
+    );
     final contacts = context.watch<EmergencyContactsCubit>().state;
 
     return Scaffold(
@@ -35,9 +52,8 @@ class ContactList extends StatelessWidget {
               'Manage your trusted contacts',
               style: TextStyle(
                 fontSize: elderMode ? 14 : 12,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.6),
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: 0.6),
               ),
             ),
           ],
@@ -76,8 +92,7 @@ class ContactList extends StatelessWidget {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () =>
-            context.read<EmergencyContactsCubit>().loadContacts(),
+        onRefresh: () => context.read<EmergencyContactsCubit>().loadContacts(),
         child: SingleChildScrollView(
           child: SizedBox(
             height:
@@ -114,14 +129,14 @@ class ContactList extends StatelessWidget {
                       : contacts.contacts.isEmpty
                       ? const EmptyContact()
                       : ListView.builder(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: elderMode ? 20 : 16,
-                              vertical: elderMode ? 16 : 12,
-                            ),
-                            itemCount: contacts.contacts.length,
-                            itemBuilder: (_, i) =>
-                                ContactCard(c: contacts.contacts[i]),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: elderMode ? 20 : 16,
+                            vertical: elderMode ? 16 : 12,
                           ),
+                          itemCount: contacts.contacts.length,
+                          itemBuilder: (_, i) =>
+                              ContactCard(c: contacts.contacts[i]),
+                        ),
                 ),
               ],
             ),

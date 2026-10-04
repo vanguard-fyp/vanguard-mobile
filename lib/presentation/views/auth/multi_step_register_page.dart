@@ -3,7 +3,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
+import 'package:vanguard_mobile/domain/emergency_contact/emergency_contacts_cubit.dart';
+import 'package:vanguard_mobile/data/model/emergency_contact/emergency_contact.dart';
+import 'package:vanguard_mobile/data/model/user/medical_info.dart';
+import 'package:vanguard_mobile/data/service/user/medical_info_store.dart';
 import 'package:vanguard_mobile/presentation/widgets/auth/register_step_account.dart';
 import 'package:vanguard_mobile/presentation/widgets/auth/register_step_identity.dart';
 import 'package:vanguard_mobile/presentation/widgets/auth/register_step_safety.dart';
@@ -47,9 +52,10 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
   late final Animation<double> _bubbleFloat;
 
   // ── Steps ──────────────────────────────────────────────────────────────────
+  bool _isGoogleSignUp = false;
   late int _currentStep; // 0 = account, 1 = identity, 2 = safety profile
-  int get _firstStep => widget.profileCompletionOnly ? 1 : 0;
-  int get _totalSteps => widget.profileCompletionOnly ? 2 : 3;
+  int get _firstStep => (widget.profileCompletionOnly || _isGoogleSignUp) ? 1 : 0;
+  int get _totalSteps => (widget.profileCompletionOnly || _isGoogleSignUp) ? 2 : 3;
 
   final _formKeyStep1 = GlobalKey<FormState>();
   final _formKeyStep2 = GlobalKey<FormState>();
@@ -58,6 +64,7 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   final _fullNameController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _emergencyNameController = TextEditingController();
   final _emergencyPhoneController = TextEditingController();
 
@@ -117,6 +124,7 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     _fullNameController.dispose();
+    _phoneController.dispose();
     _emergencyNameController.dispose();
     _emergencyPhoneController.dispose();
     super.dispose();
@@ -144,8 +152,13 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
   }
 
   Future<void> _persistProfile() async {
+    // Capture cubit reference before any async gaps to satisfy
+    // use_build_context_synchronously and ensure it is always available.
+    final ecCubit = context.read<EmergencyContactsCubit>();
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('user_full_name', _fullNameController.text.trim());
+    await prefs.setString('user_phone_number', _phoneController.text.trim());
     await prefs.setString(
       'emergency_contact_name',
       _emergencyNameController.text.trim(),
@@ -159,29 +172,168 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
       'user_requires_mobility_assistance',
       _requiresMobilityAssistance,
     );
+
+    // Persist the medical profile locally (Medical Info quick action reads
+    // MedicalInfoStore, not the loose keys above).
+    try {
+      await MedicalInfoStore.save(
+        MedicalInfo(
+          fullName: _fullNameController.text.trim(),
+          bloodType: _selectedBloodGroup == 'Unknown' ? '' : _selectedBloodGroup,
+          emergencyNote: _requiresMobilityAssistance
+              ? 'Requires mobility assistance.'
+              : '',
+          conditions: _requiresMobilityAssistance
+              ? 'Mobility assistance required'
+              : '',
+        ),
+      );
+    } catch (e) {
+      //
+    }
+
+    // Persist the registered emergency contact locally so it appears under
+    // "Personal SOS Contacts" on the emergency contacts page.
+    final ecName = _emergencyNameController.text.trim();
+    final ecPhone = _emergencyPhoneController.text.trim();
+    if (ecName.isNotEmpty && ecPhone.isNotEmpty) {
+      try {
+        // Use the pre-captured cubit — safe across async gaps.
+        await ecCubit.addContact(
+          EmergencyContact(
+            id: '',
+            name: ecName,
+            phoneNumber: ecPhone,
+            relationship: 'Emergency Contact',
+          ),
+        );
+      } catch (e) {
+        //
+      }
+    }
+  }
+
+  Future<void> _handleGoogleSignIn() async {
+    try {
+      final user = await context.read<AuthCubit>().signInWithGoogle(isSignUp: true);
+      if (!mounted) return;
+      if (user == null) return; // user cancelled
+
+      if (user.status == 'new_google') {
+        // User needs to complete safety profile
+        setState(() {
+          _isGoogleSignUp = true;
+          if ((user.displayName ?? '').isNotEmpty) {
+            _fullNameController.text = user.displayName!;
+          }
+          if (user.email.isNotEmpty) {
+            _emailController.text = user.email;
+          }
+          _currentStep = 1; // Advance directly to Identity step
+        });
+      } else {
+        // Existing user - already registered
+        showCustomSnackbar(context, 'Welcome back! Logging in...', isError: false);
+        context.go('/home');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      showCustomSnackbar(context, _friendlyRegisterError(e), isError: true);
+    }
   }
 
   Future<void> _completeRegistration() async {
+    final authCubit = context.read<AuthCubit>();
     try {
-      if (!widget.profileCompletionOnly) {
-        await context.read<AuthCubit>().register(
+      // 1. Save local profile and emergency contacts
+      await _persistProfile();
+
+      final user = authCubit.state.user;
+      final isGoogleAuthUser =
+          widget.profileCompletionOnly ||
+          _isGoogleSignUp ||
+          (user != null);
+
+      if (!isGoogleAuthUser) {
+        // Normal Email & Password registration
+        await authCubit.register(
           _emailController.text.trim(),
           _passwordController.text.trim(),
+          name: _fullNameController.text.trim(),
+          phone: _phoneController.text.trim(),
         );
+      } else {
+        // Complete profile for Google / OAuth user
+        final name = _fullNameController.text.trim();
+        final phone = _phoneController.text.trim();
+        if (user != null) {
+          // Update profile attributes in Supabase
+          await authCubit.updateProfile(name: name, phone: phone);
+          final updatedUser =
+              authCubit.state.user?.copyWith(status: 'Active');
+          if (updatedUser != null) {
+            authCubit.updateUser(updatedUser);
+          }
+        }
       }
-      await _persistProfile();
 
       if (mounted) {
         showCustomSnackbar(
           context,
-          'Welcome to Vanguard! Stay safe.',
+          'Account created successfully! Welcome to Vanguard.',
           isError: false,
         );
         context.go('/home');
       }
     } catch (e) {
-      if (mounted) showCustomSnackbar(context, e.toString(), isError: true);
+      if (mounted) {
+        showCustomSnackbar(context, _friendlyRegisterError(e), isError: true);
+      }
     }
+  }
+
+  /// Converts raw registration exceptions into user-friendly messages.
+  static String _friendlyRegisterError(Object e) {
+    if (e is AuthException) {
+      final msg = e.message.toLowerCase();
+      if (msg.contains('already registered') ||
+          msg.contains('already exists') ||
+          msg.contains('duplicate') ||
+          msg.contains('user_already_exists') ||
+          msg.contains('email_exists')) {
+        return 'An account with this email already exists. Try signing in instead.';
+      }
+      return e.message;
+    }
+    final raw = e.toString().toLowerCase();
+    if (raw.contains('already registered') ||
+        raw.contains('already exists') ||
+        raw.contains('duplicate') ||
+        raw.contains('unique constraint') ||
+        raw.contains('user_already_exists') ||
+        raw.contains('email_exists') ||
+        raw.contains('email already in use') ||
+        raw.contains('email already registered')) {
+      return 'An account with this email already exists. Try signing in instead.';
+    }
+    if (raw.contains('network') ||
+        raw.contains('socket') ||
+        raw.contains('connection') ||
+        raw.contains('timeout')) {
+      return 'No internet connection. Please check your network and try again.';
+    }
+    if (raw.contains('weak password') ||
+        raw.contains('password should be') ||
+        raw.contains('password must be')) {
+      return 'Your password is too weak. Use at least 8 characters with letters and numbers.';
+    }
+    if (raw.contains('invalid email') || raw.contains('unable to validate email')) {
+      return 'Please enter a valid email address.';
+    }
+    if (raw.startsWith('exception: ')) {
+      return e.toString().replaceFirst(RegExp(r'^Exception:\s*', caseSensitive: false), '');
+    }
+    return 'Registration failed. Please try again.';
   }
 
   @override
@@ -240,10 +392,10 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
                 _buildHeader(theme),
                 const SizedBox(height: 25),
                 _buildProgress(theme),
-                const SizedBox(height: 40),
+                const SizedBox(height: 20),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 5),
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 250),
                       child: _buildStep(),
@@ -328,11 +480,13 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
           emailController: _emailController,
           passwordController: _passwordController,
           confirmPasswordController: _confirmPasswordController,
+          onGoogleSignIn: _handleGoogleSignIn,
         );
       case 1:
         return RegisterStepIdentity(
           formKey: _formKeyStep2,
           fullNameController: _fullNameController,
+          phoneController: _phoneController,
           emergencyNameController: _emergencyNameController,
           emergencyPhoneController: _emergencyPhoneController,
         );

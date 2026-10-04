@@ -7,6 +7,7 @@ class LocalIncident {
     required this.location,
     this.state,
     this.district,
+    this.postcode,
     this.lat,
     this.lng,
     required this.severity,
@@ -17,6 +18,10 @@ class LocalIncident {
     required this.timestamp,
     this.reporterContact,
     this.mediaUrls = const [],
+    this.verified = false,
+    this.verifiedAt,
+    this.resolvedAt,
+    this.verifiedBy,
   });
 
   final String id;
@@ -26,6 +31,7 @@ class LocalIncident {
   final String location;
   final String? state;
   final String? district;
+  final String? postcode;
   final double? lat;
   final double? lng;
   final String severity; // Critical | High | Medium | Low
@@ -36,26 +42,43 @@ class LocalIncident {
   final DateTime timestamp;
   final String? reporterContact;
   final List<String> mediaUrls;
+  final bool verified;
+  final DateTime? verifiedAt;
+  final DateTime? resolvedAt;
+  final String? verifiedBy;
 
   factory LocalIncident.fromJson(Map<String, dynamic> json) {
+    final statusStr = (json['status'] ?? '').toString();
+    final verifiedVal = json['verified'] == true ||
+        statusStr.toLowerCase() == 'verified' ||
+        statusStr.toLowerCase() == 'active' ||
+        statusStr.toLowerCase() == 'responding' ||
+        statusStr.toLowerCase() == 'resolved' ||
+        json['verified_at'] != null;
+
     return LocalIncident(
       id: (json['id'] ?? '').toString(),
-      displayId: (json['display_id'] ?? json['id'] ?? '').toString(),
+      displayId: (json['display_id'] ?? json['displayId'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
       type: (json['type'] ?? '').toString(),
       location: (json['location'] ?? '').toString(),
       state: json['state'] as String?,
       district: json['district'] as String?,
-      lat: _toDouble(json['lat']),
-      lng: _toDouble(json['lng']),
+      postcode: json['postcode'] as String?,
+      lat: _toDouble(json['lat'] ?? json['latitude']),
+      lng: _toDouble(json['lng'] ?? json['longitude']),
       severity: (json['severity'] ?? '').toString(),
-      status: (json['status'] ?? '').toString(),
+      status: statusStr,
       affectedPopulation: _toInt(json['affected_population']),
       description: json['description'] as String?,
       aiPriorityScore: _toInt(json['ai_priority_score']),
-      timestamp: _toDateTime(json['timestamp'] ?? json['created_at']),
+      timestamp: _toDateTime(json['timestamp'] ?? json['created_at'] ?? json['occurred_at']),
       reporterContact: json['reporter_contact'] as String?,
       mediaUrls: _toStringList(json['media_urls']),
+      verified: verifiedVal,
+      verifiedAt: json['verified_at'] != null ? _toDateTime(json['verified_at']) : null,
+      resolvedAt: json['resolved_at'] != null ? _toDateTime(json['resolved_at']) : null,
+      verifiedBy: json['verified_by'] as String?,
     );
   }
 
@@ -67,6 +90,7 @@ class LocalIncident {
     'location': location,
     'state': state,
     'district': district,
+    'postcode': postcode,
     'lat': lat,
     'lng': lng,
     'severity': severity,
@@ -77,6 +101,10 @@ class LocalIncident {
     'timestamp': timestamp.toIso8601String(),
     'reporter_contact': reporterContact,
     'media_urls': mediaUrls,
+    'verified': verified,
+    'verified_at': verifiedAt?.toIso8601String(),
+    'resolved_at': resolvedAt?.toIso8601String(),
+    'verified_by': verifiedBy,
   };
 
   LocalIncident copyWith({
@@ -87,6 +115,7 @@ class LocalIncident {
     String? location,
     String? state,
     String? district,
+    String? postcode,
     double? lat,
     double? lng,
     String? severity,
@@ -97,6 +126,10 @@ class LocalIncident {
     DateTime? timestamp,
     String? reporterContact,
     List<String>? mediaUrls,
+    bool? verified,
+    DateTime? verifiedAt,
+    DateTime? resolvedAt,
+    String? verifiedBy,
   }) {
     return LocalIncident(
       id: id ?? this.id,
@@ -106,6 +139,7 @@ class LocalIncident {
       location: location ?? this.location,
       state: state ?? this.state,
       district: district ?? this.district,
+      postcode: postcode ?? this.postcode,
       lat: lat ?? this.lat,
       lng: lng ?? this.lng,
       severity: severity ?? this.severity,
@@ -116,6 +150,10 @@ class LocalIncident {
       timestamp: timestamp ?? this.timestamp,
       reporterContact: reporterContact ?? this.reporterContact,
       mediaUrls: mediaUrls ?? this.mediaUrls,
+      verified: verified ?? this.verified,
+      verifiedAt: verifiedAt ?? this.verifiedAt,
+      resolvedAt: resolvedAt ?? this.resolvedAt,
+      verifiedBy: verifiedBy ?? this.verifiedBy,
     );
   }
 

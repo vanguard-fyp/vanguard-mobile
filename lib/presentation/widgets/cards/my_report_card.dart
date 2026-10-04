@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -22,6 +24,7 @@ class MyReportCard extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final accent = severityColor(context, report.severity);
     final status = report.status.isEmpty ? 'Pending' : report.status;
+    final imageUrl = report.mediaUrls.isNotEmpty ? report.mediaUrls.first : null;
 
     return Material(
       color: cs.surface,
@@ -33,76 +36,139 @@ class MyReportCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: cs.surface,
             borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: cs.outlineVariant.withValues(alpha: 0.25),
+            ),
             boxShadow: [
               BoxShadow(
-                color: cs.onSurface.withValues(alpha: 0.06),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
+                color: cs.onSurface.withValues(alpha: 0.04),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
           padding: const EdgeInsets.all(14),
-          child: Column(
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      report.displayId.isEmpty
-                          ? 'Report'
-                          : '#${report.displayId}',
+              if (imageUrl != null && imageUrl.trim().isNotEmpty) ...[
+                _ReportThumbnail(imageUrl: imageUrl.trim(), accent: accent),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            report.displayId.isEmpty
+                                ? 'Report'
+                                : '#${report.displayId}',
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.3,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        _StatusChip(status: status),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      report.title.isEmpty ? 'Untitled report' : report.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.inter(
-                        fontSize: 12,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 0.3,
-                        color: cs.onSurfaceVariant,
+                        height: 1.25,
+                        color: cs.onSurface,
                       ),
                     ),
-                  ),
-                  _StatusChip(status: status),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                report.title.isEmpty ? 'Untitled report' : report.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  height: 1.25,
-                  color: cs.onSurface,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  _SeverityBadge(
-                    label: report.severity.isEmpty ? 'Info' : report.severity,
-                    accent: accent,
-                  ),
-                  const Spacer(),
-                  Icon(
-                    Icons.schedule_rounded,
-                    size: 14,
-                    color: cs.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    _timeAgo(report.timestamp),
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurfaceVariant,
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        _SeverityBadge(
+                          label: report.severity.isEmpty ? 'Info' : report.severity,
+                          accent: accent,
+                        ),
+                        const Spacer(),
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 13,
+                          color: cs.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          _timeAgo(report.timestamp),
+                          style: GoogleFonts.inter(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ReportThumbnail extends StatelessWidget {
+  const _ReportThumbnail({required this.imageUrl, required this.accent});
+
+  final String imageUrl;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    const size = 64.0;
+    final radius = BorderRadius.circular(12);
+    final isNetwork = imageUrl.startsWith('http://') || imageUrl.startsWith('https://');
+
+    return ClipRRect(
+      borderRadius: radius,
+      child: isNetwork
+          ? Image.network(
+              imageUrl,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  borderRadius: radius,
+                ),
+                child: Icon(Icons.broken_image_rounded, color: accent, size: 24),
+              ),
+            )
+          : Image.file(
+              File(imageUrl),
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  borderRadius: radius,
+                ),
+                child: Icon(Icons.broken_image_rounded, color: accent, size: 24),
+              ),
+            ),
     );
   }
 }

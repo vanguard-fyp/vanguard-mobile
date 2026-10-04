@@ -19,7 +19,11 @@ class NotificationsPage extends StatelessWidget {
       appBar: AppBar(
         title: Text(
           'Notifications',
-          style: GoogleFonts.inter(fontWeight: FontWeight.w800),
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        leading: GestureDetector(
+          child: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.pop(context),
         ),
       ),
       body: BlocBuilder<AnnouncementCubit, AnnouncementState>(
@@ -36,12 +40,14 @@ class NotificationsPage extends StatelessWidget {
 
           return RefreshIndicator(
             onRefresh: () => context.read<AnnouncementCubit>().loadAnnouncements(),
-            child: ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (context, i) =>
-                  _NotificationTile(announcement: items[i]),
+            child: SafeArea(
+              child: ListView.separated(
+                padding: const EdgeInsets.all(16),
+                itemCount: items.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, i) =>
+                    _NotificationTile(announcement: items[i]),
+              ),
             ),
           );
         },
@@ -99,17 +105,8 @@ class _NotificationTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        announcement.title,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    if (announcement.category.isNotEmpty)
+                      const SizedBox(height: 5,),
+                if (announcement.category.isNotEmpty)
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
@@ -127,6 +124,17 @@ class _NotificationTile extends StatelessWidget {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 15,),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        announcement.title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 6),
