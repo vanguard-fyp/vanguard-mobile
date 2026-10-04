@@ -7,7 +7,6 @@ import 'package:vanguard_mobile/data/service/notification/media_upload_service.d
 
 class IncidentReporterState {
   const IncidentReporterState({
-    this.requestType = 'Rescue',
     this.disasterType,
     this.description = '',
     this.lat,
@@ -22,12 +21,13 @@ class IncidentReporterState {
     this.submittedDisplayId,
     this.createdIncident,
     this.error,
+    this.isDuplicate = false,
+    this.duplicateReference,
     this.isDirty = false,
     this.failedUploads = const [],
     this.rejectedMedia = const [],
   });
 
-  final String requestType;
   final String? disasterType;
   final String description;
   final double? lat;
@@ -42,16 +42,24 @@ class IncidentReporterState {
   final String? submittedDisplayId;
   final LocalIncident? createdIncident;
   final String? error;
+
+  /// True when the backend rejected the report as a duplicate of an existing
+  /// one from the same citizen.
+  final bool isDuplicate;
+
+  /// Public id of the existing report that this submission duplicated.
+  final String? duplicateReference;
+
   final bool isDirty;
   final List<int> failedUploads; // indices of failed files
   final List<int> rejectedMedia; // indices rejected (e.g. oversized video)
 
   bool get isValid =>
       description.trim().isNotEmpty &&
-      ((lat != null && lng != null && lat != 0) || locationName.trim().isNotEmpty);
+      ((lat != null && lng != null && lat != 0) ||
+          locationName.trim().isNotEmpty);
 
   IncidentReporterState copyWith({
-    String? requestType,
     String? disasterType,
     String? description,
     double? lat,
@@ -66,12 +74,13 @@ class IncidentReporterState {
     String? submittedDisplayId,
     LocalIncident? createdIncident,
     String? error,
+    bool? isDuplicate,
+    String? duplicateReference,
     bool? isDirty,
     List<int>? failedUploads,
     List<int>? rejectedMedia,
   }) {
     return IncidentReporterState(
-      requestType: requestType ?? this.requestType,
       disasterType: disasterType ?? this.disasterType,
       description: description ?? this.description,
       lat: lat ?? this.lat,
@@ -86,17 +95,21 @@ class IncidentReporterState {
       submittedDisplayId: submittedDisplayId ?? this.submittedDisplayId,
       createdIncident: createdIncident ?? this.createdIncident,
       error: error,
+      isDuplicate: isDuplicate ?? this.isDuplicate,
+      duplicateReference: duplicateReference ?? this.duplicateReference,
       isDirty: isDirty ?? this.isDirty,
       failedUploads: failedUploads ?? this.failedUploads,
       rejectedMedia: rejectedMedia ?? this.rejectedMedia,
     );
   }
-
 }
 
 class IncidentReporterCubit extends Cubit<IncidentReporterState> {
-  IncidentReporterCubit(this._incidentService, this._mediaService, [this._prefs])
-    : super(const IncidentReporterState());
+  IncidentReporterCubit(
+    this._incidentService,
+    this._mediaService, [
+    this._prefs,
+  ]) : super(const IncidentReporterState());
 
   final IncidentService _incidentService;
   final MediaUploadService _mediaService;
@@ -104,9 +117,6 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
 
   static const _maxAttachments = 5;
   static const _maxVideoBytes = 50 * 1024 * 1024; // 50 MB
-
-  void setRequestType(String type) =>
-      emit(state.copyWith(requestType: type, isDirty: true));
 
   void setDisasterType(String type) =>
       emit(state.copyWith(disasterType: type, isDirty: true));
@@ -131,10 +141,7 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
   void addMedia(XFile file) {
     if (state.mediaFiles.length >= _maxAttachments) return;
     emit(
-      state.copyWith(
-        mediaFiles: [...state.mediaFiles, file],
-        isDirty: true,
-      ),
+      state.copyWith(mediaFiles: [...state.mediaFiles, file], isDirty: true),
     );
   }
 
@@ -152,10 +159,7 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
       return;
     }
     emit(
-      state.copyWith(
-        mediaFiles: [...state.mediaFiles, file],
-        isDirty: true,
-      ),
+      state.copyWith(mediaFiles: [...state.mediaFiles, file], isDirty: true),
     );
   }
 
@@ -165,10 +169,24 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
   }
 
   /// Uploads media files sequentially, then submits the incident.
-  Future<void> submit(String reporterContact) async {
+  Future<void> submit(
+    String reporterContact, {
+    String? district,
+    String? postcode,
+    String?
+    stateProvince, // renamed: avoids shadowing the cubit's 'state' getter
+    String? weatherCondition,
+  }) async {
     if (!state.isValid) return;
 
-    emit(state.copyWith(isUploading: true, error: null, failedUploads: []));
+    emit(
+      state.copyWith(
+        isUploading: true,
+        error: null,
+        isDuplicate: false,
+        failedUploads: [],
+      ),
+    );
 
     // Phase 1: upload all media sequentially or fallback to local path
     final urls = <String>[];
@@ -197,10 +215,13 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
       final resolvedLocation = state.locationName.trim().isNotEmpty
           ? state.locationName.trim()
           : 'Shah Alam, Selangor';
+      // The backend disaster type is a fixed enum; fall back to 'Flood' rather
+      // than an unsupported 'Other' when the citizen skipped the chip.
+      final resolvedType = state.disasterType ?? 'Flood';
 
-      final payload = {
-        'type': state.disasterType ?? 'Other',
-        'title': '${state.requestType} Request',
+      final payload = <String, dynamic>{
+        'type': resolvedType,
+        'title': '$resolvedType Hazard Report',
         'description': state.description,
         'latitude': resolvedLat,
         'longitude': resolvedLng,
@@ -211,9 +232,23 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
         'media_urls': urls,
         'source': 'Citizen Report',
         'reporter_contact': reporterContact,
+        'weather_condition': weatherCondition ?? 'Clear',
       };
 
+      // Location breakdown — parsed from reverse geocoding in the sheet.
+      // Omitted when GPS/geocoding was unavailable.
+      if (district != null && district.isNotEmpty) {
+        payload['district'] = district;
+      }
+      if (postcode != null && postcode.isNotEmpty) {
+        payload['postcode'] = postcode;
+      }
+      if (stateProvince != null && stateProvince.isNotEmpty) {
+        payload['state'] = stateProvince;
+      }
+
       final result = await _incidentService.createIncident(payload);
+
       final prefs = _prefs ?? await SharedPreferences.getInstance();
 
       await prefs.setString('last_submitted_id', result.id);
@@ -234,12 +269,20 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
           isDirty: false,
         ),
       );
+    } on DuplicateReportException catch (e) {
+      // Rejected: the same disaster was already reported by this citizen.
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          isDuplicate: true,
+          duplicateReference: e.reference,
+          error: e.message,
+        ),
+      );
     } catch (e) {
-
       emit(state.copyWith(isSubmitting: false, error: e.toString()));
     }
   }
-
 
   void reset() => emit(const IncidentReporterState());
 }

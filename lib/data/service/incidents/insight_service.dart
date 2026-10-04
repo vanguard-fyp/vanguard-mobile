@@ -1,8 +1,7 @@
 import 'dart:convert';
 
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
-
+import 'package:vanguard_mobile/core/config/app_config.dart';
 import 'package:vanguard_mobile/data/model/incidents/incident_insight.dart';
 import 'package:vanguard_mobile/data/service/interface/incidents/i_insight_service.dart';
 
@@ -16,7 +15,7 @@ class InsightService implements IInsightService {
 
   final http.Client _client;
 
-  String get _base => dotenv.env['API_BASE_URL'] ?? '';
+  String get _base => AppConfig.apiBaseUrl;
 
   static const Map<String, String> _jsonHeaders = {
     'Content-Type': 'application/json',

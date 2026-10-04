@@ -1,7 +1,12 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:vanguard_mobile/core/config/app_config.dart';
 
 // Top-level function for background message handling
 @pragma('vm:entry-point')
@@ -176,8 +181,51 @@ class FirebaseMessagingService {
     try {
       jsonDecode(payload);
       // Handle navigation based on data
-    // ignore: empty_catches
+      // ignore: empty_catches
     } catch (e) {}
+  }
+
+  /// Persists the current FCM token to the Vanguard API so the disaster-alert
+  /// fan-out can target this device. Best-effort; failures are non-fatal.
+  Future<void> registerTokenWithBackend() async {
+    final token = _fcmToken;
+    if (token == null || token.isEmpty) return;
+
+    final base = AppConfig.apiBaseUrl;
+    if (base.isEmpty) return;
+
+    String platform = 'android';
+    try {
+      if (Platform.isIOS) platform = 'ios';
+    } catch (_) {
+      // Platform not available (e.g. web) — default to android.
+    }
+
+    String? userId;
+    try {
+      userId = Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      userId = null;
+    }
+
+    try {
+      await http
+          .post(
+            Uri.parse('$base/notifications/register-device'),
+            headers: const {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'token': token,
+              'platform': platform,
+              'user_id': ?userId,
+            }),
+          )
+          .timeout(const Duration(seconds: 5));
+    } catch (e) {
+      // Non-fatal: token will be retried on next launch / refresh.
+    }
   }
 
   /// Deletes the locally registered FCM token on logout.

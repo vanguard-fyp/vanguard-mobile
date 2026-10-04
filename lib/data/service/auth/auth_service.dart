@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -41,76 +40,64 @@ class AuthService {
     return AppUser.fromSupabase(user);
   }
 
-  // Future<AppUser> register(
-  //   String email,
-  //   String password, {
-  //   String? name,
-  // }) async {
-  //   final response = await _supabase.auth.signUp(
-  //     email: email,
-  //     password: password,
-  //   );
-  //   final user = response.user;
-  //   if (user == null) throw Exception('Registration failed');
-  //   return AppUser.fromSupabase(user);
-  // }
-
-  Future<AppUser> register(String email, String password) async {
-    final response = await _supabase.functions.invoke(
-      'create-user',
-      body: {'email': email, 'password': password},
+  Future<AppUser> register(
+    String email,
+    String password, {
+    String? name,
+    String? phone,
+  }) async {
+    final response = await _supabase.auth.signUp(
+      email: email,
+      password: password,
+      data: {
+        if (name != null && name.isNotEmpty) 'name': name,
+        if (phone != null && phone.isNotEmpty) 'phone': phone,
+        'role': 'Citizen Reporter',
+      },
     );
 
-    final dynamic rawData = response.data;
+    final user = response.user;
+    if (user == null) throw Exception('Registration failed');
 
-    if (rawData == null) {
-      throw Exception('Empty response from server');
-    }
+    await _supabase.from('users').upsert({
+      'id': user.id,
+      'name': name ?? '',
+      'email': email,
+      'phone_number': phone,
+      'agency': 'Public Citizen',
+      'role': 'Citizen Reporter',
+      'status': 'Active',
+    }, onConflict: 'id');
 
-    final Map<String, dynamic> data = rawData is String
-        ? jsonDecode(rawData)
-        : Map<String, dynamic>.from(rawData);
-
-    if (data['error'] != null) {
-      throw Exception(data['error']);
-    }
-
-    final dynamic userRaw = data['user'];
-    final Map<String, dynamic> user = userRaw is String
-        ? jsonDecode(userRaw)
-        : Map<String, dynamic>.from(userRaw);
-
-    return AppUser(
-      id: user['id'],
-      email: user['email'],
-      displayName: user['user_metadata']?['name'] ?? '',
-      emailVerified: user['email_confirmed_at'] != null,
-      role: user['role'] ?? 'user',
-      createdAt: DateTime.parse(user['created_at']),
-    );
+    return AppUser.fromSupabase(user);
   }
 
   Future<void> logout() async => await _supabase.auth.signOut();
 
   // Google Sign In
-  Future<AppUser?> signInWithGoogle() async {
+  Future<AppUser?> signInWithGoogle({bool isSignUp = false}) async {
     try {
+      final webClientId = dotenv.env['FLUTTER_SUPABASE_GOOGLE_WEBCLIENT'];
+      final androidClientId =
+          dotenv.env['FLUTTER_SUPABASE_GOOGLE_ANDROIDCLIENT'];
+
       await _googleSignIn.initialize(
-        clientId: dotenv.env['FLUTTER_SUPABASE_GOOGLE_ANDROIDCLIENT'],
-        serverClientId: dotenv.env['FLUTTER_SUPABASE_GOOGLE_WEBCLIENT'],
+        // On Android with Google Identity (Credential Manager), clientId must not be set;
+        // serverClientId is used to request the ID token.
+        clientId: kIsWeb
+            ? webClientId
+            : (Platform.isAndroid ? null : androidClientId),
+        serverClientId: webClientId,
       );
 
-      // Use cache session if user signed in before
-      await _googleSignIn.attemptLightweightAuthentication();
-
-      final GoogleSignInAccount googleUser = await _googleSignIn
-          .authenticate();
-
+      final GoogleSignInAccount googleUser = await _googleSignIn.authenticate();
       final googleAuth = googleUser.authentication;
       final idToken = googleAuth.idToken;
 
       if (idToken == null) {
-        throw Exception("Failed to get google tokens");
+        throw Exception(
+          "Google Sign-In did not return an ID token. Ensure Web Client ID is configured in Google Cloud Console.",
+        );
       }
 
       final response = await _supabase.auth.signInWithIdToken(
@@ -119,9 +106,30 @@ class AuthService {
       );
 
       final user = response.user;
-      if (user == null) throw Exception("Google Sign-In failed");
+      if (user == null) {
+        throw Exception("Google Sign-In failed with Supabase authentication.");
+      }
 
-      // Write to metadata
+      // Check if this user already exists in the public `users` table with completed registration
+      final existingRow = await _supabase
+          .from('users')
+          .select('id, name, phone_number')
+          .eq('id', user.id)
+          .maybeSingle();
+
+      final bool isExistingUser =
+          existingRow != null &&
+          (existingRow['phone_number'] as String? ?? '').trim().isNotEmpty;
+
+      // If user is logging in (not signing up) but has not registered an account before:
+      if (!isSignUp && !isExistingUser) {
+        await _supabase.auth.signOut();
+        throw Exception(
+          "No Vanguard account found with this Google account. Please sign up first.",
+        );
+      }
+
+      // Update auth user metadata
       await _supabase.auth.updateUser(
         UserAttributes(
           data: {
@@ -132,9 +140,44 @@ class AuthService {
         ),
       );
 
-      return AppUser.fromSupabase(_supabase.auth.currentUser!);
+      // Upsert base user record without wiping existing phone
+      await _supabase.from('users').upsert({
+        'id': user.id,
+        'name':
+            existingRow?['name'] ??
+            googleUser.displayName ??
+            user.userMetadata?['name'] ??
+            '',
+        'email': user.email ?? '',
+        if (existingRow?['phone_number'] != null)
+          'phone_number': existingRow!['phone_number'],
+        'agency': 'Public Citizen',
+        'role': 'Citizen Reporter',
+        'status': 'Active',
+      }, onConflict: 'id');
+
+      final appUser = AppUser.fromSupabase(_supabase.auth.currentUser!);
+      return appUser.copyWith(
+        displayName:
+            existingRow?['name'] ??
+            googleUser.displayName ??
+            appUser.displayName,
+        status: isExistingUser ? 'existing' : 'new_google',
+      );
     } on GoogleSignInException catch (e) {
-      throw Exception("Google Sign in Fail: $e");
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        return null;
+      }
+      throw Exception(
+        "Google Sign-In was interrupted: ${e.description ?? e.code.name}",
+      );
+    } catch (e) {
+      final msg = e.toString();
+      if (msg.contains('canceled') || msg.contains('cancelled')) return null;
+      if (msg.startsWith('Exception: ')) {
+        throw Exception(msg.replaceFirst('Exception: ', ''));
+      }
+      throw Exception("Google Sign-In failed: $msg");
     }
   }
 
@@ -165,24 +208,12 @@ class AuthService {
     String? avatarUrl;
 
     try {
-      final storage = _supabase.storage.from('profile');
+      // Public bucket 'avatars' (see supabase/schema.sql). A per-user path
+      // keeps one avatar per user; upsert overwrites the previous file.
+      final storage = _supabase.storage.from('avatars');
+      final fileName = '${user.id}/avatar.jpg';
 
-      final fileName = 'avatars/${user.id}/avatar.jpg';
-
-      // Delete existing avatar
-      if (user.profileLink != null && user.profileLink!.isNotEmpty) {
-        try {
-          final uri = Uri.parse(user.profileLink!);
-          final path = uri.pathSegments.skip(1).join('/');
-          if (path.isNotEmpty) {
-            await storage.remove([path]);
-          }
-        } catch (e) {
-          throw Exception(e.toString());
-        }
-      }
-
-      // Upload new avatar if provided
+      // Upload new avatar if provided.
       if (imageFile != null || imageBytes != null) {
         if (imageFile != null) {
           await storage.upload(
@@ -198,27 +229,96 @@ class AuthService {
           );
         }
 
-        avatarUrl = storage.getPublicUrl(fileName);
+        // Cache-bust so the UI reloads the new image (same path each time).
+        avatarUrl =
+            '${storage.getPublicUrl(fileName)}?v=${DateTime.now().millisecondsSinceEpoch}';
       }
 
-      // Update user metadata
-      final response = await _supabase.auth.updateUser(
-        UserAttributes(
-          data: {
-            'name': ?displayName,
-            'profile_link': ?avatarUrl,
-            'phone': ?phone,
-          },
-        ),
-      );
+      // Step 1: Update Supabase Auth user metadata (requires the user's own JWT).
+      final metadataUpdate = <String, dynamic>{};
+      if (displayName != null) metadataUpdate['name'] = displayName;
+      if (avatarUrl != null) metadataUpdate['profile_link'] = avatarUrl;
+      if (phone != null) metadataUpdate['phone'] = phone;
 
-      if (response.user == null) {
-        throw Exception('Failed to update profile');
+      UserResponse? response;
+      if (metadataUpdate.isNotEmpty) {
+        response = await _supabase.auth.updateUser(
+          UserAttributes(data: metadataUpdate),
+        );
+        if (response.user == null) {
+          throw Exception('Failed to update profile');
+        }
       }
 
-      return AppUser.fromSupabase(response.user!);
+      // Step 2: Keep the public `users` row in sync.
+      // `name` is NOT NULL in the schema so always supply a non-null value.
+      // Use an admin (service_role) client if available so we bypass RLS;
+      // fall back to a targeted UPDATE (never INSERT) so the user's own
+      // RLS policy (which allows UPDATE on their own row) is sufficient.
+      final adminClient = _adminClient();
+
+      if (adminClient != null) {
+        const validRoles = {'Citizen Reporter', 'Responder', 'Admin'};
+        final safeRole = validRoles.contains(user.role) ? user.role : 'Citizen Reporter';
+        await adminClient.from('users').upsert({
+          'id': user.id,
+          'email': user.email,
+          'name':
+              displayName ?? user.displayName ?? user.email.split('@').first,
+          'phone_number': ?phone,
+          'role': safeRole,
+          'status': 'Active',
+        }, onConflict: 'id');
+      } else {
+        // No service key — UPDATE only (the row was created on registration).
+        // This will not throw if the row doesn't exist; it just updates 0 rows.
+        await _supabase
+            .from('users')
+            .update({
+              'name':
+                  displayName ??
+                  user.displayName ??
+                  user.email.split('@').first,
+              'phone_number': ?phone,
+            })
+            .eq('id', user.id);
+      }
+
+      // Return refreshed AppUser (use response if we updated auth, else
+      // reconstruct from the current session which still reflects the latest state).
+      final currentUser = response?.user ?? _supabase.auth.currentUser;
+      if (currentUser == null) {
+        throw Exception('Session expired. Please sign in again.');
+      }
+
+      // If we got a new avatar URL, inject it into the returned user since
+      // AppUser.fromSupabase reads 'profile_link' from metadata which may not
+      // refresh instantly on the same auth session object.
+      final baseUser = AppUser.fromSupabase(currentUser);
+      return avatarUrl != null
+          ? baseUser.copyWith(profileLink: avatarUrl)
+          : baseUser;
     } catch (e) {
       rethrow;
+    }
+  }
+
+  /// Returns a Supabase client authenticated with the service-role key when
+  /// the key is available in the environment. Falls back to null (caller uses
+  /// the regular user-scoped client) when the key is absent.
+  SupabaseClient? _adminClient() {
+    final serviceKey =
+        dotenv.env['FLUTTER_SUPABASE_SERVICE_ROLE_KEY'] ??
+        dotenv.env['SUPABASE_SERVICE_ROLE_KEY'];
+    final url =
+        dotenv.env['FLUTTER_SUPABASE_PROJECT_URL'] ??
+        dotenv.env['SUPABASE_URL'] ??
+        '';
+    if (serviceKey == null || serviceKey.isEmpty || url.isEmpty) return null;
+    try {
+      return SupabaseClient(url, serviceKey);
+    } catch (_) {
+      return null;
     }
   }
 

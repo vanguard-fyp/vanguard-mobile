@@ -26,6 +26,21 @@ class _VoiceCallPageState extends State<VoiceCallPage> {
           Supabase.instance.client.auth.currentUser?.id ?? 'mock-user';
       final uid = widget.room.getCurrentUserUid(currentUserId);
 
+      // ── Diagnostic: confirms channel/uid match between both devices ──
+      final room = widget.room;
+      final isRequester = currentUserId == room.requesterId;
+      debugPrint('┌─── [VoiceCall] Join Info ─────────────────────────────');
+      debugPrint('│ role        : ${isRequester ? "REQUESTER" : "HELPER"}');
+      debugPrint('│ currentUser : $currentUserId');
+      debugPrint('│ requesterId : ${room.requesterId}');
+      debugPrint('│ helperId    : ${room.helperId}');
+      debugPrint('│ channel     : ${room.roomId}');
+      debugPrint('│ myUid       : $uid');
+      debugPrint('│ requesterUid: ${room.requesterUid}');
+      debugPrint('│ helperUid   : ${room.helperUid}');
+      debugPrint('│ token       : ${room.agoraToken != null ? "set" : "null (token-less)"}');
+      debugPrint('└───────────────────────────────────────────────────────');
+
       await agoraNotifier.joinCall(
         dotenv.env['FLUTTER_AGORA_APP_ID'] ?? '',
         widget.room.agoraToken ?? '',

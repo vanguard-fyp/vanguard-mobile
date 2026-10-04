@@ -92,4 +92,16 @@ class AppColors {
   static const Color hazardVolcanoBg = Color(0xFFFFEDD5); // orange-100
   static const Color hazardWindIcon = Color(0xFF4F46E5); // indigo-600
   static const Color hazardWindBg = Color(0xFFE0E7FF); // indigo-100
+
+  // Haze (warm brown/amber smoke tone)
+  static const Color hazardHazeIcon = Color(0xFF92400E); // amber-800
+  static const Color hazardHazeBg = Color(0xFFFEF3C7); // amber-100
+
+  // Landslide (earthy olive/brown)
+  static const Color hazardLandslideIcon = Color(0xFF78350F); // amber-900
+  static const Color hazardLandslideBg = Color(0xFFFFF7ED); // orange-50
+
+  // Lightning / Thunderstorm (vivid yellow-gold)
+  static const Color hazardLightningIcon = Color(0xFFD97706); // amber-600
+  static const Color hazardLightningBg = Color(0xFFFFFBEB); // amber-50
 }

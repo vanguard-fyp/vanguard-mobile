@@ -1,16 +1,22 @@
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:vanguard_mobile/core/config/app_config.dart';
 
+/// Bootstraps the global Supabase client used across the app.
 class SupabaseApiService {
-  final String baseURL = dotenv.env['FLUTTER_SUPABASE_PROJECT_URL'] ?? '';
-  final String anonKey = dotenv.env['FLUTTER_SUPABASE_ANON_KEY'] ?? '';
-
   SupabaseApiService();
 
+  String get baseURL => AppConfig.supabaseUrl;
+
+  String get publishableKey => AppConfig.supabaseAnonKey;
+
+  /// True when both a URL and key are present, so Supabase can be initialized.
+  bool get isConfigured => baseURL.isNotEmpty && publishableKey.isNotEmpty;
+
   Future<void> initializeSupabase() async {
+    if (!isConfigured) return;
     await Supabase.initialize(
       url: baseURL,
-      publishableKey: anonKey,
+      publishableKey: publishableKey,
       debug: false, // Disable logging
     );
   }

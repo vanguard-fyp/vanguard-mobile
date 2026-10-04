@@ -96,17 +96,17 @@ class _MedicalInfoPageState extends State<MedicalInfoPage> {
           onTap: () => context.pop(),
         ),
         elevation: 0,
-        actions: [
-          if (!_loading && !_isEditing)
-            TextButton.icon(
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                setState(() => _isEditing = true);
-              },
-              icon: const Icon(Icons.edit_rounded, size: 18),
-              label: const Text('Edit'),
-            ),
-        ],
+        // actions: [
+        //   if (!_loading && !_isEditing)
+        //     TextButton.icon(
+        //       onPressed: () {
+        //         HapticFeedback.selectionClick();
+        //         setState(() => _isEditing = true);
+        //       },
+        //       icon: const Icon(Icons.edit_rounded, size: 18),
+        //       label: const Text('Edit'),
+        //     ),
+        // ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -247,113 +247,115 @@ class _MedicalInfoPageState extends State<MedicalInfoPage> {
   }
 
   Widget _buildEditMode(HomePalette palette) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: palette.accentSoft,
-            borderRadius: BorderRadius.circular(14),
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: palette.accentSoft,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.edit_rounded, color: palette.accent, size: 18),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Editing Medical Profile — Saved offline to your phone.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: palette.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          child: Row(
+          const SizedBox(height: 16),
+          _Field(
+            palette: palette,
+            label: 'Full name',
+            controller: _name,
+            hint: 'e.g. Olivia Smith',
+          ),
+          const SizedBox(height: 16),
+          _BloodTypeField(
+            palette: palette,
+            value: _bloodType,
+            onChanged: (v) => setState(() => _bloodType = v ?? ''),
+          ),
+          const SizedBox(height: 16),
+          _Field(
+            palette: palette,
+            label: 'Allergies',
+            controller: _allergies,
+            hint: 'e.g. Penicillin, peanuts, bee stings',
+            maxLines: 2,
+          ),
+          const SizedBox(height: 16),
+          _Field(
+            palette: palette,
+            label: 'Medical conditions',
+            controller: _conditions,
+            hint: 'e.g. Asthma, diabetes, hypertension',
+            maxLines: 2,
+          ),
+          const SizedBox(height: 16),
+          _Field(
+            palette: palette,
+            label: 'Current medications',
+            controller: _medications,
+            hint: 'e.g. Insulin, inhaler, blood pressure meds',
+            maxLines: 2,
+          ),
+          const SizedBox(height: 16),
+          _Field(
+            palette: palette,
+            label: 'Emergency note',
+            controller: _note,
+            hint: 'Anything a responder or paramedic should know in crisis',
+            maxLines: 3,
+          ),
+          const SizedBox(height: 24),
+          Row(
             children: [
-              Icon(Icons.edit_rounded, color: palette.accent, size: 18),
-              const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  'Editing Medical Profile — Saved offline to your phone.',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: palette.ink,
+                child: OutlinedButton(
+                  onPressed: () => setState(() => _isEditing = false),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: const Text('Cancel'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: FilledButton.icon(
+                  onPressed: _saving ? null : _save,
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.check_rounded),
+                  label: const Text('Save Changes'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: palette.accent,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 16),
-        _Field(
-          palette: palette,
-          label: 'Full name',
-          controller: _name,
-          hint: 'e.g. Olivia Smith',
-        ),
-        const SizedBox(height: 16),
-        _BloodTypeField(
-          palette: palette,
-          value: _bloodType,
-          onChanged: (v) => setState(() => _bloodType = v ?? ''),
-        ),
-        const SizedBox(height: 16),
-        _Field(
-          palette: palette,
-          label: 'Allergies',
-          controller: _allergies,
-          hint: 'e.g. Penicillin, peanuts, bee stings',
-          maxLines: 2,
-        ),
-        const SizedBox(height: 16),
-        _Field(
-          palette: palette,
-          label: 'Medical conditions',
-          controller: _conditions,
-          hint: 'e.g. Asthma, diabetes, hypertension',
-          maxLines: 2,
-        ),
-        const SizedBox(height: 16),
-        _Field(
-          palette: palette,
-          label: 'Current medications',
-          controller: _medications,
-          hint: 'e.g. Insulin, inhaler, blood pressure meds',
-          maxLines: 2,
-        ),
-        const SizedBox(height: 16),
-        _Field(
-          palette: palette,
-          label: 'Emergency note',
-          controller: _note,
-          hint: 'Anything a responder or paramedic should know in crisis',
-          maxLines: 3,
-        ),
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => setState(() => _isEditing = false),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-                child: const Text('Cancel'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: FilledButton.icon(
-                onPressed: _saving ? null : _save,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.check_rounded),
-                label: const Text('Save Changes'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: palette.accent,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

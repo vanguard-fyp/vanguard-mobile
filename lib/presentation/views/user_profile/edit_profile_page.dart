@@ -19,6 +19,11 @@ class EditProfilePage extends StatelessWidget {
       create: (ctx) => EditProfileCubit(
         mode: parseAppDataMode(dotenv.env['APP_DATA_MODE']),
         initialUser: ctx.read<AuthCubit>().state.user,
+        onSaveSuccess: (updatedUser) {
+          // Propagate the saved profile back into AuthCubit so the profile
+          // page header and avatar reflect the change without a re-login.
+          ctx.read<AuthCubit>().updateUser(updatedUser);
+        },
       ),
       child: const _EditProfileBody(),
     );
@@ -62,7 +67,34 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final state = context.watch<EditProfileCubit>().state;
+
+    return BlocConsumer<EditProfileCubit, EditProfileState>(
+      listenWhen: (prev, curr) => prev.isLoading && !curr.isLoading,
+      listener: (context, state) {
+        if (state.error != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text(
+                'Could not save your profile. Please try again.',
+              ),
+              backgroundColor: theme.colorScheme.error,
+            ),
+          );
+        } else if (!state.hasUnsavedChanges && state.originalUser != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Profile updated successfully.')),
+          );
+        }
+      },
+      builder: (context, state) => _buildBody(context, theme, state),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    ThemeData theme,
+    EditProfileState state,
+  ) {
     final cubit = context.read<EditProfileCubit>();
 
     if (state.isLoading) {
@@ -91,164 +123,191 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
           child: const Icon(Icons.chevron_left),
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            // AVATAR
-            Stack(
-              alignment: Alignment.bottomRight,
-              children: [
-                CircleAvatar(
-                  radius: 55,
-                  backgroundColor: theme.colorScheme.primary.withValues(
-                    alpha: 0.25,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              // AVATAR
+              Stack(
+                alignment: Alignment.bottomRight,
+                children: [
+                  CircleAvatar(
+                    radius: 55,
+                    backgroundColor: theme.colorScheme.primary.withValues(
+                      alpha: 0.25,
+                    ),
+                    child: _avatar(state),
                   ),
-                  child: _avatar(state),
-                ),
-                IconButton.filled(
-                  onPressed: cubit.pickImage,
-                  icon: const Icon(Icons.camera_alt),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 16),
-
-            Text(
-              (state.originalUser?.displayName?.trim().isEmpty ?? true)
-                  ? user.email.split('@').first
-                  : user.displayName!,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
+                  IconButton.filled(
+                    onPressed: cubit.pickImage,
+                    icon: const Icon(Icons.camera_alt),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              user.email,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.hintColor,
+        
+              const SizedBox(height: 16),
+        
+              Text(
+                (state.originalUser?.displayName?.trim().isEmpty ?? true)
+                    ? user.email.split('@').first
+                    : user.displayName!,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // ACCOUNT INFO
-            InfoCard(
-              title: 'Account Information',
-              children: [
-                _infoRow(
-                  theme,
-                  Icons.calendar_today_outlined,
-                  'Member Since',
-                  '${user.createdAt.day}/${user.createdAt.month}/${user.createdAt.year}',
+              const SizedBox(height: 4),
+              Text(
+                user.email,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.hintColor,
                 ),
-                Divider(color: Colors.grey.shade500),
-                _infoRow(
-                  theme,
-                  Icons.verified_user_outlined,
-                  'Status',
-                  'Active',
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 24),
-
-            // FORM
-            InfoCard(
-              title: 'Personal Information',
-              children: [
-                ProfileTextField(
-                  controller: _nameController,
-                  label: 'Full Name',
-                  icon: Icons.person_outline,
-                  validator: (value) {
-                    if (value?.trim().isEmpty ?? true) {
-                      return 'Please enter your name';
-                    }
-                    return null;
-                  },
-                  onChanged: cubit.updateName,
-                ),
-                const SizedBox(height: 16),
-                ProfileTextField(
-                  controller: _emailController,
-                  label: 'Email Address',
-                  icon: Icons.email_outlined,
-                  keyboardType: TextInputType.emailAddress,
-                  enabled: false,
-                  helperText: 'Email cannot be changed',
-                  validator: (value) {
-                    if (value?.isEmpty ?? true) {
-                      return 'Please enter your email';
-                    }
-                    return null;
-                  },
-                  onChanged: (value) {
-                    return;
-                  },
-                ),
-                const SizedBox(height: 16),
-                ProfileTextField(
-                  controller: _phoneController,
-                  label: 'Phone Number',
-                  icon: Icons.phone_outlined,
-                  keyboardType: TextInputType.phone,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
+              ),
+        
+              const SizedBox(height: 24),
+        
+              // ACCOUNT INFO
+              InfoCard(
+                title: 'Account Information',
+                children: [
+                  _infoRow(
+                    theme,
+                    Icons.calendar_today_outlined,
+                    'Member Since',
+                    '${user.createdAt.day}/${user.createdAt.month}/${user.createdAt.year}',
+                  ),
+                  Divider(color: Colors.grey.shade500),
+                  _infoRow(
+                    theme,
+                    Icons.verified_user_outlined,
+                    'Status',
+                    'Active',
+                  ),
+                ],
+              ),
+        
+              const SizedBox(height: 24),
+        
+              // FORM
+              InfoCard(
+                title: 'Personal Information',
+                children: [
+                  ProfileTextField(
+                    controller: _nameController,
+                    label: 'Full Name',
+                    icon: Icons.person_outline,
+                    validator: (value) {
+                      if (value?.trim().isEmpty ?? true) {
+                        return 'Please enter your name';
+                      }
                       return null;
-                    }
-
-                    final cleaned = value.replaceAll(RegExp(r'[()\s\-]'), '');
-
-                    final phoneRegex = RegExp(
-                      r'^(?:\+?6?0)(?:1[0-46-9]\d{7,8}|1[1]\d{8,9}|[2-9]\d{7,8})$',
-                    );
-
-                    if (!phoneRegex.hasMatch(cleaned)) {
-                      return 'Please enter a valid phone number';
-                    }
-
-                    return null;
-                  },
-                  onChanged: cubit.updatePhone,
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 32),
-
-            // SAVE BUTTON
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: FilledButton.icon(
-                onPressed: state.hasUnsavedChanges ? cubit.saveProfile : null,
-                icon: const Icon(Icons.save_outlined),
-                label: Text(
-                  state.hasUnsavedChanges ? 'Save Changes' : 'No Changes',
+                    },
+                    onChanged: cubit.updateName,
+                  ),
+                  const SizedBox(height: 16),
+                  ProfileTextField(
+                    controller: _emailController,
+                    label: 'Email Address',
+                    icon: Icons.email_outlined,
+                    keyboardType: TextInputType.emailAddress,
+                    enabled: false,
+                    helperText: 'Email cannot be changed',
+                    validator: (value) {
+                      if (value?.isEmpty ?? true) {
+                        return 'Please enter your email';
+                      }
+                      return null;
+                    },
+                    onChanged: (value) {
+                      return;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  ProfileTextField(
+                    controller: _phoneController,
+                    label: 'Phone Number',
+                    icon: Icons.phone_outlined,
+                    keyboardType: TextInputType.phone,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return null;
+                      }
+        
+                      final cleaned = value.replaceAll(RegExp(r'[()\s\-]'), '');
+        
+                      final phoneRegex = RegExp(
+                        r'^(?:\+?6?0)(?:1[0-46-9]\d{7,8}|1[1]\d{8,9}|[2-9]\d{7,8})$',
+                      );
+        
+                      if (!phoneRegex.hasMatch(cleaned)) {
+                        return 'Please enter a valid phone number';
+                      }
+        
+                      return null;
+                    },
+                    onChanged: cubit.updatePhone,
+                  ),
+                ],
+              ),
+        
+              const SizedBox(height: 32),
+        
+              // SAVE BUTTON
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: FilledButton.icon(
+                  onPressed: state.hasUnsavedChanges ? cubit.saveProfile : null,
+                  icon: const Icon(Icons.save_outlined),
+                  label: Text(
+                    state.hasUnsavedChanges ? 'Save Changes' : 'No Changes',
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _avatar(EditProfileState state) {
+    const double radius = 55;
+    const double diameter = radius * 2;
+
+    // Staged image (picked but not yet saved) — show it immediately.
     if (state.imageBytes != null) {
-      return ClipOval(child: Image.memory(state.imageBytes!));
+      return ClipOval(
+        child: SizedBox.square(
+          dimension: diameter,
+          child: Image.memory(state.imageBytes!, fit: BoxFit.cover),
+        ),
+      );
     }
-
     if (state.imageFile != null) {
-      return ClipOval(child: Image.file(state.imageFile!));
+      return ClipOval(
+        child: SizedBox.square(
+          dimension: diameter,
+          child: Image.file(state.imageFile!, fit: BoxFit.cover),
+        ),
+      );
     }
 
+    // Saved avatar URL — the cache-busted ?v= param ensures the network
+    // image reloads after an upload without manual cache eviction.
     final avatarUrl = state.originalUser?.profileLink;
-    if (avatarUrl?.isNotEmpty == true) {
-      return ClipOval(child: Image.network(avatarUrl!));
+    if (avatarUrl != null && avatarUrl.isNotEmpty) {
+      return ClipOval(
+        child: SizedBox.square(
+          dimension: diameter,
+          child: Image.network(
+            avatarUrl,
+            key: ValueKey(avatarUrl), // rebuild widget when URL changes
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => const Icon(Icons.person, size: 48),
+          ),
+        ),
+      );
     }
 
     return const Icon(Icons.person, size: 48);

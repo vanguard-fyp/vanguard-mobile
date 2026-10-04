@@ -77,49 +77,67 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
             20,
             16 + MediaQuery.of(sheetCtx).viewInsets.bottom,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white24 : Colors.black12,
-                    borderRadius: BorderRadius.circular(2),
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white24 : Colors.black12,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Type Emergency Question',
-                style: TextStyle(
-                  color: textColor,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 16,
+                const SizedBox(height: 16),
+                Text(
+                  'Type Emergency Question',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: textCtrl,
-                      autofocus: true,
-                      style: TextStyle(color: textColor),
-                      decoration: InputDecoration(
-                        hintText: 'e.g. Flash flood trapped in car…',
-                        hintStyle: TextStyle(color: hintColor),
-                        filled: true,
-                        fillColor: inputBg,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: textCtrl,
+                        autofocus: true,
+                        style: TextStyle(color: textColor),
+                        decoration: InputDecoration(
+                          hintText: 'e.g. Flash flood trapped in car…',
+                          hintStyle: TextStyle(color: hintColor),
+                          filled: true,
+                          fillColor: inputBg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide.none,
+                          ),
                         ),
+                        onSubmitted: (val) {
+                          final trimmed = val.trim();
+                          if (trimmed.isNotEmpty) {
+                            context.read<AIAssistantCubit>().sendTextMessage(
+                              trimmed,
+                            );
+                            Navigator.pop(sheetCtx);
+                          }
+                        },
                       ),
-                      onSubmitted: (val) {
-                        final trimmed = val.trim();
+                    ),
+                    const SizedBox(width: 10),
+                    IconButton.filled(
+                      style: IconButton.styleFrom(
+                        backgroundColor: const Color(0xFF2563EB),
+                      ),
+                      icon: const Icon(Icons.send_rounded, color: Colors.white),
+                      onPressed: () {
+                        final trimmed = textCtrl.text.trim();
                         if (trimmed.isNotEmpty) {
                           context.read<AIAssistantCubit>().sendTextMessage(
                             trimmed,
@@ -128,26 +146,10 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                         }
                       },
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  IconButton.filled(
-                    style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFF2563EB),
-                    ),
-                    icon: const Icon(Icons.send_rounded, color: Colors.white),
-                    onPressed: () {
-                      final trimmed = textCtrl.text.trim();
-                      if (trimmed.isNotEmpty) {
-                        context.read<AIAssistantCubit>().sendTextMessage(
-                          trimmed,
-                        );
-                        Navigator.pop(sheetCtx);
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         );
       },

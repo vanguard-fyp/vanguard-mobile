@@ -14,9 +14,8 @@ import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/domain/emergency_contact/emergency_contacts_cubit.dart';
 import 'package:vanguard_mobile/domain/emergency_contact/nearby_contacts_cubit.dart';
-import 'package:vanguard_mobile/data/mock/mock_emergency_contact_service.dart';
-import 'package:vanguard_mobile/data/mock/mock_nearby_contact_service.dart';
-import 'package:vanguard_mobile/data/service/emergency_contact/nearby_contact_service.dart';
+import 'package:vanguard_mobile/data/service/emergency_contact/emergency_contact_service.dart';
+import 'package:vanguard_mobile/data/service/emergency_contact/overpass_nearby_service.dart';
 import 'package:vanguard_mobile/data/service/location/location_service.dart';
 import 'package:vanguard_mobile/domain/location/location_cubit.dart';
 import 'package:vanguard_mobile/domain/weather/weather_cubit.dart';
@@ -29,15 +28,11 @@ import 'package:vanguard_mobile/domain/matching/matching_cubit.dart';
 import 'package:vanguard_mobile/domain/disaster/gdacs_cubit.dart';
 import 'package:vanguard_mobile/data/service/incidents/gdacs_service.dart';
 import 'package:vanguard_mobile/data/service/matching/matching_service.dart';
-import 'package:vanguard_mobile/data/mock/mock_matching_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:vanguard_mobile/data/service/announcement/announcement_service.dart';
-import 'package:vanguard_mobile/data/mock/mock_announcement_service.dart';
 import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
 import 'package:vanguard_mobile/data/service/notification/media_upload_service.dart';
-import 'package:vanguard_mobile/data/service/map/map_poi_service.dart';
 import 'package:vanguard_mobile/data/service/map/map_overlay_service.dart';
-import 'package:vanguard_mobile/data/mock/mock_map_overlay_service.dart';
 import 'package:vanguard_mobile/domain/map/map_data_cubit.dart';
 import 'package:vanguard_mobile/domain/announcement/announcement_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
@@ -45,33 +40,38 @@ import 'package:vanguard_mobile/domain/incidents/incident_reporter_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/insight_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
 import 'package:vanguard_mobile/data/service/incidents/insight_service.dart';
-import 'package:vanguard_mobile/data/mock/mock_insight_service.dart';
+
+import 'package:vanguard_mobile/core/config/app_config.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await dotenv.load(fileName: '.env');
+  await AppConfig.initialize();
 
   final prefs = await SharedPreferences.getInstance();
   final dataMode = parseAppDataMode(dotenv.env['APP_DATA_MODE']);
 
-  // The default mock mode makes the inherited mobile app runnable while the
-  // Vanguard API gains the mobile-specific endpoints it still lacks.
-  if (dataMode == AppDataMode.api) {
-    await SupabaseApiService().initializeSupabase();
+  // Initialize Supabase whenever credentials are present — the app now runs
+  // against live backends, so this is decoupled from AppDataMode.
+  final supabaseBootstrap = SupabaseApiService();
+  if (supabaseBootstrap.isConfigured) {
+    try {
+      await supabaseBootstrap.initializeSupabase();
+    } catch (e) {
+      // Supabase already initialized or unreachable — continue; services that
+      // need it degrade gracefully.
+    }
   }
 
-  // Initialize Firebase AFTER Supabase
-  if (dataMode == AppDataMode.api) {
-    try {
-      await Firebase.initializeApp();
-
-      // Set up background message handler
-      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-
-      // Initialize Firebase Messaging (this will now save token to Supabase)
-      await FirebaseMessagingService().initialize();
-    } catch (e) {}
+  // Initialize Firebase + push messaging (best-effort). Register the FCM token
+  // with the backend once obtained so disaster-alert fan-out can target it.
+  try {
+    await Firebase.initializeApp();
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    await FirebaseMessagingService().initialize();
+    await FirebaseMessagingService().registerTokenWithBackend();
+  } catch (e) {
+    // Firebase not configured on this platform/build — non-fatal.
   }
 
   final authCubit = AuthCubit(dataMode);
@@ -109,15 +109,11 @@ class MyApp extends StatelessWidget {
         BlocProvider.value(value: authCubit),
         BlocProvider(
           create: (_) =>
-              EmergencyContactsCubit(MockEmergencyContactService())
-                ..loadContacts(),
+              EmergencyContactsCubit(EmergencyContactService())..loadContacts(),
         ),
         BlocProvider(
-          create: (_) => NearbyContactsCubit(
-            dataMode == AppDataMode.mock
-                ? MockNearbyContactService()
-                : NearbyContactService(),
-          )..loadNearby(),
+          create: (_) =>
+              NearbyContactsCubit(OverpassNearbyService())..loadNearby(),
         ),
         BlocProvider(create: (_) => VoiceCallCubit(AgoraService())),
         BlocProvider(create: (_) => AIAssistantCubit()),
@@ -126,22 +122,13 @@ class MyApp extends StatelessWidget {
           create: (_) =>
               WeatherCubit(LocationService(), WeatherService())..loadNearby(),
         ),
-        BlocProvider(
-          create: (_) => MatchingCubit(
-            dataMode == AppDataMode.mock
-                ? MockMatchingService()
-                : MatchingService(),
-          ),
-        ),
+        BlocProvider(create: (_) => MatchingCubit(MatchingService())),
         BlocProvider(
           create: (_) => GdacsCubit(GdacsService())..loadLocalAlerts(),
         ),
         BlocProvider(
-          create: (_) => AnnouncementCubit(
-            dataMode == AppDataMode.mock
-                ? MockAnnouncementService()
-                : AnnouncementService(),
-          )..loadAnnouncements(),
+          create: (_) =>
+              AnnouncementCubit(AnnouncementService())..loadAnnouncements(),
         ),
         BlocProvider(
           create: (_) => IncidentFeedCubit(IncidentService(), GdacsService()),
@@ -159,20 +146,11 @@ class MyApp extends StatelessWidget {
             FlutterLocalNotificationsPlugin(),
           ),
         ),
-        BlocProvider(
-          create: (_) => InsightCubit(
-            dataMode == AppDataMode.mock
-                ? MockInsightService()
-                : InsightService(),
-          ),
-        ),
+        BlocProvider(create: (_) => InsightCubit(InsightService())),
         BlocProvider(
           create: (_) => MapDataCubit(
-            MapPoiService(),
             IncidentService(),
-            dataMode == AppDataMode.mock
-                ? MockMapOverlayService()
-                : MapOverlayService(),
+            MapOverlayService(),
           ),
         ),
       ],

@@ -8,30 +8,31 @@ import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
+import 'package:vanguard_mobile/data/service/map/nominatim_search_service.dart';
 
 import 'package:vanguard_mobile/data/service/notification/media_upload_service.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_reporter_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
+import 'package:vanguard_mobile/domain/weather/weather_cubit.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
-
 
 /// Modal bottom sheet for citizens to report a disaster incident.
 class IncidentReporterSheet extends StatefulWidget {
   const IncidentReporterSheet({super.key});
 
+  // ── DB-schema-aligned disaster types (CHECK constraint in incidents table).
+  // Matches exactly: 'Flood' | 'Flash Flood' | 'Landslide' | 'Severe Storm' | 'Forest Fire'
   static const _disasterTypes = <String>[
     'Flood',
     'Flash Flood',
     'Landslide',
     'Severe Storm',
     'Forest Fire',
-  ];
-
-  static const _requestTypes = <String>[
-    'Rescue',
-    'Medical Assistance',
+    'Haze',
+    'Earthquake',
+    'Drought',
     'Other',
   ];
 
@@ -60,6 +61,10 @@ class IncidentReporterSheet extends StatefulWidget {
     try {
       feedCubit = context.read<IncidentFeedCubit>();
     } catch (_) {}
+    WeatherCubit? weatherCubit;
+    try {
+      weatherCubit = context.read<WeatherCubit>();
+    } catch (_) {}
 
     await showModalBottomSheet<void>(
       context: context,
@@ -81,8 +86,8 @@ class IncidentReporterSheet extends StatefulWidget {
             BlocProvider.value(value: authCubit),
             if (myReportsCubit != null)
               BlocProvider.value(value: myReportsCubit),
-            if (feedCubit != null)
-              BlocProvider.value(value: feedCubit),
+            if (feedCubit != null) BlocProvider.value(value: feedCubit),
+            if (weatherCubit != null) BlocProvider.value(value: weatherCubit),
           ],
           child: const IncidentReporterSheet(),
         );
@@ -104,6 +109,11 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
   List<Map<String, dynamic>> _liveGeocoded = [];
   bool _isLiveGeocoding = false;
 
+  // Extracted from reverse geocoding — passed in the submit payload.
+  String? _district;
+  String? _postcode;
+  String? _state;
+
   @override
   void initState() {
     super.initState();
@@ -120,7 +130,11 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
     super.dispose();
   }
 
-  void _onLocationQueryChanged(String query, IncidentReporterCubit cubit, IncidentReporterState state) {
+  void _onLocationQueryChanged(
+    String query,
+    IncidentReporterCubit cubit,
+    IncidentReporterState state,
+  ) {
     _geocodeDebounce?.cancel();
     setState(() {});
     cubit.setLocation(
@@ -138,34 +152,23 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
       return;
     }
 
-    _geocodeDebounce = Timer(const Duration(milliseconds: 450), () async {
+    _geocodeDebounce = Timer(const Duration(milliseconds: 350), () async {
       if (!mounted) return;
       setState(() => _isLiveGeocoding = true);
       try {
-        final lookupQuery = trimmed.toLowerCase().contains('malaysia') ? trimmed : '$trimmed, Malaysia';
-        final locations = await Geocoding().locationFromAddress(lookupQuery);
+        final nominatim = NominatimSearchService();
+        final suggestions = await nominatim.search(trimmed, limit: 5, countryCodes: 'my');
         if (!mounted) return;
-        if (locations.isNotEmpty) {
+        if (suggestions.isNotEmpty) {
           final results = <Map<String, dynamic>>[];
-          for (final loc in locations.take(3)) {
-            String label = trimmed;
-            try {
-              final marks = await Geocoding().placemarkFromCoordinates(loc.latitude, loc.longitude);
-              if (marks.isNotEmpty) {
-                final m = marks.first;
-                final parts = [
-                  if (m.name != null && m.name!.isNotEmpty) m.name!,
-                  if (m.locality != null && m.locality!.isNotEmpty) m.locality!,
-                  if (m.administrativeArea != null && m.administrativeArea!.isNotEmpty) m.administrativeArea!,
-                ];
-                if (parts.isNotEmpty) label = parts.toSet().join(', ');
-              }
-            } catch (_) {}
-
+          for (final s in suggestions) {
             results.add({
-              'name': label,
-              'lat': loc.latitude,
-              'lng': loc.longitude,
+              'name': s.displayName,
+              'lat': s.location.latitude,
+              'lng': s.location.longitude,
+              'district': s.district,
+              'postcode': s.postcode,
+              'state': s.state,
               'isReal': true,
             });
           }
@@ -176,7 +179,65 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
             });
           }
         } else {
-          if (mounted) setState(() => _isLiveGeocoding = false);
+          // Fallback to geocoding if OpenStreetMap returns empty
+          final lookupQuery = trimmed.toLowerCase().contains('malaysia')
+              ? trimmed
+              : '$trimmed, Malaysia';
+          final locations = await Geocoding().locationFromAddress(lookupQuery);
+          if (!mounted) return;
+          if (locations.isNotEmpty) {
+            final results = <Map<String, dynamic>>[];
+            for (final loc in locations.take(3)) {
+              String label = trimmed;
+              String? district;
+              String? postcode;
+              String? state;
+              try {
+                final marks = await Geocoding().placemarkFromCoordinates(
+                  loc.latitude,
+                  loc.longitude,
+                );
+                if (marks.isNotEmpty) {
+                  final m = marks.first;
+                  district = m.subAdministrativeArea?.isNotEmpty == true
+                      ? m.subAdministrativeArea
+                      : m.subLocality;
+                  postcode = m.postalCode?.isNotEmpty == true
+                      ? m.postalCode
+                      : RegExp(r'\b\d{5}\b').firstMatch(trimmed)?.group(0);
+                  state = m.administrativeArea?.isNotEmpty == true
+                      ? m.administrativeArea
+                      : null;
+                  final parts = [
+                    if (m.name != null && m.name!.isNotEmpty) m.name!,
+                    if (m.locality != null && m.locality!.isNotEmpty) m.locality!,
+                    ?state,
+                  ];
+                  if (parts.isNotEmpty) label = parts.toSet().join(', ');
+                }
+              } catch (_) {
+                postcode = RegExp(r'\b\d{5}\b').firstMatch(trimmed)?.group(0);
+              }
+
+              results.add({
+                'name': label,
+                'lat': loc.latitude,
+                'lng': loc.longitude,
+                'district': district,
+                'postcode': postcode,
+                'state': state,
+                'isReal': true,
+              });
+            }
+            if (mounted) {
+              setState(() {
+                _liveGeocoded = results;
+                _isLiveGeocoding = false;
+              });
+            }
+          } else {
+            if (mounted) setState(() => _isLiveGeocoding = false);
+          }
         }
       } catch (_) {
         if (mounted) setState(() => _isLiveGeocoding = false);
@@ -189,6 +250,19 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
     final phone = user?.phone?.trim();
     if (phone != null && phone.isNotEmpty) return phone;
     return user?.email ?? 'anonymous';
+  }
+
+  /// Returns the current weather condition string from the WeatherCubit, or
+  /// 'Clear' as the DB-default fallback when no weather data is available.
+  String _currentWeatherCondition() {
+    try {
+      final weatherState = context.read<WeatherCubit>().state;
+      final data = weatherState.data;
+      if (data != null && data.isNotEmpty) {
+        return data.first.condition.isNotEmpty ? data.first.condition : 'Clear';
+      }
+    } catch (_) {}
+    return 'Clear';
   }
 
   Future<void> _discardAndClose() async {
@@ -208,7 +282,9 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Discard report?'),
-        content: const Text('Your report has unsaved changes. Discard and close?'),
+        content: const Text(
+          'Your report has unsaved changes. Discard and close?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -239,35 +315,76 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
       if (!mounted) return;
 
       String readableName = 'Current Location';
+      String? district;
+      String? postcode;
+      String? state;
+
       try {
-        final List<Placemark> placemarks = await Geocoding().placemarkFromCoordinates(
-          pos.latitude,
-          pos.longitude,
-        );
-        if (placemarks.isNotEmpty) {
-          final p = placemarks.first;
-          final parts = <String>[
-            if (p.street != null && p.street!.isNotEmpty && !p.street!.contains('+')) p.street!,
-            if (p.subLocality != null && p.subLocality!.isNotEmpty) p.subLocality!,
-            if (p.locality != null && p.locality!.isNotEmpty) p.locality!,
-            if (p.administrativeArea != null && p.administrativeArea!.isNotEmpty) p.administrativeArea!,
-          ];
-          if (parts.isNotEmpty) {
-            readableName = parts.toSet().join(', ');
+        final nominatim = await NominatimSearchService().reverse(pos.latitude, pos.longitude);
+        if (nominatim != null) {
+          readableName = nominatim.primary;
+          if (nominatim.secondary.isNotEmpty) {
+            readableName = '${nominatim.primary}, ${nominatim.secondary}';
+          }
+          district = nominatim.district;
+          postcode = nominatim.postcode;
+          state = nominatim.state;
+        } else {
+          final List<Placemark> placemarks = await Geocoding()
+              .placemarkFromCoordinates(pos.latitude, pos.longitude);
+          if (placemarks.isNotEmpty) {
+            final p = placemarks.first;
+            district = p.subAdministrativeArea?.isNotEmpty == true
+                ? p.subAdministrativeArea
+                : p.subLocality;
+            postcode = p.postalCode?.isNotEmpty == true ? p.postalCode : null;
+            state = p.administrativeArea?.isNotEmpty == true
+                ? p.administrativeArea
+                : null;
+
+            final parts = <String>[
+              if (p.street != null &&
+                  p.street!.isNotEmpty &&
+                  !p.street!.contains('+'))
+                p.street!,
+              if (p.subLocality != null && p.subLocality!.isNotEmpty)
+                p.subLocality!,
+              if (p.locality != null && p.locality!.isNotEmpty) p.locality!,
+              ?state,
+            ];
+            if (parts.isNotEmpty) {
+              readableName = parts.toSet().join(', ');
+            }
           }
         }
       } catch (_) {
-        if ((pos.latitude - 3.07).abs() < 0.5 && (pos.longitude - 101.5).abs() < 0.5) {
+        if ((pos.latitude - 3.07).abs() < 0.5 &&
+            (pos.longitude - 101.5).abs() < 0.5) {
           readableName = 'Shah Alam, Selangor';
-        } else if ((pos.latitude - 3.14).abs() < 0.5 && (pos.longitude - 101.69).abs() < 0.5) {
+          district = 'Petaling';
+          state = 'Selangor';
+          postcode = '40000';
+        } else if ((pos.latitude - 3.14).abs() < 0.5 &&
+            (pos.longitude - 101.69).abs() < 0.5) {
           readableName = 'Kuala Lumpur';
+          district = 'Kuala Lumpur';
+          state = 'Kuala Lumpur';
+          postcode = '50480';
         } else {
           readableName = 'Selangor, Malaysia';
+          state = 'Selangor';
+          district = 'Petaling';
+          postcode = '40000';
         }
       }
 
       if (!mounted) return;
       _locationNameController.text = readableName;
+      setState(() {
+        _district = district;
+        _postcode = postcode;
+        _state = state;
+      });
 
       context.read<IncidentReporterCubit>().setLocation(
         lat: pos.latitude,
@@ -275,9 +392,13 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
         name: readableName,
       );
     } catch (_) {
-
       if (mounted) {
         _locationNameController.text = 'Shah Alam, Selangor';
+        setState(() {
+          _district = 'Petaling';
+          _state = 'Selangor';
+          _postcode = null;
+        });
         context.read<IncidentReporterCubit>().setLocation(
           lat: 3.0738,
           lng: 101.5183,
@@ -288,7 +409,6 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
       if (mounted) setState(() => _fetchingLocation = false);
     }
   }
-
 
   Future<void> _pickMedia() async {
     final cubit = context.read<IncidentReporterCubit>();
@@ -341,11 +461,54 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
     final cubit = context.read<IncidentReporterCubit>();
     if (!cubit.state.isValid) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please describe the situation (min 10 chars) and set location.')),
+        const SnackBar(
+          content: Text(
+            'Please describe the situation (min 10 chars) and set location.',
+          ),
+        ),
       );
       return;
     }
-    await cubit.submit(_reporterContact());
+    await cubit.submit(
+      _reporterContact(),
+      district: _district,
+      postcode: _postcode,
+      stateProvince: _state,
+      weatherCondition: _currentWeatherCondition(),
+    );
+  }
+
+  /// Informs the citizen that this disaster was already reported. The sheet is
+  /// left open so they can review or dismiss it.
+  void _showDuplicateDialog(BuildContext context, IncidentReporterState state) {
+    final theme = Theme.of(context);
+    final ref = state.duplicateReference;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(
+          Icons.info_outline_rounded,
+          color: theme.colorScheme.primary,
+        ),
+        title: const Text('Already reported'),
+        content: Text(
+          ref != null && ref.isNotEmpty
+              ? 'This disaster has already been reported (Report #$ref). '
+                    'Responders are already aware — no need to submit it again.'
+              : (state.error ?? 'This disaster has already been reported.'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              context.read<IncidentReporterCubit>().reset();
+              Navigator.of(context).pop();
+            },
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -354,13 +517,15 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
 
     return BlocListener<IncidentReporterCubit, IncidentReporterState>(
       listenWhen: (prev, curr) =>
-          prev.submittedId != curr.submittedId || prev.error != curr.error,
+          prev.submittedId != curr.submittedId ||
+          prev.error != curr.error ||
+          prev.isDuplicate != curr.isDuplicate,
       listener: (context, state) {
         if (state.submittedId != null) {
           final id = state.submittedDisplayId ?? state.submittedId!;
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text('Report submitted successfully — #$id')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Report submitted successfully — #$id')),
+          );
 
           if (state.createdIncident != null) {
             try {
@@ -376,11 +541,13 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
 
           context.read<IncidentReporterCubit>().reset();
           Navigator.of(context).pop();
+        } else if (state.isDuplicate) {
+          // Duplicate disaster report — inform the citizen and keep the sheet
+          // open so they can adjust or close it themselves.
+          _showDuplicateDialog(context, state);
         } else if (state.error != null) {
-
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(state.error!)));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(state.error!)));
         }
       },
       child: BlocBuilder<IncidentReporterCubit, IncidentReporterState>(
@@ -417,19 +584,15 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
                           controller: scrollController,
                           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                           children: [
-                            _sectionLabel('Disaster type', palette),
+                            _sectionLabel('Disaster type *', palette),
                             const SizedBox(height: 8),
                             _buildDisasterTypes(context, state, palette),
                             const SizedBox(height: 20),
-                            _sectionLabel('Assistance Needed', palette),
-                            const SizedBox(height: 8),
-                            _buildRequestTypes(context, state, palette),
-                            const SizedBox(height: 20),
-                            _sectionLabel('Describe the situation', palette),
+                            _sectionLabel('Describe the situation *', palette),
                             const SizedBox(height: 8),
                             _buildDescription(context, state, palette),
                             const SizedBox(height: 20),
-                            _sectionLabel('Incident Location', palette),
+                            _sectionLabel('Incident Location *', palette),
                             const SizedBox(height: 8),
                             _buildLocation(context, state, palette),
                             const SizedBox(height: 20),
@@ -494,14 +657,39 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
     );
   }
 
-  Widget _sectionLabel(String text, HomePalette palette) => Text(
-    text,
-    style: TextStyle(
-      fontSize: 13.5,
-      fontWeight: FontWeight.w700,
-      color: palette.ink,
-    ),
-  );
+  Widget _sectionLabel(String text, HomePalette palette) {
+    // Render trailing ' *' in danger red to mark required fields.
+    if (text.endsWith(' *')) {
+      final base = text.substring(0, text.length - 2);
+      return RichText(
+        text: TextSpan(
+          text: base,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: palette.ink,
+          ),
+          children: const [
+            TextSpan(
+              text: ' *',
+              style: TextStyle(
+                color: Color(0xFFDC2626),
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w700,
+        color: palette.ink,
+      ),
+    );
+  }
 
   Widget _buildDisasterTypes(
     BuildContext context,
@@ -522,35 +710,6 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
               fontSize: 12,
               fontWeight: FontWeight.w700,
               color: state.disasterType == type ? Colors.white : palette.ink,
-            ),
-            selectedColor: palette.accent,
-            backgroundColor: palette.surfaceAlt,
-            side: BorderSide(color: palette.border),
-            showCheckmark: false,
-          ),
-      ],
-    );
-  }
-
-  Widget _buildRequestTypes(
-    BuildContext context,
-    IncidentReporterState state,
-    HomePalette palette,
-  ) {
-    final cubit = context.read<IncidentReporterCubit>();
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final type in IncidentReporterSheet._requestTypes)
-          ChoiceChip(
-            label: Text(type),
-            selected: state.requestType == type,
-            onSelected: (_) => cubit.setRequestType(type),
-            labelStyle: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: state.requestType == type ? Colors.white : palette.ink,
             ),
             selectedColor: palette.accent,
             backgroundColor: palette.surfaceAlt,
@@ -598,42 +757,6 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
     );
   }
 
-  static const _locationSuggestions = [
-    {'name': 'Taman Sri Muda, Shah Alam', 'lat': 3.0334, 'lng': 101.5361},
-    {'name': 'Klang City Centre, Selangor', 'lat': 3.0449, 'lng': 101.4456},
-    {'name': 'Bukit Antarabangsa, Ampang', 'lat': 3.2008, 'lng': 101.7617},
-    {'name': 'Petaling Jaya, Selangor', 'lat': 3.1073, 'lng': 101.6067},
-    {'name': 'Subang Jaya, Selangor', 'lat': 3.0567, 'lng': 101.5851},
-    {'name': 'Bangsar, Kuala Lumpur', 'lat': 3.1292, 'lng': 101.6784},
-    {'name': 'Cheras, Kuala Lumpur', 'lat': 3.0984, 'lng': 101.7454},
-    {'name': 'SMART Tunnel, Kuala Lumpur', 'lat': 3.1319, 'lng': 101.7058},
-    {'name': 'Putrajaya Administrative Centre', 'lat': 2.9264, 'lng': 101.6964},
-    {'name': 'Cyberjaya, Selangor', 'lat': 2.9213, 'lng': 101.6559},
-    {'name': 'Kajang, Selangor', 'lat': 2.9935, 'lng': 101.7871},
-    {'name': 'Rawang, Selangor', 'lat': 3.3217, 'lng': 101.5767},
-    {'name': 'Segamat River Basin, Johor', 'lat': 2.5148, 'lng': 102.8158},
-    {'name': 'Johor Bahru City, Johor', 'lat': 1.4927, 'lng': 103.7414},
-    {'name': 'Batu Pahat, Johor', 'lat': 1.8548, 'lng': 102.9325},
-    {'name': 'Muar, Johor', 'lat': 2.0442, 'lng': 102.5689},
-    {'name': 'Temerloh River, Pahang', 'lat': 3.4485, 'lng': 102.4168},
-    {'name': 'Kuantan, Pahang', 'lat': 3.8077, 'lng': 103.3260},
-    {'name': 'Cameron Highlands, Pahang', 'lat': 4.4721, 'lng': 101.3804},
-    {'name': 'George Town, Penang', 'lat': 5.4141, 'lng': 100.3288},
-    {'name': 'Bayan Lepas, Penang', 'lat': 5.2952, 'lng': 100.2642},
-    {'name': 'Butterworth, Penang', 'lat': 5.3991, 'lng': 100.3638},
-    {'name': 'Ipoh, Perak', 'lat': 4.5975, 'lng': 101.0901},
-    {'name': 'Taiping, Perak', 'lat': 4.8500, 'lng': 100.7400},
-    {'name': 'Seremban, Negeri Sembilan', 'lat': 2.7258, 'lng': 101.9424},
-    {'name': 'Melaka City, Melaka', 'lat': 2.1896, 'lng': 102.2501},
-    {'name': 'Kota Bharu, Kelantan', 'lat': 6.1254, 'lng': 102.2381},
-    {'name': 'Kuala Terengganu, Terengganu', 'lat': 5.3117, 'lng': 103.1324},
-    {'name': 'Alor Setar, Kedah', 'lat': 6.1248, 'lng': 100.3678},
-    {'name': 'Kuching Waterfront, Sarawak', 'lat': 1.5533, 'lng': 110.3592},
-    {'name': 'Miri, Sarawak', 'lat': 4.3995, 'lng': 113.9914},
-    {'name': 'Kota Kinabalu, Sabah', 'lat': 5.9804, 'lng': 116.0735},
-    {'name': 'Sandakan, Sabah', 'lat': 5.8402, 'lng': 118.1179},
-  ];
-
   Widget _buildLocation(
     BuildContext context,
     IncidentReporterState state,
@@ -641,74 +764,71 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
   ) {
     final cubit = context.read<IncidentReporterCubit>();
     final hasCoords = state.lat != null && state.lng != null && state.lat != 0;
-    final showError = _submitAttempted && !hasCoords && _locationNameController.text.isEmpty;
-
-    final locText = _locationNameController.text.trim().toLowerCase();
-    final matchingSuggestions = _locationSuggestions.where((loc) {
-      if (locText.isEmpty) return false;
-      return (loc['name'] as String).toLowerCase().contains(locText);
-    }).take(4).toList();
+    final showError =
+        _submitAttempted && !hasCoords && _locationNameController.text.isEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: _fetchingLocation ? null : _useMyLocation,
-            icon: _fetchingLocation
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.my_location_rounded, size: 18),
-            label: Text(hasCoords ? 'Location acquired — Tap to update' : 'Use My Current Location'),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              side: BorderSide(color: palette.border),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
         TextField(
           controller: _locationNameController,
           maxLength: 200,
           style: TextStyle(color: palette.ink),
           onChanged: (v) => _onLocationQueryChanged(v, cubit, state),
           decoration: InputDecoration(
-            hintText: 'Type place name or address (e.g. Klang, Shah Alam, Bangsar)',
+            hintText: 'Search address / place (e.g. Klang, Shah Alam)',
             filled: true,
             fillColor: palette.surfaceAlt,
             counterText: '',
-            prefixIcon: const Icon(Icons.place_rounded, size: 20),
+            prefixIcon: const Icon(Icons.search_rounded, size: 20),
+            // "Use my current location" is now a compact icon beside the field.
             suffixIcon: _isLiveGeocoding
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: Center(
-                      child: SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
+                ? const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                   )
-                : (_locationNameController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.clear_rounded, size: 18),
-                        onPressed: () {
-                          _geocodeDebounce?.cancel();
-                          _locationNameController.clear();
-                          setState(() {
-                            _liveGeocoded = [];
-                            _isLiveGeocoding = false;
-                          });
-                          cubit.setLocation(lat: 0, lng: 0, name: '');
-                        },
-                      )),
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_locationNameController.text.isNotEmpty)
+                        IconButton(
+                          icon: const Icon(Icons.clear_rounded, size: 18),
+                          tooltip: 'Clear',
+                          onPressed: () {
+                            _geocodeDebounce?.cancel();
+                            _locationNameController.clear();
+                            setState(() {
+                              _liveGeocoded = [];
+                              _isLiveGeocoding = false;
+                            });
+                            cubit.setLocation(lat: 0, lng: 0, name: '');
+                          },
+                        ),
+                      IconButton(
+                        icon: _fetchingLocation
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Icon(
+                                Icons.my_location_rounded,
+                                size: 20,
+                                color: hasCoords
+                                    ? palette.accent
+                                    : palette.inkSoft,
+                              ),
+                        tooltip: 'Use my current location',
+                        onPressed: _fetchingLocation ? null : _useMyLocation,
+                      ),
+                    ],
+                  ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
               borderSide: BorderSide(color: palette.border),
@@ -720,8 +840,8 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
           ),
         ),
 
-        // Dynamic Real Location Suggestions as user types
-        if (_liveGeocoded.isNotEmpty || matchingSuggestions.isNotEmpty) ...[
+        // Real geocoded location matches as the user types.
+        if (_liveGeocoded.isNotEmpty) ...[
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(8),
@@ -735,19 +855,24 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.travel_explore_rounded, size: 14, color: palette.accent),
+                    Icon(
+                      Icons.travel_explore_rounded,
+                      size: 14,
+                      color: palette.accent,
+                    ),
                     const SizedBox(width: 4),
                     Text(
-                      _liveGeocoded.isNotEmpty ? 'Real Location Matches' : 'Suggested Locations',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: palette.inkSoft),
+                      'Location matches',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: palette.inkSoft,
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
-                for (final sug in [
-                  ..._liveGeocoded,
-                  ...matchingSuggestions.where((s) => !_liveGeocoded.any((l) => (l['name'] as String).toLowerCase() == (s['name'] as String).toLowerCase())),
-                ].take(4))
+                for (final sug in _liveGeocoded.take(5))
                   InkWell(
                     onTap: () {
                       final name = sug['name'] as String;
@@ -758,46 +883,46 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
                       setState(() {
                         _liveGeocoded = [];
                         _isLiveGeocoding = false;
+                        // Persist district/postcode/state from the geocoded result.
+                        _district = sug['district'] as String?;
+                        _postcode = sug['postcode'] as String?;
+                        _state = sug['state'] as String?;
                       });
                       cubit.setLocation(lat: lat, lng: lng, name: name);
                     },
                     borderRadius: BorderRadius.circular(8),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
                       child: Row(
                         children: [
-                          Icon(Icons.location_on_outlined, size: 16, color: palette.accent),
+                          Icon(
+                            Icons.location_on_outlined,
+                            size: 16,
+                            color: palette.accent,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               sug['name'] as String,
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: palette.ink),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: palette.ink,
+                              ),
                             ),
                           ),
-                          Icon(Icons.north_west_rounded, size: 14, color: palette.inkSoft),
+                          Icon(
+                            Icons.north_west_rounded,
+                            size: 14,
+                            color: palette.inkSoft,
+                          ),
                         ],
                       ),
                     ),
                   ),
-              ],
-            ),
-          ),
-        ] else if (_locationNameController.text.isEmpty) ...[
-          // Quick hotspot chips when field is empty
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _buildQuickLocationChip('Taman Sri Muda', 3.0334, 101.5361, cubit, palette),
-                const SizedBox(width: 6),
-                _buildQuickLocationChip('Klang City', 3.0449, 101.4456, cubit, palette),
-                const SizedBox(width: 6),
-                _buildQuickLocationChip('Bukit Antarabangsa', 3.2008, 101.7617, cubit, palette),
-                const SizedBox(width: 6),
-                _buildQuickLocationChip('KL City', 3.1390, 101.6869, cubit, palette),
-                const SizedBox(width: 6),
-                _buildQuickLocationChip('George Town', 5.4141, 100.3288, cubit, palette),
               ],
             ),
           ),
@@ -814,28 +939,6 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
     );
   }
 
-  Widget _buildQuickLocationChip(
-    String name,
-    double lat,
-    double lng,
-    IncidentReporterCubit cubit,
-    HomePalette palette,
-  ) {
-    return ActionChip(
-      avatar: const Icon(Icons.place_outlined, size: 14),
-      label: Text(name, style: TextStyle(fontSize: 11.5, color: palette.ink)),
-      backgroundColor: palette.surfaceAlt,
-      side: BorderSide(color: palette.border),
-      padding: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      onPressed: () {
-        _locationNameController.text = name;
-        setState(() {});
-        cubit.setLocation(lat: lat, lng: lng, name: name);
-      },
-    );
-  }
-
   Widget _buildAffectedRangeChips(
     BuildContext context,
     IncidentReporterState state,
@@ -845,7 +948,9 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
     return Wrap(
       spacing: 8,
       runSpacing: 8,
-      children: List.generate(IncidentReporterSheet._affectedRanges.length, (i) {
+      children: List.generate(IncidentReporterSheet._affectedRanges.length, (
+        i,
+      ) {
         final r = IncidentReporterSheet._affectedRanges[i];
         final selected = _selectedRangeIndex == i;
         return ChoiceChip(
@@ -884,7 +989,8 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
           child: ListView(
             scrollDirection: Axis.horizontal,
             children: [
-              if (canAddMore) _AddMediaTile(onTap: _pickMedia, palette: palette),
+              if (canAddMore)
+                _AddMediaTile(onTap: _pickMedia, palette: palette),
               for (var i = 0; i < state.mediaFiles.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(left: 10),
@@ -940,7 +1046,9 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
           onPressed: busy ? null : _submit,
           style: FilledButton.styleFrom(
             backgroundColor: palette.accent,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
           ),
           child: busy
               ? const Row(
@@ -963,10 +1071,7 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
                 )
               : const Text(
                   'Submit Citizen Report',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                 ),
         ),
       ),
@@ -1047,7 +1152,9 @@ class _MediaThumb extends StatelessWidget {
           decoration: BoxDecoration(
             color: palette.surfaceAlt,
             borderRadius: BorderRadius.circular(14),
-            border: failed ? Border.all(color: const Color(0xFFDC2626), width: 2) : Border.all(color: palette.border),
+            border: failed
+                ? Border.all(color: const Color(0xFFDC2626), width: 2)
+                : Border.all(color: palette.border),
           ),
           clipBehavior: Clip.antiAlias,
           child: _isVideo
@@ -1104,10 +1211,7 @@ class _InlineError extends StatelessWidget {
         Icon(Icons.error_outline_rounded, size: 15, color: color),
         const SizedBox(width: 6),
         Expanded(
-          child: Text(
-            message,
-            style: TextStyle(fontSize: 12, color: color),
-          ),
+          child: Text(message, style: TextStyle(fontSize: 12, color: color)),
         ),
       ],
     );

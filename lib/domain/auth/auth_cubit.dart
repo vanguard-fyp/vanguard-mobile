@@ -66,12 +66,22 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
-  Future<AppUser?> register(String email, String password) async {
+  Future<AppUser?> register(
+    String email,
+    String password, {
+    String? name,
+    String? phone,
+  }) async {
     emit(state.copyWith(isLoading: true, clearError: true));
     try {
       final user = _mode == AppDataMode.mock
           ? _mockUser(email)
-          : await _apiService.register(email, password);
+          : await _apiService.register(
+              email,
+              password,
+              name: name,
+              phone: phone,
+            );
       emit(AuthState(user: user));
       return user;
     } catch (error) {
@@ -84,7 +94,7 @@ class AuthCubit extends Cubit<AuthState> {
   /// UI can proceed into the profile-completion flow. In API mode this should
   /// call the Supabase OAuth flow (wired up later); for now it surfaces a clear
   /// error rather than silently succeeding.
-  Future<AppUser?> signInWithGoogle() async {
+  Future<AppUser?> signInWithGoogle({bool isSignUp = false}) async {
     emit(state.copyWith(isLoading: true, clearError: true));
     try {
       if (_mode == AppDataMode.mock) {
@@ -92,10 +102,12 @@ class AuthCubit extends Cubit<AuthState> {
         emit(AuthState(user: user));
         return user;
       }
-      // TODO: integrate Supabase Google OAuth here.
-      throw Exception('Google sign-in is not configured yet.');
+      // Live: Supabase Google OAuth (via AuthService.signInWithGoogle).
+      final user = await _apiService.signInWithGoogle(isSignUp: isSignUp);
+      emit(AuthState(user: user));
+      return user;
     } catch (error) {
-      emit(state.copyWith(isLoading: false, error: error.toString()));
+      emit(state.copyWith(isLoading: false, error: error.toString(), clearUser: true));
       rethrow;
     }
   }
@@ -119,6 +131,31 @@ class AuthCubit extends Cubit<AuthState> {
     );
   }
 
+  /// Sync the in-memory user after a profile update (name, phone, avatar)
+  /// without requiring a full re-login.
+  void updateUser(AppUser updatedUser) {
+    emit(state.copyWith(user: updatedUser));
+  }
+
+  Future<void> updateProfile({String? name, String? phone}) async {
+    final current = state.user;
+    if (current == null) return;
+    if (_mode == AppDataMode.api) {
+      final updated = await _apiService.updateProfile(
+        user: current,
+        displayName: name,
+        phone: phone,
+      );
+      emit(state.copyWith(user: updated));
+    } else {
+      final updated = current.copyWith(
+        displayName: name ?? current.displayName,
+        phone: phone ?? current.phone,
+      );
+      emit(state.copyWith(user: updated));
+    }
+  }
+
   Future<void> verifyMfa({
     required String factorId,
     required String code,
@@ -131,7 +168,13 @@ class AuthCubit extends Cubit<AuthState> {
         code: code,
       );
     }
-    setMfaFactor(null);
+    // After successful verification, load the authenticated user so that
+    // isAuthenticated becomes true. Without this the router sees user == null
+    // and immediately redirects back to /login.
+    final user = _mode == AppDataMode.api
+        ? _apiService.currentUser
+        : _mockUser('demo@vanguard.local');
+    emit(AuthState(user: user));
   }
 
   // ---------------------------------------------------------------------------

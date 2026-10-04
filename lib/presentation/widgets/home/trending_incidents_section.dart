@@ -4,7 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
 import 'package:vanguard_mobile/data/model/incidents/incident_feed_item.dart';
 import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
@@ -33,7 +32,10 @@ class TrendingIncidentsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<IncidentFeedCubit, IncidentFeedState>(
       builder: (context, state) {
-        final items = state.mergedFeed.take(_maxItems).toList();
+        // Show only local incidents in the trending row on the home screen.
+        // Global GDACS is accessible via the Incidents hub (/search).
+        final cubit = context.read<IncidentFeedCubit>();
+        final localItems = cubit.localView().take(_maxItems).toList();
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -45,7 +47,8 @@ class TrendingIncidentsSection extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            SizedBox(height: 156, child: _body(context, state, items)),
+            SizedBox(height: 156, child: _body(context, state, localItems)),
+            const SizedBox(height: 12),
           ],
         );
       },
@@ -71,7 +74,7 @@ class TrendingIncidentsSection extends StatelessWidget {
   Widget _body(
     BuildContext context,
     IncidentFeedState state,
-    List<IncidentFeedItem> items,
+    List<LocalFeedItem> items,
   ) {
     if (state.isLoading && items.isEmpty) {
       return ListView.separated(
@@ -105,14 +108,8 @@ class TrendingIncidentsSection extends StatelessWidget {
       itemCount: items.length,
       separatorBuilder: (_, _) => const SizedBox(width: 12),
       itemBuilder: (context, index) {
-        final item = items[index];
-        return switch (item) {
-          LocalFeedItem(:final incident) => _LocalCard(
-            incident: incident,
-            isNearby: _isNearby(incident),
-          ),
-          GlobalFeedItem(:final event) => _GlobalCard(event: event),
-        };
+        final incident = items[index].incident;
+        return _LocalCard(incident: incident, isNearby: _isNearby(incident));
       },
     );
   }
@@ -158,28 +155,5 @@ class _LocalCard extends StatelessWidget {
       default:
         return Icons.warning_amber_rounded;
     }
-  }
-}
-
-// ─── Global (GDACS) card ─────────────────────────────────────────────────────
-
-class _GlobalCard extends StatelessWidget {
-  const _GlobalCard({required this.event});
-
-  final GdacsEvent event;
-
-  @override
-  Widget build(BuildContext context) {
-    return TrendingCardShell(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        context.push('/gdacs/${event.eventId ?? ''}', extra: event);
-      },
-      icon: event.eventIcon,
-      badge: 'Global',
-      title: event.title,
-      subtitle: event.affectedCountries ?? 'Global alert',
-      trailing: trendingTimeAgo(event.date),
-    );
   }
 }

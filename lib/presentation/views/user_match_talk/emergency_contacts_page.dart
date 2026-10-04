@@ -61,7 +61,10 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<NearbyContactsCubit>().loadNearby();
+      if (!mounted) return;
+      context.read<NearbyContactsCubit>().loadNearby();
+      // Load the user's personal emergency contacts (Personal SOS Contacts).
+      context.read<EmergencyContactsCubit>().loadContacts();
     });
   }
 
@@ -98,8 +101,9 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
   }
 
   String _nearbySubtitle(NearbyContact c) {
-    final dist =
-        c.distanceKm != null ? ' • ${c.distanceKm!.toStringAsFixed(1)} km' : '';
+    final dist = c.distanceKm != null
+        ? ' • ${c.distanceKm!.toStringAsFixed(1)} km'
+        : '';
     return '${c.category} • ${c.place}$dist';
   }
 
@@ -196,7 +200,10 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
                       ),
                       filled: true,
                       fillColor: cs.surface,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide(color: palette.border),
@@ -224,7 +231,10 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
                       ),
                     )
                   else ...[
-                    for (final c in (_showAllNearby ? state.contacts : state.contacts.take(6)))
+                    for (final c
+                        in (_showAllNearby
+                            ? state.contacts
+                            : state.contacts.take(6)))
                       _CallTile(
                         palette: palette,
                         leadingIcon: _categoryIcon(c.category),
@@ -259,8 +269,13 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
                               ),
                             ),
                             style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                              backgroundColor: palette.accentSoft.withValues(alpha: 0.5),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                              backgroundColor: palette.accentSoft.withValues(
+                                alpha: 0.5,
+                              ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(20),
                               ),
@@ -325,12 +340,19 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.info_outline_rounded, size: 18, color: palette.inkSoft),
+                          Icon(
+                            Icons.info_outline_rounded,
+                            size: 18,
+                            color: palette.inkSoft,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               'No personal emergency contacts added yet. Add them in Profile.',
-                              style: TextStyle(fontSize: 12.5, color: palette.inkSoft),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: palette.inkSoft,
+                              ),
                             ),
                           ),
                         ],
@@ -373,11 +395,19 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: expanded ? palette.accent.withValues(alpha: 0.4) : palette.border),
+          border: Border.all(
+            color: expanded
+                ? palette.accent.withValues(alpha: 0.4)
+                : palette.border,
+          ),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: expanded ? palette.accent : palette.inkSoft),
+            Icon(
+              icon,
+              size: 18,
+              color: expanded ? palette.accent : palette.inkSoft,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -406,7 +436,9 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
             ),
             const SizedBox(width: 6),
             Icon(
-              expanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+              expanded
+                  ? Icons.keyboard_arrow_up_rounded
+                  : Icons.keyboard_arrow_down_rounded,
               size: 20,
               color: palette.inkSoft,
             ),
@@ -483,7 +515,11 @@ class _CallTile extends StatelessWidget {
         ),
         title: Text(
           title,
-          style: TextStyle(fontWeight: FontWeight.w700, color: palette.ink, fontSize: 14),
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: palette.ink,
+            fontSize: 14,
+          ),
         ),
         subtitle: Text(
           subtitle,
@@ -495,7 +531,11 @@ class _CallTile extends StatelessWidget {
             color: const Color(0xFF22C55E).withValues(alpha: 0.1),
             shape: BoxShape.circle,
           ),
-          child: const Icon(Icons.call_rounded, color: Color(0xFF16A34A), size: 18),
+          child: const Icon(
+            Icons.call_rounded,
+            color: Color(0xFF16A34A),
+            size: 18,
+          ),
         ),
       ),
     );

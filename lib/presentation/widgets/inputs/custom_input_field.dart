@@ -113,6 +113,7 @@ class _CustomInputFieldState extends State<CustomInputField> {
         floatingLabelStyle: TextStyle(
           color: cs.primary,
           fontWeight: FontWeight.w700,
+          fontSize: 13,
         ),
         hintText: widget.hintText,
         hintStyle: TextStyle(

@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
@@ -44,37 +47,44 @@ class GdacsService {
       lonMax = _uaeLonMax;
     }
 
-    final events = <GdacsEvent>[];
+    bool inBox(GdacsEvent e) =>
+        e.lat >= latMin &&
+        e.lat <= latMax &&
+        e.lon >= lonMin &&
+        e.lon <= lonMax;
 
-    for (final hazard in gdacsHazards) {
-      final fetched = await _fetchHazard(hazard);
-      for (final event in fetched) {
-        // Only include events within the bounding box.
-        if (event.lat >= latMin &&
-            event.lat <= latMax &&
-            event.lon >= lonMin &&
-            event.lon <= lonMax) {
-          events.add(event);
-        }
-      }
+    // Prefer the backend feed (reliable + cached), filtered to the box.
+    final viaBackend = await _fetchGlobalFromBackend();
+    if (viaBackend.isNotEmpty) {
+      final filtered = viaBackend.where(inBox).toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
+      return filtered;
     }
 
-    // Most-recent first.
+    // Offline fallback: direct RSS per hazard.
+    final events = <GdacsEvent>[];
+    for (final hazard in gdacsHazards) {
+      final fetched = await _fetchHazard(hazard);
+      events.addAll(fetched.where(inBox));
+    }
     events.sort((a, b) => b.date.compareTo(a.date));
     return events;
   }
 
   /// Fetches all GDACS alerts globally, without any geographic filter.
   ///
-  /// Returns an empty list on any network or parse failure.
+  /// Prefers the Vanguard API's `/incidents/global` endpoint (reliable, 5-min
+  /// server-side cache — avoids client-side RSS scraping and rate limits), and
+  /// falls back to direct GDACS RSS parsing when the backend is unreachable.
   Future<List<GdacsEvent>> fetchGlobalAlerts() async {
-    final events = <GdacsEvent>[];
+    final viaBackend = await _fetchGlobalFromBackend();
+    if (viaBackend.isNotEmpty) return viaBackend;
 
+    // Offline fallback: direct RSS.
+    final events = <GdacsEvent>[];
     for (final hazard in gdacsHazards) {
       events.addAll(await _fetchHazard(hazard));
     }
-
-    // Most-recent first.
     events.sort((a, b) => b.date.compareTo(a.date));
     return events;
   }
@@ -82,6 +92,41 @@ class GdacsService {
   // ---------------------------------------------------------------------------
   // Private helpers
   // ---------------------------------------------------------------------------
+
+  String get _apiBase =>
+      dotenv.env['API_BASE_URL'] ?? dotenv.env['FLUTTER_API_BASE_URL'] ?? '';
+
+  /// Fetches the global disaster feed from the Vanguard API. Returns an empty
+  /// list on any failure so callers can fall back to direct RSS.
+  Future<List<GdacsEvent>> _fetchGlobalFromBackend() async {
+    final base = _apiBase;
+    if (base.isEmpty) return const [];
+    try {
+      final response = await http
+          .get(
+            Uri.parse('$base/incidents/global'),
+            headers: const {'Accept': 'application/json'},
+          )
+          .timeout(const Duration(seconds: 6));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return const [];
+      }
+      final decoded = jsonDecode(response.body);
+      final list = decoded is List
+          ? decoded
+          : (decoded is Map
+                ? (decoded['data'] ?? decoded['events'] ?? [])
+                : []);
+      final events = (list as List)
+          .whereType<Map>()
+          .map((e) => GdacsEvent.fromApiJson(Map<String, dynamic>.from(e)))
+          .toList();
+      events.sort((a, b) => b.date.compareTo(a.date));
+      return events;
+    } catch (_) {
+      return const [];
+    }
+  }
 
   /// Downloads the RSS feed for a single [hazard] type and parses all items.
   /// Returns an empty list on HTTP error or XML parse failure.
@@ -120,43 +165,59 @@ class GdacsService {
     final imageUrl = item.getElement('enclosure')?.getAttribute('url');
     final guid = item.getElement('guid')?.innerText;
 
-    final dateAddedStr =
-        item.findElements('gdacs:dateadded').firstOrNull?.innerText;
-    final dateAdded =
-        dateAddedStr != null ? DateTime.tryParse(dateAddedStr) : null;
+    final dateAddedStr = item
+        .findElements('gdacs:dateadded')
+        .firstOrNull
+        ?.innerText;
+    final dateAdded = dateAddedStr != null
+        ? DateTime.tryParse(dateAddedStr)
+        : null;
 
-    final dateModifiedStr =
-        item.findElements('gdacs:datemodified').firstOrNull?.innerText;
-    final dateModified =
-        dateModifiedStr != null ? DateTime.tryParse(dateModifiedStr) : null;
+    final dateModifiedStr = item
+        .findElements('gdacs:datemodified')
+        .firstOrNull
+        ?.innerText;
+    final dateModified = dateModifiedStr != null
+        ? DateTime.tryParse(dateModifiedStr)
+        : null;
 
-    final fromDateStr =
-        item.findElements('gdacs:fromdate').firstOrNull?.innerText;
-    final fromDate =
-        fromDateStr != null ? DateTime.tryParse(fromDateStr) : null;
+    final fromDateStr = item
+        .findElements('gdacs:fromdate')
+        .firstOrNull
+        ?.innerText;
+    final fromDate = fromDateStr != null
+        ? DateTime.tryParse(fromDateStr)
+        : null;
 
     final toDateStr = item.findElements('gdacs:todate').firstOrNull?.innerText;
     final toDate = toDateStr != null ? DateTime.tryParse(toDateStr) : null;
 
-    final durationStr =
-        item.findElements('gdacs:durationinweek').firstOrNull?.innerText;
-    final durationInWeek =
-        durationStr != null ? int.tryParse(durationStr) : null;
+    final durationStr = item
+        .findElements('gdacs:durationinweek')
+        .firstOrNull
+        ?.innerText;
+    final durationInWeek = durationStr != null
+        ? int.tryParse(durationStr)
+        : null;
 
-    final isCurrentStr =
-        item.findElements('gdacs:iscurrent').firstOrNull?.innerText;
+    final isCurrentStr = item
+        .findElements('gdacs:iscurrent')
+        .firstOrNull
+        ?.innerText;
     final isCurrent = isCurrentStr?.toLowerCase() == 'true';
 
-    final isTemporaryStr =
-        item.findElements('gdacs:temporary').firstOrNull?.innerText;
+    final isTemporaryStr = item
+        .findElements('gdacs:temporary')
+        .firstOrNull
+        ?.innerText;
     final isTemporary = isTemporaryStr?.toLowerCase() == 'true';
 
     final severity = item.findElements('dc:subject').firstOrNull?.innerText;
 
     // Extract alert level from the human-readable description text.
     String? alertLevel;
-    final alertMatch =
-        RegExp(r'notification level is (\w+)').firstMatch(description);
+    final alertMatch = RegExp(r'notification level is (\w+)')
+        .firstMatch(description);
     if (alertMatch != null) {
       alertLevel = alertMatch.group(1);
     }

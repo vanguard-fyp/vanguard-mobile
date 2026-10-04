@@ -8,7 +8,11 @@ import 'package:flutter/services.dart';
 /// on any phone `TextField`/`TextFormField` and [isValidMalaysianPhone] for
 /// validation.
 
-/// Formats raw input into a canonical spaced Malaysian number.
+/// Formats raw input into a canonical Malaysian number matching the web style:
+///   `+60-11-XXXX XXXX`  (011 prefix, 10 subscriber digits)
+///   `+60-1X-XXX XXXX`   (other mobile 01X, 9 subscriber digits)
+///   `+60-3-XXXX XXXX`   (KL/Putrajaya landline, 9 subscriber digits)
+///   `+60-X-XXX XXXX`    (regional landlines 04–09, 8 subscriber digits)
 String formatMalaysianPhone(String raw) {
   final digits = raw.replaceAll(RegExp(r'\D'), '');
   // Normalise leading country code / trunk zero into the local subscriber part.
@@ -23,35 +27,55 @@ String formatMalaysianPhone(String raw) {
 
   if (local.isEmpty) return '';
 
-  if (local.startsWith('1')) {
-    // Mobile: 1X-XXX XXXX  (10 subscriber digits)
+  if (local.startsWith('11')) {
+    // 011 prefix: +60-11-XXXX XXXX (10 subscriber digits: 11 + 8)
     final capped = local.length > 10 ? local.substring(0, 10) : local;
-    final prefix = capped.substring(0, capped.length >= 2 ? 2 : capped.length);
-    final mid = capped.length > 2
-        ? capped.substring(2, capped.length >= 6 ? 6 : capped.length)
-        : '';
-    final end = capped.length > 6 ? capped.substring(6) : '';
-    final buffer = StringBuffer('+60 $prefix');
+    final prefix = '11';
+    final rest = capped.length > 2 ? capped.substring(2) : '';
+    final mid = rest.length >= 4 ? rest.substring(0, 4) : rest;
+    final end = rest.length > 4 ? rest.substring(4) : '';
+    final buffer = StringBuffer('+60-$prefix');
+    if (mid.isNotEmpty) buffer.write('-$mid');
+    if (end.isNotEmpty) buffer.write(' $end');
+    return buffer.toString();
+  } else if (local.startsWith('1')) {
+    // Other mobile 01X: +60-1X-XXX XXXX (9 subscriber digits: 1X + 7)
+    final capped = local.length > 9 ? local.substring(0, 9) : local;
+    final prefix = capped.length >= 2 ? capped.substring(0, 2) : capped;
+    final rest = capped.length > 2 ? capped.substring(2) : '';
+    final mid = rest.length >= 3 ? rest.substring(0, 3) : rest;
+    final end = rest.length > 3 ? rest.substring(3) : '';
+    final buffer = StringBuffer('+60-$prefix');
+    if (mid.isNotEmpty) buffer.write('-$mid');
+    if (end.isNotEmpty) buffer.write(' $end');
+    return buffer.toString();
+  } else if (local.startsWith('3')) {
+    // KL/Putrajaya landline: +60-3-XXXX XXXX (9 subscriber digits: 3 + 8)
+    final capped = local.length > 9 ? local.substring(0, 9) : local;
+    final prefix = '3';
+    final rest = capped.length > 1 ? capped.substring(1) : '';
+    final mid = rest.length >= 4 ? rest.substring(0, 4) : rest;
+    final end = rest.length > 4 ? rest.substring(4) : '';
+    final buffer = StringBuffer('+60-$prefix');
     if (mid.isNotEmpty) buffer.write('-$mid');
     if (end.isNotEmpty) buffer.write(' $end');
     return buffer.toString();
   } else {
-    // Landline: X-XXX XXXX (9 subscriber digits)
-    final capped = local.length > 9 ? local.substring(0, 9) : local;
+    // Regional landlines 04–09: +60-X-XXX XXXX (8 subscriber digits: X + 7)
+    final capped = local.length > 8 ? local.substring(0, 8) : local;
     final prefix = capped.substring(0, 1);
-    final mid = capped.length > 1
-        ? capped.substring(1, capped.length >= 5 ? 5 : capped.length)
-        : '';
-    final end = capped.length > 5 ? capped.substring(5) : '';
-    final buffer = StringBuffer('+60 $prefix');
+    final rest = capped.length > 1 ? capped.substring(1) : '';
+    final mid = rest.length >= 3 ? rest.substring(0, 3) : rest;
+    final end = rest.length > 3 ? rest.substring(3) : '';
+    final buffer = StringBuffer('+60-$prefix');
     if (mid.isNotEmpty) buffer.write('-$mid');
     if (end.isNotEmpty) buffer.write(' $end');
     return buffer.toString();
   }
 }
 
-/// Returns true when [value] holds a plausible Malaysian phone number
-/// (9–10 subscriber digits after normalising the country code / trunk zero).
+/// Returns true when [value] holds a plausible Malaysian phone number,
+/// mirroring the web [isValidMalaysianPhone] validation rules exactly.
 bool isValidMalaysianPhone(String value) {
   final digits = value.replaceAll(RegExp(r'\D'), '');
   String local;
@@ -62,12 +86,18 @@ bool isValidMalaysianPhone(String value) {
   } else {
     local = digits;
   }
-  if (local.startsWith('1')) {
-    // Mobile numbers: 9 or 10 subscriber digits.
-    return local.length == 9 || local.length == 10;
+  if (local.isEmpty) return false;
+  if (local.startsWith('11')) {
+    return local.length == 10; // 11 + 8 digits
   }
-  // Landline numbers: 8 or 9 subscriber digits.
-  return local.length == 8 || local.length == 9;
+  if (local.startsWith('1')) {
+    return local.length == 9; // 1X + 7 digits
+  }
+  if (local.startsWith('3')) {
+    return local.length == 9; // 3 + 8 digits (KL landline)
+  }
+  // Regional landlines 04–09: X + 7 digits
+  return local.length == 8;
 }
 
 /// A [TextInputFormatter] that live-formats a Malaysian phone number and keeps

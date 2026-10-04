@@ -1,14 +1,14 @@
 /// Selects where feature data comes from at runtime.
 ///
-/// The mobile application deliberately defaults to [mock].  The current
-/// Vanguard API does not yet implement every mobile feature that existed in
-/// the source application (contacts, matching, MFA, and voice assistance).
-/// Set `APP_DATA_MODE=api` in `.env` only when an API implementation for the
-/// feature is available.
+/// The app now runs against live backends (Supabase + the Vanguard FastAPI)
+/// by default. Mock data has been retired, so [api] is the default and the
+/// only actively wired mode. [mock] is retained for compatibility with code
+/// that still references the enum, but is no longer selected automatically.
 enum AppDataMode { mock, api }
 
 AppDataMode parseAppDataMode(String? value) {
-  return value?.trim().toLowerCase() == 'api'
-      ? AppDataMode.api
-      : AppDataMode.mock;
+  // Default to live/api. Only an explicit APP_DATA_MODE=mock opts back out.
+  return value?.trim().toLowerCase() == 'mock'
+      ? AppDataMode.mock
+      : AppDataMode.api;
 }

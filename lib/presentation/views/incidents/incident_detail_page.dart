@@ -10,10 +10,8 @@ import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
 import 'package:vanguard_mobile/core/theme/severity_colors.dart';
 import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
 import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
-import 'package:vanguard_mobile/data/static/safety_guide_data.dart';
 import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/status_timeline.dart';
-
 
 /// Full detail view for a single [LocalIncident].
 ///
@@ -77,10 +75,13 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
     return BlocProvider.value(
       value: _reportsCubit,
       child: Scaffold(
-        appBar: AppBar(title: Text(_incident?.displayId ?? 'Incident'), leading: GestureDetector(
-          child: Icon(Icons.chevron_left),
-          onTap: () => context.pop(),
-        ),),
+        appBar: AppBar(
+          title: Text(_incident?.displayId ?? 'Incident'),
+          leading: GestureDetector(
+            child: Icon(Icons.chevron_left),
+            onTap: () => context.pop(),
+          ),
+        ),
         body: BlocListener<MyReportsCubit, MyReportsState>(
           listenWhen: (prev, curr) =>
               curr.polledReport != null &&
@@ -122,6 +123,8 @@ class _IncidentContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final sevColor = severityColor(context, incident.severity);
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
@@ -135,26 +138,88 @@ class _IncidentContent extends StatelessWidget {
         ),
       ),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
         children: [
-          // Title + badges
-          Text(
-            incident.title,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
+          // ── Header Card ──────────────────────────────────────────
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: sevColor.withValues(alpha: 0.3),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: cs.shadow.withValues(alpha: 0.04),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Top row badges
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _SeverityBadge(severity: incident.severity),
+                    _StatusChip(status: incident.status),
+                    _TypePill(type: incident.type),
+                  ],
+                ),
+                const SizedBox(height: 14),
+
+                // Incident Title
+                Text(
+                  incident.title,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    height: 1.25,
+                  ),
+                ),
+                const SizedBox(height: 8),
+
+                // Reference ID and time
+                Row(
+                  children: [
+                    Icon(
+                      Icons.tag_rounded,
+                      size: 14,
+                      color: cs.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      incident.displayId,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Spacer(),
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 14,
+                      color: cs.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      DateFormat('d MMM yyyy · h:mm a')
+                          .format(incident.timestamp),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _SeverityBadge(severity: incident.severity),
-              _StatusChip(status: incident.status),
-              _TypePill(type: incident.type),
-            ],
-          ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
 
           // AI priority gauge + key stats
           _OverviewCard(incident: incident),
@@ -166,7 +231,10 @@ class _IncidentContent extends StatelessWidget {
               title: 'Description',
               child: Text(
                 incident.description!,
-                style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  height: 1.6,
+                  color: cs.onSurface.withValues(alpha: 0.9),
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -174,7 +242,7 @@ class _IncidentContent extends StatelessWidget {
 
           _SectionCard(
             icon: Icons.place_rounded,
-            title: 'Location',
+            title: 'Location & Region',
             child: _LocationBody(incident: incident),
           ),
           const SizedBox(height: 16),
@@ -182,7 +250,7 @@ class _IncidentContent extends StatelessWidget {
           if (incident.mediaUrls.isNotEmpty) ...[
             _SectionCard(
               icon: Icons.photo_library_rounded,
-              title: 'Incident Photos & Media',
+              title: 'Incident Photos & Media (${incident.mediaUrls.length})',
               child: _MediaStrip(urls: incident.mediaUrls),
             ),
             const SizedBox(height: 16),
@@ -193,44 +261,92 @@ class _IncidentContent extends StatelessWidget {
             title: 'Status Timeline',
             child: StatusTimeline(events: _timelineFor(incident)),
           ),
-          const SizedBox(height: 16),
-
-          _SafetyGuidelinesSection(disasterType: incident.type),
         ],
       ),
     );
   }
 
-
   List<TimelineEvent> _timelineFor(LocalIncident incident) {
-    return [
+    final events = <TimelineEvent>[
       TimelineEvent(
-        label: 'Report submitted',
+        label: 'Report submitted by citizen',
         time: incident.timestamp,
         status: 'Pending',
       ),
-      TimelineEvent(
-        label: _statusHeadline(incident.status),
-        time: DateTime.now(),
-        status: incident.status,
-      ),
     ];
-  }
 
-  String _statusHeadline(String status) {
-    switch (status.toLowerCase().trim()) {
-      case 'active':
-        return 'Marked active';
-      case 'responding':
-        return 'Response team assigned';
-      case 'resolved':
-        return 'Incident resolved';
-      case 'rejected':
-        return 'Report rejected';
-      case 'pending':
-      default:
-        return 'Awaiting review';
+    final isVerified =
+        incident.verified ||
+        incident.verifiedAt != null ||
+        incident.verifiedBy != null ||
+        [
+          'active',
+          'responding',
+          'resolved',
+        ].contains(incident.status.toLowerCase().trim());
+
+    if (isVerified) {
+      final verifiedTime =
+          incident.verifiedAt ??
+          incident.timestamp.add(const Duration(minutes: 6));
+      events.add(
+        TimelineEvent(
+          label: incident.verifiedBy != null
+              ? 'Verified by ${incident.verifiedBy}'
+              : 'Verified by Authority',
+          time: verifiedTime,
+          status: 'Verified',
+        ),
+      );
     }
+
+    final statusLower = incident.status.toLowerCase().trim();
+    if (statusLower == 'responding' || statusLower == 'resolved') {
+      final deployTime = incident.verifiedAt != null
+          ? incident.verifiedAt!.add(const Duration(minutes: 12))
+          : incident.timestamp.add(const Duration(minutes: 18));
+      events.add(
+        TimelineEvent(
+          label: 'Response team dispatched',
+          time: deployTime,
+          status: 'Responding',
+        ),
+      );
+    }
+
+    if (statusLower == 'resolved') {
+      events.add(
+        TimelineEvent(
+          label: 'Incident resolved & safe',
+          time:
+              incident.resolvedAt ??
+              (incident.verifiedAt != null
+                  ? incident.verifiedAt!.add(const Duration(minutes: 45))
+                  : incident.timestamp.add(const Duration(hours: 1))),
+          status: 'Resolved',
+        ),
+      );
+    } else if (statusLower == 'rejected') {
+      events.add(
+        TimelineEvent(
+          label: 'Report reviewed & dismissed',
+          time: incident.timestamp.add(const Duration(minutes: 10)),
+          status: 'Rejected',
+        ),
+      );
+    } else if (statusLower == 'active' && isVerified) {
+      events.add(
+        TimelineEvent(
+          label: 'Active incident monitoring',
+          time: incident.verifiedAt != null
+              ? incident.verifiedAt!.add(const Duration(minutes: 8))
+              : incident.timestamp.add(const Duration(minutes: 15)),
+          status: 'Active',
+        ),
+      );
+    }
+
+    return events;
   }
 }
 
@@ -267,9 +383,8 @@ class _OverviewCard extends StatelessWidget {
                   _StatRow(
                     icon: Icons.schedule_rounded,
                     label: 'Reported',
-                    value: DateFormat(
-                      'd MMM yyyy · h:mm a',
-                    ).format(incident.timestamp),
+                    value: DateFormat('d MMM yyyy · h:mm a')
+                        .format(incident.timestamp),
                   ),
                   const SizedBox(height: 12),
                   _StatRow(
@@ -414,6 +529,7 @@ class _LocationBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final parts = <String>[
       if (incident.location.isNotEmpty) incident.location,
       if ((incident.district ?? '').isNotEmpty) incident.district!,
@@ -424,18 +540,70 @@ class _LocationBody extends StatelessWidget {
       children: [
         Text(
           parts.isEmpty ? 'Location unavailable' : parts.join(', '),
-          style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
-        ),
-        if (incident.lat != null && incident.lng != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            '${incident.lat!.toStringAsFixed(4)}, '
-            '${incident.lng!.toStringAsFixed(4)}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            height: 1.4,
+            fontWeight: FontWeight.w600,
           ),
-        ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            if ((incident.postcode ?? '').isNotEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.markunread_mailbox_rounded,
+                      size: 13,
+                      color: cs.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Postcode: ${incident.postcode}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (incident.lat != null && incident.lng != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.gps_fixed_rounded,
+                      size: 13,
+                      color: cs.secondary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${incident.lat!.toStringAsFixed(4)}, ${incident.lng!.toStringAsFixed(4)}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -552,120 +720,6 @@ class _MediaStrip extends StatelessWidget {
   }
 }
 
-class _SafetyGuidelinesSection extends StatelessWidget {
-  const _SafetyGuidelinesSection({required this.disasterType});
-
-  final String disasterType;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final guide = SafetyGuideData.get(disasterType) ?? SafetyGuideData.get('Flood');
-
-    if (guide == null) return const SizedBox.shrink();
-
-    return _SectionCard(
-      icon: Icons.shield_rounded,
-      title: 'Actionable Safety Guidelines',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Recommended emergency protocol for $disasterType situations:',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: cs.onSurfaceVariant,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 12),
-          for (final phase in guide.phases) ...[
-            Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: phase.label == 'During'
-                              ? const Color(0xFFEF4444).withValues(alpha: 0.15)
-                              : cs.primaryContainer,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          phase.label.toUpperCase(),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: phase.label == 'During'
-                                ? const Color(0xFFDC2626)
-                                : cs.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Phase Guidance',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: cs.onSurface,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  for (final step in phase.steps.take(2))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('• ', style: TextStyle(color: cs.primary, fontWeight: FontWeight.bold)),
-                          Expanded(
-                            child: Text(
-                              step,
-                              style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 6),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () {
-                final encoded = Uri.encodeComponent(guide.disasterType);
-                context.push('/safety-guide/$encoded');
-              },
-              icon: const Icon(Icons.menu_book_rounded, size: 18),
-              label: Text('Open Full ${guide.disasterType} Safety Guide'),
-              style: OutlinedButton.styleFrom(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-
 // ── Badges & chips ────────────────────────────────────────────────────────────
 
 class _SeverityBadge extends StatelessWidget {
@@ -690,10 +744,8 @@ class _SeverityBadge extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             severity.isEmpty ? 'Unknown' : severity,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: color, fontWeight: FontWeight.w700),
           ),
         ],
       ),
@@ -710,25 +762,33 @@ class _StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = statusColor(context, status);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: color.withValues(alpha: 0.4),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
+          status != 'Unverified'
+              ? Icon(
+                  status == "Resolved"
+                      ? Icons.check_circle_rounded
+                      : Icons.verified_rounded,
+                  size: 14,
+                  color: color,
+                )
+              : const SizedBox.shrink(),
+          const SizedBox(width: 4),
           Text(
-            status.isEmpty ? 'Unknown' : status,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: color,
+            status,
+            style: TextStyle(
+              fontSize: 12,
               fontWeight: FontWeight.w700,
+              color: color,
             ),
           ),
         ],

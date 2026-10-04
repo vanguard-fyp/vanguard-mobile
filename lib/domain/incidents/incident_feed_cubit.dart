@@ -86,9 +86,7 @@ class IncidentFeedCubit extends Cubit<IncidentFeedState> {
         localError = e.toString();
         return <LocalIncident>[];
       }),
-      _gdacsService
-          .fetchGlobalAlerts()
-          .catchError((_) => <GdacsEvent>[]),
+      _gdacsService.fetchGlobalAlerts().catchError((_) => <GdacsEvent>[]),
     ]);
 
     final locals = results[0] as List<LocalIncident>;
@@ -174,13 +172,33 @@ class IncidentFeedCubit extends Cubit<IncidentFeedState> {
       source: 'Local',
     ).whereType<LocalFeedItem>();
 
-    if (region != null && region.isNotEmpty && region != 'All') {
+    if (region != null &&
+        region.isNotEmpty &&
+        region != 'All' &&
+        region != 'All Regions') {
       final r = region.toLowerCase();
+      final aliases = <String>{r};
+      if (r == 'penang' || r == 'pulau pinang') {
+        aliases.addAll(['penang', 'pulau pinang', 'pinang']);
+      } else if (r.contains('kuala lumpur')) {
+        aliases.addAll(['kuala lumpur', 'kl', 'wp kuala lumpur']);
+      } else if (r.contains('putrajaya')) {
+        aliases.addAll(['putrajaya', 'wp putrajaya']);
+      } else if (r.contains('labuan')) {
+        aliases.addAll(['labuan', 'wp labuan']);
+      } else if (r.contains('malacca') || r == 'melaka') {
+        aliases.addAll(['melaka', 'malacca']);
+      }
+
       filtered = filtered.where((item) {
         final inc = item.incident;
-        return (inc.state?.toLowerCase().contains(r) ?? false) ||
-            inc.location.toLowerCase().contains(r) ||
-            (inc.district?.toLowerCase().contains(r) ?? false);
+        final state = inc.state?.toLowerCase() ?? '';
+        final location = inc.location.toLowerCase();
+        final district = inc.district?.toLowerCase() ?? '';
+        return aliases.any(
+          (a) =>
+              state.contains(a) || location.contains(a) || district.contains(a),
+        );
       });
     }
 
@@ -215,6 +233,9 @@ class IncidentFeedCubit extends Cubit<IncidentFeedState> {
     final items = <IncidentFeedItem>[];
 
     for (final inc in locals) {
+      // Citizens only see live incidents — hide resolved/archived/rejected and
+      // reports still pending verification.
+      if (!_isActiveStatus(inc.status)) continue;
       final sevWeight = _severityWeight(inc.severity);
       final recWeight = _recencyWeight(inc.timestamp, now);
       double score = sevWeight * 0.6 + recWeight * 0.4;
@@ -270,7 +291,8 @@ class IncidentFeedCubit extends Cubit<IncidentFeedState> {
       switch (item) {
         case LocalFeedItem(:final incident):
           title = incident.title;
-          location = '${incident.location} ${incident.state ?? ''} ${incident.district ?? ''}';
+          location =
+              '${incident.location} ${incident.state ?? ''} ${incident.district ?? ''}';
           itemType = incident.type;
           itemSeverity = incident.severity;
           extraDetails = '${incident.description} ${incident.status}';
@@ -309,6 +331,32 @@ class IncidentFeedCubit extends Cubit<IncidentFeedState> {
 
       return true;
     }).toList();
+  }
+
+  /// Only verified/active operational statuses are shown to citizens. Hides
+  /// Resolved, Archived, Rejected and Unverified/Pending Verification reports.
+  static bool _isActiveStatus(String status) {
+    final s = status.toLowerCase().trim();
+    const hidden = {
+      'resolved',
+      'archived',
+      'rejected',
+      'unverified',
+      'pending verification',
+      'pending',
+      'closed',
+    };
+    return !hidden.contains(s);
+  }
+
+  /// The most relevant local incidents right now (already active-filtered and
+  /// composite-scored), for the Trending row. Returns up to [limit].
+  List<LocalIncident> trendingLocal({int limit = 6}) {
+    return _merge(
+      state.localIncidents,
+      const [],
+      null,
+    ).whereType<LocalFeedItem>().map((e) => e.incident).take(limit).toList();
   }
 
   double _severityWeight(String severity) => switch (severity.toLowerCase()) {

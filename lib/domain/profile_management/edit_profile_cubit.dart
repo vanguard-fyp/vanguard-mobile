@@ -13,17 +13,22 @@ class EditProfileCubit extends Cubit<EditProfileState> {
   final AppDataMode _mode;
   final ImagePicker _picker = ImagePicker();
 
+  /// Called after a successful save so the parent [AuthCubit] can sync the
+  /// updated user without creating a circular dependency.
+  final void Function(AppUser updatedUser)? onSaveSuccess;
+
   EditProfileCubit({
     required this._mode,
     AppUser? initialUser,
-  })  : super(
-          EditProfileState(
-            user: initialUser,
-            originalUser: initialUser,
-            isLoading: false,
-            hasUnsavedChanges: false,
-          ),
-        );
+    this.onSaveSuccess,
+  }) : super(
+         EditProfileState(
+           user: initialUser,
+           originalUser: initialUser,
+           isLoading: false,
+           hasUnsavedChanges: false,
+         ),
+       );
 
   bool _hasChanges(AppUser updated) {
     final original = state.originalUser;
@@ -41,12 +46,14 @@ class EditProfileCubit extends Cubit<EditProfileState> {
 
     final updated = base.copyWith(displayName: value);
 
-    emit(state.copyWith(
-      user: updated,
-      hasUnsavedChanges: _hasChanges(updated),
-      imageFile: state.imageFile,
-      imageBytes: state.imageBytes,
-    ));
+    emit(
+      state.copyWith(
+        user: updated,
+        hasUnsavedChanges: _hasChanges(updated),
+        imageFile: state.imageFile,
+        imageBytes: state.imageBytes,
+      ),
+    );
   }
 
   void updatePhone(String value) {
@@ -71,12 +78,14 @@ class EditProfileCubit extends Cubit<EditProfileState> {
 
     final updated = (state.user ?? base).copyWith(phone: formattedPhone);
 
-    emit(state.copyWith(
-      user: updated,
-      hasUnsavedChanges: _hasChanges(updated),
-      imageFile: state.imageFile,
-      imageBytes: state.imageBytes,
-    ));
+    emit(
+      state.copyWith(
+        user: updated,
+        hasUnsavedChanges: _hasChanges(updated),
+        imageFile: state.imageFile,
+        imageBytes: state.imageBytes,
+      ),
+    );
   }
 
   Future<void> pickImage() async {
@@ -91,39 +100,47 @@ class EditProfileCubit extends Cubit<EditProfileState> {
 
     if (kIsWeb) {
       final bytes = await picked.readAsBytes();
-      emit(state.copyWith(
-        imageBytes: bytes,
-        imageFile: null,
-        hasUnsavedChanges: true,
-      ));
+      emit(
+        state.copyWith(
+          imageBytes: bytes,
+          imageFile: null,
+          hasUnsavedChanges: true,
+        ),
+      );
     } else {
-      emit(state.copyWith(
-        imageFile: File(picked.path),
-        imageBytes: null,
-        hasUnsavedChanges: true,
-      ));
+      emit(
+        state.copyWith(
+          imageFile: File(picked.path),
+          imageBytes: null,
+          hasUnsavedChanges: true,
+        ),
+      );
     }
   }
 
   Future<void> saveProfile() async {
     if (state.user == null) return;
 
-    emit(state.copyWith(
-      isLoading: true,
-      imageFile: state.imageFile,
-      imageBytes: state.imageBytes,
-    ));
+    emit(
+      state.copyWith(
+        isLoading: true,
+        imageFile: state.imageFile,
+        imageBytes: state.imageBytes,
+      ),
+    );
 
     if (_mode == AppDataMode.mock) {
       // Mock mode: emit updated state immediately, no network call
-      emit(state.copyWith(
-        user: state.user,
-        originalUser: state.user,
-        isLoading: false,
-        hasUnsavedChanges: false,
-        imageFile: state.imageFile,
-        imageBytes: state.imageBytes,
-      ));
+      emit(
+        state.copyWith(
+          user: state.user,
+          originalUser: state.user,
+          isLoading: false,
+          hasUnsavedChanges: false,
+          imageFile: state.imageFile,
+          imageBytes: state.imageBytes,
+        ),
+      );
       return;
     }
 
@@ -140,21 +157,29 @@ class EditProfileCubit extends Cubit<EditProfileState> {
         imageBytes: state.imageBytes,
       );
 
-      emit(state.copyWith(
-        user: updatedUser,
-        originalUser: updatedUser,
-        isLoading: false,
-        hasUnsavedChanges: false,
-        imageFile: state.imageFile,
-        imageBytes: state.imageBytes,
-      ));
+      // Clear staged image files after a successful upload — the new
+      // profileLink URL on updatedUser is now the source of truth.
+      emit(
+        EditProfileState(
+          user: updatedUser,
+          originalUser: updatedUser,
+          isLoading: false,
+          hasUnsavedChanges: false,
+          // imageFile and imageBytes intentionally set to null — upload done.
+        ),
+      );
+      // Notify the caller (e.g. AuthCubit) so the rest of the app sees the
+      // updated name, phone, and avatar without requiring a re-login.
+      onSaveSuccess?.call(updatedUser);
     } catch (e) {
-      emit(state.copyWith(
-        isLoading: false,
-        error: e.toString(),
-        imageFile: state.imageFile,
-        imageBytes: state.imageBytes,
-      ));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          error: e.toString(),
+          imageFile: state.imageFile,
+          imageBytes: state.imageBytes,
+        ),
+      );
     }
   }
 }

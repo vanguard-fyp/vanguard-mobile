@@ -15,12 +15,14 @@ class RegisterStepAccount extends StatelessWidget {
     required this.emailController,
     required this.passwordController,
     required this.confirmPasswordController,
+    this.onGoogleSignIn,
   });
 
   final GlobalKey<FormState> formKey;
   final TextEditingController emailController;
   final TextEditingController passwordController;
   final TextEditingController confirmPasswordController;
+  final VoidCallback? onGoogleSignIn;
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +108,57 @@ class RegisterStepAccount extends StatelessWidget {
               ),
             ],
           ),
+          if (onGoogleSignIn != null) ...[
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(child: Divider(color: Colors.grey[400])),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                  child: Text(
+                    "Or",
+                    style: TextStyle(color: Colors.grey[600]),
+                  ),
+                ),
+                Expanded(child: Divider(color: Colors.grey[400])),
+              ],
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                icon: Image.asset(
+                  'assets/logo/google_logo.png',
+                  width: 24,
+                  height: 24,
+                ),
+                label: const Text(
+                  'Sign up with Google',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                onPressed: onGoogleSignIn,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: theme.onSurface,
+                  backgroundColor: theme.surface,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    side: BorderSide(
+                      color: theme.primary.withValues(alpha: 0.2),
+                      width: 1,
+                    ),
+                  ),
+                  elevation: 0,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
         ],
       ),

@@ -14,13 +14,15 @@ class NearbyContact {
     this.lat,
     this.lng,
     this.distanceKm,
+    this.openingHours,
+    this.website,
   });
 
   final String id;
   final String name;
   final String phoneNumber;
 
-  /// e.g. 'Hospital' | 'Fire & Rescue' | 'Police' | 'Disaster Relief'.
+  /// e.g. 'Hospital' | 'Clinic' | 'Pharmacy' | 'Fire & Rescue' | 'Police'.
   final String category;
 
   /// Human-readable location, e.g. 'Shah Alam, Selangor'.
@@ -32,6 +34,34 @@ class NearbyContact {
   /// Distance from the user's position in km, when computed client-side.
   final double? distanceKm;
 
+  /// OSM opening_hours tag, e.g. 'Mo-Fr 08:00-17:00'.
+  final String? openingHours;
+
+  /// OSM website or contact:website tag.
+  final String? website;
+
+  /// Returns the corresponding Map layer key for this facility.
+  String get layerKey {
+    switch (category.toLowerCase().trim()) {
+      case 'shelter':
+        return 'OsmShelter';
+      case 'hospital':
+        return 'OsmHospital';
+      case 'clinic':
+        return 'OsmClinic';
+      case 'pharmacy':
+        return 'OsmPharmacy';
+      case 'fire & rescue':
+      case 'fire station':
+        return 'OsmFireStation';
+      case 'police':
+      case 'police station':
+        return 'OsmPolice';
+      default:
+        return 'OsmShelter';
+    }
+  }
+
   factory NearbyContact.fromJson(Map<String, dynamic> json) {
     return NearbyContact(
       id: (json['id'] ?? '').toString(),
@@ -42,6 +72,8 @@ class NearbyContact {
       lat: _toDouble(json['lat'] ?? json['latitude']),
       lng: _toDouble(json['lng'] ?? json['longitude']),
       distanceKm: _toDouble(json['distance_km']),
+      openingHours: json['opening_hours']?.toString(),
+      website: json['website']?.toString(),
     );
   }
 
@@ -55,6 +87,8 @@ class NearbyContact {
       lat: lat,
       lng: lng,
       distanceKm: distanceKm ?? this.distanceKm,
+      openingHours: openingHours,
+      website: website,
     );
   }
 

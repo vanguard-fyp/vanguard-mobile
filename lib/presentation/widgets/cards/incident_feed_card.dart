@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -159,7 +161,7 @@ class _Thumbnail extends StatelessWidget {
     const size = 52.0;
     final radius = BorderRadius.circular(12);
 
-    if (imageUrl == null) {
+    if (imageUrl == null || imageUrl!.trim().isEmpty) {
       return Container(
         width: size,
         height: size,
@@ -171,30 +173,48 @@ class _Thumbnail extends StatelessWidget {
       );
     }
 
+    final url = imageUrl!.trim();
+    final isNetwork = url.startsWith('http://') || url.startsWith('https://');
+
     return ClipRRect(
       borderRadius: radius,
-      child: Image.network(
-        imageUrl!,
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        loadingBuilder: (context, child, progress) {
-          if (progress == null) return child;
-          // Show a skeleton block while the image streams in.
-          return const SkeletonShimmer(
-            child: SkeletonBox(width: size, height: size, radius: 12),
-          );
-        },
-        errorBuilder: (context, error, stack) => Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.12),
-            borderRadius: radius,
-          ),
-          child: Icon(icon, color: accent, size: 24),
-        ),
-      ),
+      child: isNetwork
+          ? Image.network(
+              url,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              loadingBuilder: (context, child, progress) {
+                if (progress == null) return child;
+                return const SkeletonShimmer(
+                  child: SkeletonBox(width: size, height: size, radius: 12),
+                );
+              },
+              errorBuilder: (context, error, stack) => Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  borderRadius: radius,
+                ),
+                child: Icon(icon, color: accent, size: 24),
+              ),
+            )
+          : Image.file(
+              File(url),
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stack) => Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  borderRadius: radius,
+                ),
+                child: Icon(icon, color: accent, size: 24),
+              ),
+            ),
     );
   }
 }

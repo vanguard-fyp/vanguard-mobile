@@ -6,9 +6,11 @@ import 'package:vanguard_mobile/data/model/home/safety_guide.dart';
 /// loading state. Offline availability is guaranteed structurally.
 ///
 /// Every entry contains exactly three [GuidePhase] objects labelled
-/// `'Before'`, `'During'` and `'After'` in that order. Content is written for a
-/// Malaysian / UAE context, referencing NADMA, Bomba (Fire & Rescue) and the
-/// local 999 / 112 emergency numbers where natural.
+/// `'Before'`, `'During'` and `'After'` in that order. Content is localized for
+/// Malaysia — referencing NADMA, Bomba/JBPM (Fire & Rescue), APM (Civil
+/// Defence), PPS evacuation centres, JPS river-level alerts, MetMalaysia
+/// warnings, the DOE API haze index, TNB power lines and the 999 emergency
+/// line — and reflects the Northeast (Nov–Mar) and Southwest monsoon seasons.
 class SafetyGuideData {
   SafetyGuideData._();
 
@@ -38,7 +40,8 @@ class SafetyGuideData {
       GuidePhase(
         label: 'Before',
         steps: [
-          'Keep identity cards, insurance papers and cash sealed in a waterproof bag stored above expected water levels.',
+          'During the Northeast Monsoon (Nov–Mar), monitor JPS river-level (paras air) alerts for rivers near you, especially in Kelantan, Terengganu, Pahang and Johor.',
+          'Keep MyKad, insurance papers and cash sealed in a waterproof bag stored above expected water levels.',
           'Prepare a 3-day emergency kit: drinking water, non-perishable food, torch, power bank, medication and a first aid kit.',
           'Identify your nearest Pusat Pemindahan Sementara (PPS) evacuation centre and the safest route to reach it on foot.',
           'Move electrical appliances, documents and valuables to the highest floor or shelving available.',
@@ -174,9 +177,9 @@ class SafetyGuideData {
       GuidePhase(
         label: 'Before',
         steps: [
-          'Clear dry leaves, brush and flammable material within a defensible space around your home.',
+          'Clear dry leaves, brush and flammable material within a defensible space around your home — peat-soil fires in Selangor, Sarawak and Pahang spread underground and flare up in dry spells.',
           'Prepare N95 masks and keep an emergency kit and important documents ready to grab.',
-          'Monitor air quality (API) readings and Bomba fire advisories during dry, hazy spells.',
+          'Monitor the DOE Air Pollutant Index (API) and Bomba/JBPM fire advisories during the Southwest Monsoon (May–Sep) haze season.',
           'Agree an evacuation route and meeting point, and keep vehicles fuelled and facing outward.',
         ],
       ),

@@ -8,13 +8,14 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
 import 'package:vanguard_mobile/core/theme/severity_colors.dart';
 import 'package:vanguard_mobile/data/model/map/affected_area.dart';
 import 'package:vanguard_mobile/data/model/map/evacuation_route.dart';
+import 'package:vanguard_mobile/data/model/emergency_contact/nearby_contact.dart';
 import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
-import 'package:vanguard_mobile/data/model/map/map_poi.dart';
 import 'package:vanguard_mobile/data/service/map/nominatim_search_service.dart';
 import 'package:vanguard_mobile/data/service/map/osrm_routing_service.dart';
 import 'package:vanguard_mobile/domain/map/map_data_cubit.dart';
@@ -22,7 +23,6 @@ import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/presentation/widgets/map/affected_area_sheet.dart';
 import 'package:vanguard_mobile/presentation/widgets/map/evacuation_route_sheet.dart';
 import 'package:vanguard_mobile/presentation/widgets/map/layer_toggle_panel.dart';
-import 'package:vanguard_mobile/presentation/widgets/map/poi_bottom_sheet.dart';
 
 /// Navigation phases for the Waze/Google-style turn-by-turn flow.
 enum NavPhase { none, preview, following }
@@ -102,15 +102,13 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   @override
   void initState() {
     super.initState();
-    // Load POIs and active incidents as soon as the page mounts.
-    context.read<MapDataCubit>().loadMapData();
+    // Location is resolved first; loadMapData is called inside
+    // _initializeLocation once we have real GPS coords so Overpass
+    // queries run at the correct position.
     _initializeLocation();
-    // Rebuild the search bar when focus changes so the suggestions dropdown
-    // shows on focus and hides on blur.
     _searchFocus.addListener(() {
       if (mounted) setState(() {});
     });
-    // Collapse the labelled FABs to icons after a few seconds.
     _fabCollapseTimer = Timer(const Duration(seconds: 4), () {
       if (mounted) setState(() => _fabsCollapsed = true);
     });
@@ -174,6 +172,14 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       _getAddressFromCoordinates();
       _moveCamera(LatLng(position.latitude, position.longitude), 14);
       _startLocationUpdates();
+
+      // Load map data (Overpass OSM + incidents) centred on the resolved
+      // position. This is the first real load — doing it here ensures
+      // Overpass queries the correct area instead of the default fallback.
+      context.read<MapDataCubit>().loadMapData(
+        lat: position.latitude,
+        lng: position.longitude,
+      );
     }
   }
 
@@ -244,61 +250,96 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     );
   }
 
-  // ── Category / severity → colour + icon mapping ────────────────────────────
+  // ── Facility (Overpass OSM public services) helpers ───────────────────────
 
-  /// Normalises a raw POI category into its layer key
-  /// (`Shelter`, `Hospital`, `LogisticsHub`, `RoadClosure`).
-  String _layerKeyForCategory(String category) {
-    switch (category.toLowerCase().replaceAll(' ', '')) {
-      case 'shelter':
-        return 'Shelter';
-      case 'hospital':
-        return 'Hospital';
-      case 'logisticshub':
-        return 'LogisticsHub';
-      case 'roadclosure':
-        return 'RoadClosure';
-      default:
-        return category;
-    }
-  }
-
-  Color _poiColor(String layerKey) {
+  Color _facilityColor(String category) {
     final sem = AppSemanticColors.of(context);
     final cs = Theme.of(context).colorScheme;
-    switch (layerKey) {
-      case 'Shelter':
-        return sem.success;
-      case 'Hospital':
-        return cs.primary;
-      case 'LogisticsHub':
-        return sem.warning;
-      case 'RoadClosure':
-        return cs.error;
+    switch (category.toLowerCase().trim()) {
+      case 'shelter':
+        return sem.success;       // green — safe evacuation shelter
+      case 'hospital':
+        return cs.error;          // red — critical medical care
+      case 'clinic':
+        return cs.primary;        // blue — general health
+      case 'pharmacy':
+        return Colors.teal.shade700; // teal — pharmacy
+      case 'fire & rescue':
+      case 'fire station':
+        return Colors.deepOrange; // orange — fire station
+      case 'police':
+      case 'police station':
+        return Colors.indigo;     // indigo — police
       default:
-        return sem.warning;
+        return cs.onSurfaceVariant;
     }
   }
 
-  IconData _poiIcon(String layerKey) {
-    switch (layerKey) {
-      case 'Shelter':
+  IconData _facilityIcon(String category) {
+    switch (category.toLowerCase().trim()) {
+      case 'shelter':
         return Icons.night_shelter_rounded;
-      case 'Hospital':
+      case 'hospital':
         return Icons.local_hospital_rounded;
-      case 'LogisticsHub':
-        return Icons.local_shipping_rounded;
-      case 'RoadClosure':
-        return Icons.do_not_disturb_on_rounded;
+      case 'clinic':
+        return Icons.medical_services_rounded;
+      case 'pharmacy':
+        return Icons.local_pharmacy_rounded;
+      case 'fire & rescue':
+      case 'fire station':
+        return Icons.local_fire_department_rounded;
+      case 'police':
+      case 'police station':
+        return Icons.local_police_rounded;
       default:
         return Icons.place_rounded;
     }
   }
 
-  bool _isActiveShelter(MapPoi poi) {
-    return _layerKeyForCategory(poi.category) == 'Shelter' &&
-        poi.status.toLowerCase().contains('active');
+  String _facilityShortLabel(String category) {
+    switch (category.toLowerCase().trim()) {
+      case 'shelter':
+        return 'Shelter';
+      case 'hospital':
+        return 'Hospital';
+      case 'clinic':
+        return 'Clinic';
+      case 'pharmacy':
+        return 'Pharmacy';
+      case 'fire & rescue':
+      case 'fire station':
+        return 'Fire Stn';
+      case 'police':
+      case 'police station':
+        return 'Police';
+      default:
+        return category;
+    }
   }
+
+  /// Maps a [NearbyContact.category] string to the per-category OSM layer key
+  /// used in [MapDataState.visibleLayers].
+  String _osmLayerKeyForFacility(String category) {
+    switch (category.toLowerCase().trim()) {
+      case 'shelter':
+        return 'OsmShelter';
+      case 'hospital':
+        return 'OsmHospital';
+      case 'clinic':
+        return 'OsmClinic';
+      case 'pharmacy':
+        return 'OsmPharmacy';
+      case 'fire & rescue':
+      case 'fire station':
+        return 'OsmFireStation';
+      case 'police':
+      case 'police station':
+        return 'OsmPolice';
+      default:
+        return 'OsmShelter';
+    }
+  }
+
 
   double _severityFillOpacity(String severity) {
     switch (severity.toLowerCase().trim()) {
@@ -386,25 +427,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       );
     }
 
-    // POI markers.
-    for (final poi in state.pois) {
-      final layerKey = _layerKeyForCategory(poi.category);
-      if (!state.visibleLayers.contains(layerKey)) continue;
-      final color = _poiColor(layerKey);
-      markers.add(
-        Marker(
-          point: LatLng(poi.lat, poi.lng),
-          width: 40,
-          height: 48,
-          alignment: Alignment.topCenter,
-          child: _MapPin(
-            color: color,
-            icon: _poiIcon(layerKey),
-            onTap: () => _onPoiTapped(poi),
-          ),
-        ),
-      );
-    }
 
     // Incident markers.
     if (state.visibleLayers.contains('incidents')) {
@@ -450,6 +472,31 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
           ),
         );
       }
+    }
+
+    // Public facility markers from Overpass OSM — each category has its own
+    // layer key so they can be toggled independently.
+    for (final fac in state.facilities) {
+      final lat = fac.lat;
+      final lng = fac.lng;
+      if (lat == null || lng == null) continue;
+      final layerKey = _osmLayerKeyForFacility(fac.category);
+      if (!state.visibleLayers.contains(layerKey)) continue;
+      final color = _facilityColor(fac.category);
+      markers.add(
+        Marker(
+          point: LatLng(lat, lng),
+          width: 64,
+          height: 72,
+          alignment: Alignment.topCenter,
+          child: _FacilityPin(
+            color: color,
+            icon: _facilityIcon(fac.category),
+            label: _facilityShortLabel(fac.category),
+            onTap: () => _onFacilityTapped(fac),
+          ),
+        ),
+      );
     }
 
     return markers;
@@ -642,19 +689,35 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     );
   }
 
-  /// Enters navigation following an AI-recommended evacuation route. The route
-  /// geometry and ETA come straight from the recommendation (already based on
-  /// current conditions), so we build the nav phases from its own points.
+  /// Enters navigation for an AI-recommended evacuation route.
+  ///
+  /// The AI recommendation gives us the destination (and rationale); to draw a
+  /// real, road-following highlighted route we reuse [_drawRoute] — the same
+  /// OSRM-backed machinery as the shelter / search "directions" flows — so the
+  /// solid blue primary polyline is rendered exactly like the direct-go button.
+  /// Falls back to the recommendation's own geometry only when we can't route
+  /// (no current position).
   void _followEvacRoute(EvacuationRoute route) {
     final pts = route.points
         .map((p) => LatLng(p.lat, p.lng))
         .toList(growable: false);
-    if (pts.length < 2) return;
+    if (pts.isEmpty) return;
 
+    final destination = pts.last;
+    final destName = route.destinationName ?? route.name;
+
+    // Preferred path: fetch a real OSRM road route from the citizen's current
+    // location to the recommended destination and draw it highlighted blue.
+    if (_currentPosition != null) {
+      _drawRoute(destination, destinationName: destName);
+      return;
+    }
+
+    // Fallback: no GPS — draw the recommendation's raw geometry as-is.
+    if (pts.length < 2) return;
     final distanceKm = route.distanceKm ?? _polylineLengthKm(pts);
     final etaSeconds =
         (route.etaMinutes ?? (distanceKm / 40 * 60).round()) * 60;
-
     final result = RouteResult(
       points: pts,
       distanceMeters: distanceKm * 1000,
@@ -678,10 +741,9 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
         ),
       ],
     );
-
     setState(() {
-      _navDestination = pts.last;
-      _routeDestName = route.destinationName ?? route.name;
+      _navDestination = destination;
+      _routeDestName = destName;
       _routeCandidates = [result];
       _selectedRoute = 0;
       _shelterRoute = pts;
@@ -699,20 +761,205 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     return meters / 1000;
   }
 
-  void _onPoiTapped(MapPoi poi) {
+  /// "View AI-Recommended Evacuation Route" flow.
+  ///
+  /// Obtains the AI-recommended routes (from [MapDataCubit], which loads them
+  /// from the routing service — never hardcoded here), then lets the citizen
+  /// pick one to follow. When no safe/valid route is available it shows the
+  /// exception guidance instead (E1).
+  Future<void> _openEvacuationRoutePlanner(MapDataState state) async {
+    // Ensure the layer is visible so the chosen route is actually drawn.
+    if (!state.visibleLayers.contains('evacRoutes')) {
+      context.read<MapDataCubit>().toggleLayer('evacRoutes');
+    }
+
+    // Refresh with the current origin so the service can rank routes by
+    // proximity to the citizen's starting location.
+    if (_currentPosition != null) {
+      await context.read<MapDataCubit>().refresh(
+        lat: _currentPosition!.latitude,
+        lng: _currentPosition!.longitude,
+      );
+    }
+    if (!mounted) return;
+
+    final routes = context.read<MapDataCubit>().state.evacuationRoutes;
+
+    // Only routes with a drawable path and not explicitly flagged 'Avoid' are
+    // valid to recommend.
+    final valid = routes
+        .where(
+          (r) =>
+              r.points.length >= 2 &&
+              (r.safetyLevel?.toLowerCase().trim() != 'avoid'),
+        )
+        .toList();
+
+    if (valid.isEmpty) {
+      _showNoRouteGuidance();
+      return;
+    }
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => PoiBottomSheet(poi: poi),
+      builder: (sheetCtx) => _EvacRoutePlannerSheet(
+        routes: valid,
+        onSelect: (route) {
+          // Single tap on a recommended destination immediately draws the real
+          // road route (highlighted blue), like the direct-go button.
+          Navigator.pop(sheetCtx);
+          _followEvacRoute(route);
+        },
+      ),
     );
+  }
 
-    // Active shelters offer an in-map route from the current location.
-    if (_isActiveShelter(poi)) {
-      _drawRoute(LatLng(poi.lat, poi.lng), destinationName: poi.name);
-    }
+  /// Exception path E1: no safe or valid evacuation route could be generated.
+  /// Surfaces the limitation and directs the citizen to official guidance.
+  void _showNoRouteGuidance() {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
+          left: 20,
+          right: 20,
+          top: 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: cs.onSurfaceVariant.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Icon(Icons.wrong_location_rounded, color: cs.error),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'No safe evacuation route available',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'The routing service could not identify a safe, valid route from '
+              'your current location right now. Conditions may be changing '
+              'rapidly.',
+              style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+            ),
+            const SizedBox(height: 16),
+            _guidanceTile(
+              cs,
+              Icons.night_shelter_rounded,
+              'Head to the nearest listed shelter on the map and monitor its status.',
+            ),
+            _guidanceTile(
+              cs,
+              Icons.campaign_rounded,
+              'Follow official NADMA / JKM announcements and local authority directions.',
+            ),
+            _guidanceTile(
+              cs,
+              Icons.call_rounded,
+              'In a life-threatening emergency call 999 (MERS 999).',
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () {
+                  Navigator.pop(sheetCtx);
+                  _openFacilityDirectory(context.read<MapDataCubit>().state);
+                },
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                icon: const Icon(Icons.medical_services_rounded),
+                label: const Text(
+                  'View nearby facilities',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _guidanceTile(ColorScheme cs, IconData icon, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: cs.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(fontSize: 13, height: 1.4),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _onFacilityTapped(NearbyContact fac) {
+    final color = _facilityColor(fac.category);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => _FacilityDetailSheet(
+        fac: fac,
+        color: color,
+        icon: _facilityIcon(fac.category),
+        userPosition: _currentPosition != null
+            ? LatLng(_currentPosition!.latitude, _currentPosition!.longitude)
+            : null,
+        onDirections: (fac.lat != null && fac.lng != null)
+            ? () {
+                Navigator.pop(sheetCtx);
+                _drawRoute(
+                  LatLng(fac.lat!, fac.lng!),
+                  destinationName: fac.name,
+                );
+              }
+            : null,
+      ),
+    );
   }
 
   void _onIncidentTapped(LocalIncident incident) {
@@ -863,6 +1110,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -914,181 +1162,46 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     );
   }
 
-  void _openShelterDirectory(MapDataState state) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final shelters = state.pois
-        .where((p) => _layerKeyForCategory(p.category) == 'Shelter')
-        .toList();
-
+  void _openFacilityDirectory(MapDataState state) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.55,
-          minChildSize: 0.35,
-          maxChildSize: 0.85,
-          expand: false,
-          builder: (_, scrollController) {
-            return Column(
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(top: 12, bottom: 12),
-                    decoration: BoxDecoration(
-                      color: cs.onSurfaceVariant.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 4,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.night_shelter_rounded, color: cs.primary),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Nearby Evacuation Shelters',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: cs.primaryContainer,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          '${shelters.length} Found',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: cs.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(),
-                Expanded(
-                  child: shelters.isEmpty
-                      ? Center(
-                          child: Text(
-                            'No relief shelters located in active layer.\nCheck Map Layers toggle.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: cs.onSurfaceVariant),
-                          ),
-                        )
-                      : ListView.separated(
-                          controller: scrollController,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
-                          ),
-                          itemCount: shelters.length,
-                          separatorBuilder: (_, index) =>
-                              const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            final s = shelters[index];
-                            double? distKm;
-                            if (_currentPosition != null) {
-                              final distMeters = Geolocator.distanceBetween(
-                                _currentPosition!.latitude,
-                                _currentPosition!.longitude,
-                                s.lat,
-                                s.lng,
-                              );
-                              distKm = distMeters / 1000.0;
-                            }
-                            final capacityStr = s.capacityMax != null
-                                ? 'Cap: ${s.capacityCurrent ?? 0}/${s.capacityMax}'
-                                : 'Active Shelter';
-                            return Card(
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                side: BorderSide(
-                                  color: cs.outlineVariant.withValues(
-                                    alpha: 0.5,
-                                  ),
-                                ),
-                              ),
-                              child: ListTile(
-                                leading: CircleAvatar(
-                                  backgroundColor: AppSemanticColors.of(context)
-                                      .success
-                                      .withValues(alpha: 0.15),
-                                  child: Icon(
-                                    Icons.night_shelter_rounded,
-                                    color: AppSemanticColors.of(context)
-                                        .success,
-                                  ),
-                                ),
-                                title: Text(
-                                  s.name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  '${s.status} • $capacityStr'
-                                  '${distKm != null ? ' • ${distKm.toStringAsFixed(1)} km' : ''}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                                ),
-                                trailing: IconButton(
-                                  icon: Icon(
-                                    Icons.directions_rounded,
-                                    color: cs.primary,
-                                  ),
-                                  tooltip: 'Route to Shelter',
-                                  onPressed: () {
-                                    Navigator.pop(ctx);
-                                    _drawRoute(
-                                      LatLng(s.lat, s.lng),
-                                      destinationName: s.name,
-                                    );
-                                  },
-                                ),
-                                onTap: () {
-                                  Navigator.pop(ctx);
-                                  _moveCamera(LatLng(s.lat, s.lng), 16);
-                                  _onPoiTapped(s);
-                                },
-                              ),
-                            );
-                          },
-                        ),
-                ),
-              ],
+      builder: (_) => _FacilityDirectorySheet(
+        facilities: state.facilities,
+        userPosition: _currentPosition != null
+            ? LatLng(_currentPosition!.latitude, _currentPosition!.longitude)
+            : null,
+        onSelectFacility: (fac) {
+          if (fac.lat != null && fac.lng != null) {
+            _moveCamera(LatLng(fac.lat!, fac.lng!), 16);
+          }
+          _onFacilityTapped(fac);
+        },
+        onRouteFacility: (fac) {
+          if (fac.lat != null && fac.lng != null) {
+            _drawRoute(
+              LatLng(fac.lat!, fac.lng!),
+              destinationName: fac.name,
             );
-          },
-        );
-      },
+          }
+        },
+        facilityColor: _facilityColor,
+        facilityIcon: _facilityIcon,
+      ),
     );
   }
 
   Future<void> _refreshMapData() async {
     final messenger = ScaffoldMessenger.of(context);
     final cubit = context.read<MapDataCubit>();
-    await cubit.refresh();
+    await cubit.refresh(
+      lat: _currentPosition?.latitude,
+      lng: _currentPosition?.longitude,
+    );
     if (!mounted) return;
     final error = cubit.state.error;
     if (error != null) {
@@ -1224,39 +1337,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
         _exitNavigation();
       }
     }
-  }
-
-  /// Finds the nearest active shelter (great-circle distance) and routes to it.
-  Future<void> _routeToNearestShelter(MapDataState state) async {
-    if (_currentPosition == null) return;
-    final origin = LatLng(
-      _currentPosition!.latitude,
-      _currentPosition!.longitude,
-    );
-
-    final shelters = state.pois
-        .where((p) => _layerKeyForCategory(p.category) == 'Shelter')
-        .toList();
-
-    if (shelters.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No shelters available to route to.')),
-      );
-      return;
-    }
-
-    const distance = Distance();
-    shelters.sort((a, b) {
-      final da = distance.as(LengthUnit.Meter, origin, LatLng(a.lat, a.lng));
-      final db = distance.as(LengthUnit.Meter, origin, LatLng(b.lat, b.lng));
-      return da.compareTo(db);
-    });
-
-    final nearest = shelters.first;
-    await _drawRoute(
-      LatLng(nearest.lat, nearest.lng),
-      destinationName: nearest.name,
-    );
   }
 
   /// Straight dashed guide fallback when road routing is unavailable.
@@ -1633,27 +1713,31 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
+                      // AI-recommended evacuation route (primary blue). This
+                      // replaces the old separate "Nearest Shelter" direct-go
+                      // button — picking a recommended destination draws the
+                      // real road route just like the old button did.
                       _CollapsibleFab(
-                        heroTag: 'map_route_fab',
+                        heroTag: 'map_evac_ai_fab',
                         collapsed: _fabsCollapsed,
                         color: cs.primary,
                         foreground: cs.onPrimary,
-                        icon: Icons.navigation_rounded,
-                        label: 'Nearest Shelter',
-                        busy: _isRouting,
-                        onPressed: _isRouting
+                        icon: Icons.route_rounded,
+                        label: 'AI Evac Route',
+                        busy: state.isLoading || _isRouting,
+                        onPressed: (state.isLoading || _isRouting)
                             ? null
-                            : () => _routeToNearestShelter(state),
+                            : () => _openEvacuationRoutePlanner(state),
                       ),
                       const SizedBox(height: 10),
                       _CollapsibleFab(
-                        heroTag: 'map_shelters_fab',
+                        heroTag: 'map_facilities_fab',
                         collapsed: _fabsCollapsed,
                         color: AppSemanticColors.of(context).success,
                         foreground: Colors.white,
-                        icon: Icons.night_shelter_rounded,
-                        label: 'Shelters',
-                        onPressed: () => _openShelterDirectory(state),
+                        icon: Icons.medical_services_rounded,
+                        label: 'Facilities',
+                        onPressed: () => _openFacilityDirectory(state),
                       ),
                       const SizedBox(height: 10),
                       FloatingActionButton.small(
@@ -2113,6 +2197,70 @@ class _PinPainter extends CustomPainter {
       oldDelegate.color != color;
 }
 
+/// A labeled facility map pin: larger colored pin head with icon + white
+/// category label badge below. Much more readable than a plain icon pin.
+class _FacilityPin extends StatelessWidget {
+  const _FacilityPin({
+    required this.color,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final Color color;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Pin head — slightly larger than a standard _MapPin.
+          SizedBox(
+            width: 44,
+            height: 52,
+            child: CustomPaint(
+              painter: _PinPainter(color),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Icon(icon, color: Colors.white, size: 20),
+              ),
+            ),
+          ),
+          // Label badge below the pin tip.
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(6),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.3),
+                  blurRadius: 4,
+                  offset: const Offset(0, 1),
+                ),
+              ],
+            ),
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 8,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.2,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// A FAB that shows a label initially then animates down to an icon-only
 /// button, so long labels (e.g. "Nearest Shelter") don't crowd the edge.
 class _CollapsibleFab extends StatelessWidget {
@@ -2252,3 +2400,731 @@ class _CurrentLocationDot extends StatelessWidget {
     );
   }
 }
+
+/// Picker sheet for the "View AI-Recommended Evacuation Route" flow: lists the
+/// AI-generated routes (from the service) so the citizen can accept a suggested
+/// destination / route.
+class _EvacRoutePlannerSheet extends StatelessWidget {
+  const _EvacRoutePlannerSheet({required this.routes, required this.onSelect});
+
+  final List<EvacuationRoute> routes;
+  final void Function(EvacuationRoute) onSelect;
+
+  Color _safetyColor(BuildContext context, String? level) {
+    final cs = Theme.of(context).colorScheme;
+    final sem = AppSemanticColors.of(context);
+    switch (level?.toLowerCase().trim()) {
+      case 'safe':
+        return sem.success;
+      case 'avoid':
+        return cs.error;
+      default:
+        return sem.warning;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    // The best (recommended) route is the first one the service returns.
+    final best = routes.first;
+
+    return DraggableScrollableSheet(
+      initialChildSize: 0.55,
+      minChildSize: 0.35,
+      maxChildSize: 0.9,
+      expand: false,
+      builder: (_, scrollController) {
+        return Column(
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(top: 12, bottom: 12),
+                decoration: BoxDecoration(
+                  color: cs.onSurfaceVariant.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Icon(Icons.auto_awesome_rounded, color: cs.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'AI-Recommended Evacuation Routes',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  best.generatedAt != null
+                      ? 'Based on current conditions · updated ${_relative(best.generatedAt!)}'
+                      : 'Based on current conditions',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView.separated(
+                controller: scrollController,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                itemCount: routes.length,
+                separatorBuilder: (_, index) => const SizedBox(height: 10),
+                itemBuilder: (context, index) {
+                  final r = routes[index];
+                  final color = _safetyColor(context, r.safetyLevel);
+                  final isBest = index == 0;
+                  return Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(
+                        color: isBest
+                            ? cs.primary
+                            : cs.outlineVariant.withValues(alpha: 0.5),
+                        width: isBest ? 1.5 : 1,
+                      ),
+                    ),
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: color.withValues(alpha: 0.15),
+                        child: Icon(Icons.route_rounded, color: color),
+                      ),
+                      title: Text(
+                        r.destinationName ?? r.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        [
+                          if (isBest) 'Recommended',
+                          if (r.safetyLevel != null) r.safetyLevel!,
+                          if (r.distanceKm != null)
+                            '${r.distanceKm!.toStringAsFixed(1)} km',
+                          if (r.etaMinutes != null) '${r.etaMinutes} min',
+                        ].join(' · '),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => onSelect(r),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  String _relative(DateTime ts) {
+    final diff = DateTime.now().difference(ts);
+    if (diff.inSeconds < 60) return 'just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+    if (diff.inHours < 24) return '${diff.inHours} h ago';
+    return '${ts.day}/${ts.month}';
+  }
+}
+
+/// Rich, scrollable detail sheet for an OpenStreetMap public emergency facility.
+///
+/// Displays category, name, address, phone number (with one-tap dial),
+/// opening hours, website, distance from user, and a "Get Directions" action.
+class _FacilityDetailSheet extends StatelessWidget {
+  const _FacilityDetailSheet({
+    required this.fac,
+    required this.color,
+    required this.icon,
+    this.userPosition,
+    this.onDirections,
+  });
+
+  final NearbyContact fac;
+  final Color color;
+  final IconData icon;
+  final LatLng? userPosition;
+  final VoidCallback? onDirections;
+
+  double? get _distanceKm {
+    if (userPosition == null || fac.lat == null || fac.lng == null) return null;
+    final distMeters = Geolocator.distanceBetween(
+      userPosition!.latitude,
+      userPosition!.longitude,
+      fac.lat!,
+      fac.lng!,
+    );
+    return distMeters / 1000.0;
+  }
+
+  Future<void> _callPhone(BuildContext context, String phone) async {
+    final sanitized = phone.replaceAll(RegExp(r'[^\d+]'), '');
+    final uri = Uri.parse('tel:$sanitized');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    } else if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not dial $phone')),
+      );
+    }
+  }
+
+  Future<void> _openWebsite(BuildContext context, String url) async {
+    var raw = url.trim();
+    if (!raw.startsWith('http://') && !raw.startsWith('https://')) {
+      raw = 'https://$raw';
+    }
+    final uri = Uri.tryParse(raw);
+    if (uri != null && await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open $url')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final dist = _distanceKm;
+
+    return DraggableScrollableSheet(
+      initialChildSize: 0.55,
+      minChildSize: 0.35,
+      maxChildSize: 0.88,
+      expand: false,
+      builder: (_, scrollController) {
+        return SafeArea(
+          child: Column(
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(top: 12, bottom: 12),
+                  decoration: BoxDecoration(
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  controller: scrollController,
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                  children: [
+                    // Header with Category Chip & Live OSM badge
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(icon, color: color, size: 28),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: color.withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      fac.category.toUpperCase(),
+                                      style: TextStyle(
+                                        color: color,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.5,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: cs.surfaceContainerHighest,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.public_rounded,
+                                          size: 11,
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          'OpenStreetMap',
+                                          style: TextStyle(
+                                            color: cs.onSurfaceVariant,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                fac.name.isNotEmpty
+                                    ? fac.name
+                                    : 'Public Facility',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    const Divider(height: 1),
+                    const SizedBox(height: 16),
+
+                    // Address / Place
+                    if (fac.place.isNotEmpty)
+                      _detailTile(
+                        context,
+                        icon: Icons.location_on_rounded,
+                        label: 'Address / Location',
+                        value: fac.place,
+                      ),
+
+                    // Distance (if available)
+                    if (dist != null)
+                      _detailTile(
+                        context,
+                        icon: Icons.near_me_rounded,
+                        label: 'Distance from you',
+                        value: '${dist.toStringAsFixed(1)} km away',
+                      ),
+
+                    // Phone Number
+                    if (fac.phoneNumber.isNotEmpty)
+                      _detailTile(
+                        context,
+                        icon: Icons.phone_rounded,
+                        label: 'Contact Number',
+                        value: fac.phoneNumber,
+                        action: IconButton.filledTonal(
+                          icon: const Icon(Icons.call_rounded, size: 18),
+                          tooltip: 'Call',
+                          onPressed: () => _callPhone(context, fac.phoneNumber),
+                        ),
+                      ),
+
+                    // Opening Hours
+                    if (fac.openingHours != null &&
+                        fac.openingHours!.isNotEmpty)
+                      _detailTile(
+                        context,
+                        icon: Icons.access_time_rounded,
+                        label: 'Opening Hours',
+                        value: fac.openingHours!,
+                      ),
+
+                    // Website
+                    if (fac.website != null && fac.website!.isNotEmpty)
+                      _detailTile(
+                        context,
+                        icon: Icons.language_rounded,
+                        label: 'Website',
+                        value: fac.website!,
+                        action: IconButton.filledTonal(
+                          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                          tooltip: 'Visit Website',
+                          onPressed: () => _openWebsite(context, fac.website!),
+                        ),
+                      ),
+
+                    const SizedBox(height: 16),
+
+                    // Get Directions Button
+                    if (onDirections != null)
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: onDirections,
+                          icon: const Icon(Icons.directions_rounded),
+                          label: const Text(
+                            'Get Directions',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: color,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _detailTile(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required String value,
+    Widget? action,
+  }) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, size: 18, color: cs.primary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: cs.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ?action,
+        ],
+      ),
+    );
+  }
+}
+
+/// A scrollable directory sheet of nearby public facilities grouped by category
+/// with horizontal filter chips to easily drill into Shelters, Hospitals,
+/// Clinics, Fire Stations, Police, and Pharmacies.
+class _FacilityDirectorySheet extends StatefulWidget {
+  const _FacilityDirectorySheet({
+    required this.facilities,
+    required this.userPosition,
+    required this.onSelectFacility,
+    required this.onRouteFacility,
+    required this.facilityColor,
+    required this.facilityIcon,
+  });
+
+  final List<NearbyContact> facilities;
+  final LatLng? userPosition;
+  final void Function(NearbyContact) onSelectFacility;
+  final void Function(NearbyContact) onRouteFacility;
+  final Color Function(String) facilityColor;
+  final IconData Function(String) facilityIcon;
+
+  @override
+  State<_FacilityDirectorySheet> createState() =>
+      _FacilityDirectorySheetState();
+}
+
+class _FacilityDirectorySheetState extends State<_FacilityDirectorySheet> {
+  String _selectedCategory = 'All';
+
+  List<String> get _categories {
+    final cats = <String>{'All'};
+    // Custom display order: Shelter first, then Hospital, Clinic, Fire & Rescue, Police, Pharmacy
+    const preferredOrder = [
+      'Shelter',
+      'Hospital',
+      'Clinic',
+      'Fire & Rescue',
+      'Police',
+      'Pharmacy',
+    ];
+    for (final cat in preferredOrder) {
+      if (widget.facilities.any((f) => f.category.toLowerCase() == cat.toLowerCase())) {
+        cats.add(cat);
+      }
+    }
+    for (final f in widget.facilities) {
+      if (f.category.isNotEmpty && !cats.contains(f.category)) {
+        cats.add(f.category);
+      }
+    }
+    return cats.toList();
+  }
+
+  List<NearbyContact> get _filteredFacilities {
+    if (_selectedCategory == 'All') return widget.facilities;
+    return widget.facilities
+        .where((f) =>
+            f.category.toLowerCase() == _selectedCategory.toLowerCase())
+        .toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final categories = _categories;
+    final filtered = _filteredFacilities;
+    final totalCount = widget.facilities.length;
+
+    return DraggableScrollableSheet(
+      initialChildSize: 0.65,
+      minChildSize: 0.35,
+      maxChildSize: 0.94,
+      expand: false,
+      builder: (_, scrollController) {
+        return Column(
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(top: 12, bottom: 12),
+                decoration: BoxDecoration(
+                  color: cs.onSurfaceVariant.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+              child: Row(
+                children: [
+                  Icon(Icons.medical_services_rounded, color: cs.primary),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Nearby Facilities',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.primaryContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '$totalCount Found',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: cs.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            // Horizontal Category Filter Chips
+            SizedBox(
+              height: 40,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: categories.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final cat = categories[index];
+                  final isSelected = _selectedCategory == cat;
+                  final count = cat == 'All'
+                      ? totalCount
+                      : (widget.facilities
+                              .where((f) =>
+                                  f.category.toLowerCase() ==
+                                  cat.toLowerCase())
+                              .length);
+                  return FilterChip(
+                    label: Text('$cat ($count)'),
+                    selected: isSelected,
+                    onSelected: (_) {
+                      setState(() {
+                        _selectedCategory = cat;
+                      });
+                    },
+                    selectedColor: cs.primaryContainer,
+                    labelStyle: TextStyle(
+                      fontSize: 12,
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      color: isSelected
+                          ? cs.onPrimaryContainer
+                          : cs.onSurfaceVariant,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Divider(height: 1),
+            Expanded(
+              child: filtered.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.location_searching_rounded,
+                            size: 48,
+                            color: cs.onSurfaceVariant.withValues(alpha: 0.4),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'No facilities found in this category nearby.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: cs.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.builder(
+                      controller: scrollController,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      itemCount: filtered.length,
+                      itemBuilder: (context, index) {
+                        final fac = filtered[index];
+                        final color = widget.facilityColor(fac.category);
+                        final icon = widget.facilityIcon(fac.category);
+
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Card(
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              side: BorderSide(
+                                color: color.withValues(alpha: 0.25),
+                              ),
+                            ),
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: color.withValues(alpha: 0.12),
+                                child: Icon(icon, color: color),
+                              ),
+                              title: Text(
+                                fac.name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              subtitle: Text(
+                                [
+                                  fac.category,
+                                  if (fac.distanceKm != null)
+                                    '${fac.distanceKm!.toStringAsFixed(1)} km away',
+                                  if (fac.place.isNotEmpty) fac.place,
+                                ].join(' · '),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: fac.lat != null && fac.lng != null
+                                  ? IconButton(
+                                      icon: Icon(
+                                        Icons.directions_rounded,
+                                        color: color,
+                                      ),
+                                      tooltip: 'Get Directions',
+                                      onPressed: () {
+                                        Navigator.pop(context);
+                                        widget.onRouteFacility(fac);
+                                      },
+                                    )
+                                  : null,
+                              onTap: () {
+                                Navigator.pop(context);
+                                widget.onSelectFacility(fac);
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+

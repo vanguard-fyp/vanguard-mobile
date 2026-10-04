@@ -19,7 +19,8 @@ class VoiceCallCubit extends Cubit<VoiceCallState> {
       await _service.initialize(appId);
       await _service.joinChannel(token, channelName, uid);
 
-      emit(state.copyWith(isInCall: true));
+      // Mic is unmuted by default after join — reflect that in state.
+      // emit(state.copyWith(isInCall: true, isSpeaking: true));
       _startTimer();
     } catch (e) {
       emit(state.copyWith(error: e.toString()));

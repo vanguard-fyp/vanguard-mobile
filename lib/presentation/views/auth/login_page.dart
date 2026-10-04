@@ -93,25 +93,60 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
       context.go('/home');
     } on ForceMfaException catch (e) {
       if (!mounted) return;
-      // Redirect to MFA verification page
       context.read<AuthCubit>().setMfaFactor(e.factorId);
       context.go('/mfa-verify');
     } catch (e) {
-      if (mounted) showCustomSnackbar(context, e.toString(), isError: true);
+      if (!mounted) return;
+      showCustomSnackbar(context, _friendlyAuthError(e), isError: true);
     }
   }
 
   Future<void> _googleSignIn() async {
     try {
-      final user = await context.read<AuthCubit>().signInWithGoogle();
+      final user = await context.read<AuthCubit>().signInWithGoogle(isSignUp: false);
       if (!mounted) return;
-      // New Google users complete their safety profile (medical + emergency
-      // contact) before landing on the home screen.
-      final name = Uri.encodeQueryComponent(user?.displayName ?? '');
-      context.go('/complete-profile?name=$name');
+      if (user == null) return; // user cancelled — no message needed
+
+      showCustomSnackbar(context, 'Login successful!', isError: false);
+      context.go('/home');
     } catch (e) {
-      if (mounted) showCustomSnackbar(context, e.toString(), isError: true);
+      if (!mounted) return;
+      showCustomSnackbar(context, _friendlyAuthError(e), isError: true);
     }
+  }
+
+  /// Converts raw exception messages into short, user-facing strings.
+  /// Never exposes HTTP status codes, stack traces, or Supabase internals.
+  static String _friendlyAuthError(Object e) {
+    final raw = e.toString().toLowerCase();
+    if (raw.contains('no vanguard account found') ||
+        raw.contains('please sign up first') ||
+        raw.contains('no account found')) {
+      return 'No account found for this Google account. Please sign up first.';
+    }
+    if (raw.contains('invalid login') ||
+        raw.contains('invalid credentials') ||
+        raw.contains('wrong password') ||
+        raw.contains('user not found')) {
+      return 'Incorrect email or password. Please try again.';
+    }
+    if (raw.contains('email not confirmed')) {
+      return 'Please confirm your email address before signing in.';
+    }
+    if (raw.contains('too many requests') || raw.contains('rate limit')) {
+      return 'Too many attempts. Please wait a moment and try again.';
+    }
+    if (raw.contains('network') ||
+        raw.contains('socket') ||
+        raw.contains('connection')) {
+      return 'No internet connection. Please check your network and try again.';
+    }
+    if (raw.contains('google sign-in')) {
+      // Already a clean message from auth_service
+      return e.toString().replaceFirst('Exception: ', '');
+    }
+    // Generic fallback — no raw details exposed
+    return 'Something went wrong. Please try again.';
   }
 
   @override
@@ -226,36 +261,35 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                         }
                         return null;
                       },
-                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     ),
 
-                    const SizedBox(height: 5),
+                    // const SizedBox(height: 5),
 
                     // Forgot Password
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () => context.go('/forgot-password'),
-                        // () async {
-                        //   final email = _emailController.text.trim();
-                        //   if (email.isEmpty) {
-                        //     showCustomSnackbar(
-                        //       context,
-                        //       "Please enter your email",
-                        //       isError: true,
-                        //     );
-                        //     return;
-                        //   }
+                    // Align(
+                    //   alignment: Alignment.centerRight,
+                    //   child: TextButton(
+                    //     onPressed: () => context.go('/forgot-password'),
+                    //     // () async {
+                    //     //   final email = _emailController.text.trim();
+                    //     //   if (email.isEmpty) {
+                    //     //     showCustomSnackbar(
+                    //     //       context,
+                    //     //       "Please enter your email",
+                    //     //       isError: true,
+                    //     //     );
+                    //     //     return;
+                    //     //   }
 
-                        //   // TODO: SETUP FORGOT PASSWORD FUNCTION
-                        // },
-                        child: Text(
-                          "Forgot Password?",
-                          style: TextStyle(color: theme.onSurface),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
+                    //     //   // TODO: SETUP FORGOT PASSWORD FUNCTION
+                    //     // },
+                    //     child: Text(
+                    //       "Forgot Password?",
+                    //       style: TextStyle(color: theme.onSurface),
+                    //     ),
+                    //   ),
+                    // ),
+                    const SizedBox(height: 15),
 
                     // Sign In
                     PrimaryButton(

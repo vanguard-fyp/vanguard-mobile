@@ -14,22 +14,18 @@ class MatchingService implements IMatchingService {
   RealtimeChannel? _matchChannel;
   RealtimeChannel? _roomStatusChannel;
 
-  Future<String> getAgoraToken(String channelName, int uid) async {
+  /// Fetches an Agora RTC token for [channelName]/[uid]. Returns null for
+  /// certificate-less Agora projects (which don't require a token).
+  Future<String?> getAgoraToken(String channelName, int uid) async {
     final response = await _supabase.functions.invoke(
       'gen-agora-tokens',
       body: {'channelName': channelName, 'uid': uid},
     );
-
-    if (response.status == 500) {
-      throw Exception(response.toString());
+    final data = response.data;
+    if (data is Map && data['token'] != null) {
+      return data['token'].toString();
     }
-
-    if (response.data == null) {
-      throw Exception('No data returned from function');
-    }
-
-    final data = response.data as Map<String, dynamic>;
-    return data['token'];
+    return null; // token-less join (testing mode)
   }
 
   @override
@@ -44,19 +40,26 @@ class MatchingService implements IMatchingService {
       'last_active': DateTime.now().toIso8601String(),
     });
 
-    // Listen for matches
+    // Listen for matches (realtime) — this is how a match arrives when a
+    // counterpart shows up after we've already joined the queue.
     _listenForMatch(userID);
 
-    // Call matching function
-    final response = await _supabase.functions.invoke(
-      'match-users',
-      body: {'user_id': userID, 'role': role},
-    );
-
-    final data = response.data as Map<String, dynamic>;
-
-    if (data['matched'] == true) {
-      await _handleMatchedRoom(data['room']);
+    // Ask the matcher for an immediate pairing. A missing/failed function or a
+    // "not matched" result is NOT an error: we simply stay queued and let the
+    // realtime listener / AI-fallback timer resolve it.
+    try {
+      final response = await _supabase.functions.invoke(
+        'match-users',
+        body: {'user_id': userID, 'role': role},
+      );
+      final data = response.data;
+      if (data is Map && data['matched'] == true && data['room'] != null) {
+        await _handleMatchedRoom(
+          Map<String, dynamic>.from(data['room'] as Map),
+        );
+      }
+    } catch (_) {
+      // No immediate match / function unavailable — remain in the queue.
     }
   }
 
@@ -69,13 +72,14 @@ class MatchingService implements IMatchingService {
     final uid = room.getCurrentUserUid(currentUserId);
 
     try {
-      // Fetch token for Agora
-      final token = await getAgoraToken(room.roomId, uid);
-      room.agoraToken = token;
-      _matchController.add(room);
-    } catch (e) {
-      _matchController.addError('Failed to get voice token: $e');
+      // Fetch token for Agora (may be null for certificate-less projects).
+      room.agoraToken = await getAgoraToken(room.roomId, uid);
+    } catch (_) {
+      // Token fetch failed — still surface the room so the call can attempt a
+      // token-less join rather than dropping the user.
+      room.agoraToken = null;
     }
+    _matchController.add(room);
   }
 
   @override
@@ -90,6 +94,8 @@ class MatchingService implements IMatchingService {
           'helper_id': dotenv.env['FLUTTER_AI_UID'],
           'status': 'active',
           'is_ai': true,
+          // refine-schema columns: requester_agora_uid / helper_agora_uid
+          'requester_agora_uid': 1,
           'created_at': DateTime.now().toIso8601String(),
         })
         .select()

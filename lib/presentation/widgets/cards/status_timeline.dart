@@ -28,6 +28,8 @@ Color statusColor(BuildContext context, String status) {
   final cs = Theme.of(context).colorScheme;
   final sem = AppSemanticColors.of(context);
   switch (status.toLowerCase().trim()) {
+    case 'verified':
+      return const Color(0xFF2563EB); // Royal Blue
     case 'active':
       return sem.warning;
     case 'responding':
