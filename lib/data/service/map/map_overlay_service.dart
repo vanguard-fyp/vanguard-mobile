@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:vanguard_mobile/core/config/app_config.dart';
 import 'package:vanguard_mobile/data/model/map/affected_area.dart';
 import 'package:vanguard_mobile/data/model/map/evacuation_route.dart';
@@ -9,8 +10,8 @@ import 'package:vanguard_mobile/data/service/interface/map/i_map_overlay_service
 /// Real backend implementation of [IMapOverlayService].
 ///
 /// Map overlays (affected areas + AI evacuation routes) are served by the
-/// Vanguard API. On any failure the methods return an empty list so the core
-/// map still renders — no mock data is used.
+/// Vanguard API. Failures are thrown (never replaced with sample data) so the
+/// map can tell the user the layer is unavailable.
 class MapOverlayService implements IMapOverlayService {
   MapOverlayService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -25,19 +26,11 @@ class MapOverlayService implements IMapOverlayService {
 
   @override
   Future<List<AffectedArea>> fetchAffectedAreas() async {
-    try {
-      if (_base.isNotEmpty) {
-        final decoded = await _getJson('/incidents/affected-areas', null);
-        final list = _extractList(decoded, 'areas')
-            .whereType<Map>()
-            .map((e) => AffectedArea.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
-        if (list.isNotEmpty) return list;
-      }
-    } catch (_) {
-      // Degrade to fallback so the map retains full visual overlays.
-    }
-    return _fallbackAffectedAreas();
+    final decoded = await _getJson('/incidents/affected-areas', null);
+    return _extractList(decoded, 'areas')
+        .whereType<Map>()
+        .map((e) => AffectedArea.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
   }
 
   @override
@@ -45,119 +38,64 @@ class MapOverlayService implements IMapOverlayService {
     double? lat,
     double? lng,
   }) async {
+    final params = (lat != null && lng != null)
+        ? {'lat': lat.toString(), 'lng': lng.toString()}
+        : null;
+    final decoded = await _getJson('/incidents/evacuation-routes', params);
+    return _extractList(decoded, 'routes')
+        .whereType<Map>()
+        .map((e) => EvacuationRoute.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  @override
+  Future<List<EvacuationRoute>> planEvacuation({
+    required double lat,
+    required double lng,
+    String need = 'shelter',
+  }) async {
+    final headers = Map<String, String>.from(_jsonHeaders);
     try {
-      if (_base.isNotEmpty) {
-        final params = (lat != null && lng != null)
-            ? {'lat': lat.toString(), 'lng': lng.toString()}
-            : null;
-        final decoded = await _getJson('/incidents/evacuation-routes', params);
-        final list = _extractList(decoded, 'routes')
-            .whereType<Map>()
-            .map((e) => EvacuationRoute.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
-        if (list.isNotEmpty) return list;
+      final token = Supabase.instance.client.auth.currentSession?.accessToken;
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
       }
     } catch (_) {
-      // Degrade to fallback.
+      // Supabase not initialized — proceed without auth header.
     }
-    return _fallbackEvacuationRoutes(lat: lat, lng: lng);
-  }
 
-  List<AffectedArea> _fallbackAffectedAreas() {
-    return const [
-      AffectedArea(
-        id: 'aa1',
-        name: 'Shah Alam Flood Inundation Zone',
-        disasterType: 'Flood',
-        severity: 'High',
-        polygon: [
-          AreaPoint(lat: 3.088, lng: 101.512),
-          AreaPoint(lat: 3.088, lng: 101.548),
-          AreaPoint(lat: 3.058, lng: 101.548),
-          AreaPoint(lat: 3.058, lng: 101.512),
-        ],
-        description:
-            'Rising river levels have inundated low-lying residential areas. Several roads impassable.',
-        affectedPopulation: 4200,
-      ),
-      AffectedArea(
-        id: 'aa2',
-        name: 'Hulu Langat Landslide Risk Perimeter',
-        disasterType: 'Landslide',
-        severity: 'Critical',
-        centerLat: 3.1550,
-        centerLng: 101.8100,
-        radiusMeters: 2500,
-        description:
-            'Saturated hill slopes with active soil movement. Evacuation strongly advised for hillside homes.',
-        affectedPopulation: 800,
-      ),
-      AffectedArea(
-        id: 'aa3',
-        name: 'Klang Coastal Surge & Storm Watch',
-        disasterType: 'Severe Storm',
-        severity: 'Medium',
-        centerLat: 3.0440,
-        centerLng: 101.4450,
-        radiusMeters: 4000,
-        description: 'Strong winds and coastal surge expected through evening.',
-        affectedPopulation: 15000,
-      ),
-      AffectedArea(
-        id: 'aa4',
-        name: 'Petaling Jaya Flash Flood Zone',
-        disasterType: 'Flash Flood',
-        severity: 'High',
-        centerLat: 3.1073,
-        centerLng: 101.6400,
-        radiusMeters: 1800,
-        description: 'High surface runoff along Federal Highway corridors.',
-        affectedPopulation: 6500,
-      ),
-    ];
-  }
+    // Finding nearby places, routing to several of them and the AI
+    // explanation can take a while, so allow a longer wait than overlay reads.
+    final response = await _client
+        .post(
+          Uri.parse('$_base/agents/evacuation/route'),
+          headers: headers,
+          body: jsonEncode({
+            'origin': {'lat': lat, 'lng': lng},
+            'need': need,
+            'persist': false,
+          }),
+        )
+        .timeout(const Duration(seconds: 60));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('Evacuation planner HTTP ${response.statusCode}');
+    }
 
-  List<EvacuationRoute> _fallbackEvacuationRoutes({double? lat, double? lng}) {
-    final originLat = lat ?? 3.0738;
-    final originLng = lng ?? 101.5183;
-    final now = DateTime.now();
-
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) throw Exception('Unexpected planner response');
+    // A structured "no reachable destination" answer is a real result: [].
+    if (decoded['error'] != null) return const [];
+    final recommendation = decoded['recommendation'] as String?;
+    final options = (decoded['options'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
     return [
-      EvacuationRoute(
-        id: 'er1',
-        name: 'To PPS Dewan Serbaguna Shah Alam',
-        destinationName: 'PPS Dewan Serbaguna MBSA',
-        distanceKm: 3.4,
-        etaMinutes: 10,
-        safetyLevel: 'Safe',
-        recommendation:
-            'Recommended AI Route: Avoids flooded stretches of Persiaran Kayangan and routes via higher ground.',
-        generatedAt: now.subtract(const Duration(minutes: 5)),
-        points: [
-          RoutePoint(lat: originLat, lng: originLng),
-          RoutePoint(lat: originLat + 0.0055, lng: originLng + 0.0045),
-          RoutePoint(lat: originLat + 0.0118, lng: originLng + 0.0138),
-          RoutePoint(lat: 3.0851, lng: 101.5321),
-        ],
-      ),
-      EvacuationRoute(
-        id: 'er2',
-        name: 'To Hospital Shah Alam (Emergency Care)',
-        destinationName: 'Hospital Shah Alam',
-        distanceKm: 5.1,
-        etaMinutes: 15,
-        safetyLevel: 'Safe',
-        recommendation:
-            'Direct medical evacuation corridor with dedicated emergency lane access.',
-        generatedAt: now.subtract(const Duration(minutes: 5)),
-        points: [
-          RoutePoint(lat: originLat, lng: originLng),
-          RoutePoint(lat: originLat - 0.0035, lng: originLng - 0.0080),
-          RoutePoint(lat: originLat - 0.0055, lng: originLng - 0.0130),
-          RoutePoint(lat: 3.0705, lng: 101.4900),
-        ],
-      ),
-    ];
+      for (var i = 0; i < options.length; i++)
+        EvacuationRoute.fromAgentOption(
+          Map<String, dynamic>.from(options[i]),
+          recommendation: i == 0 ? recommendation : null,
+        ),
+    ].where((r) => r.points.length >= 2).toList();
   }
 
   Future<dynamic> _getJson(String path, Map<String, String>? params) async {

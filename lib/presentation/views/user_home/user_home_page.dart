@@ -40,7 +40,11 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       pos =
           await Geolocator.getLastKnownPosition() ??
-          await Geolocator.getCurrentPosition();
+          await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              timeLimit: Duration(seconds: 8),
+            ),
+          );
     } catch (_) {
       pos = null;
     }

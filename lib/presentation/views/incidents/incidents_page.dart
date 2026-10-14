@@ -72,29 +72,66 @@ class _IncidentsPageState extends State<IncidentsPage>
     return user?.email ?? 'anonymous';
   }
 
+  /// A fresh GPS fix, capped so a slow fix (indoors, emulator) never holds up
+  /// the page. Null when location is off or no fix arrives in time.
   Future<Position?> _bestEffortPosition() async {
     try {
-      return await Geolocator.getCurrentPosition();
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          timeLimit: Duration(seconds: 8),
+        ),
+      );
     } catch (_) {
       return null;
     }
   }
 
+  Future<Position?> _lastKnownPosition() async {
+    try {
+      return await Geolocator.getLastKnownPosition();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Loads everything straight away with the last known position (instant),
+  /// then refines distance ordering and the local insight once a fresh fix
+  /// arrives, instead of waiting for GPS before fetching anything.
   Future<void> _initialLoad() async {
-    final pos = await _bestEffortPosition();
+    final last = await _lastKnownPosition();
     if (!mounted) return;
-    _position = pos;
-    context.read<IncidentFeedCubit>().loadFeed(pos);
+    _position = last;
+    final feed = context.read<IncidentFeedCubit>();
+    final insights = context.read<InsightCubit>();
+    final feedLoad = feed.loadFeed(last);
     context.read<MyReportsCubit>().loadMyReports(_reporterContact());
-    context.read<InsightCubit>().loadLocal(
-      lat: pos?.latitude,
-      lng: pos?.longitude,
-    );
-    context.read<InsightCubit>().loadGlobal();
+    insights.loadGlobal();
+
+    final fresh = await _bestEffortPosition();
+    if (!mounted) return;
+    final pos = fresh ?? last;
+    _position = pos;
+    insights.loadLocal(lat: pos?.latitude, lng: pos?.longitude);
+    // Re-sort only when the fresh fix is new information (no earlier fix, or
+    // the user has moved more than 200 m since it).
+    final moved =
+        fresh != null &&
+        (last == null ||
+            Geolocator.distanceBetween(
+                  last.latitude,
+                  last.longitude,
+                  fresh.latitude,
+                  fresh.longitude,
+                ) >
+                200);
+    if (moved) {
+      await feedLoad;
+      feed.updatePosition(fresh);
+    }
   }
 
   Future<void> _refreshFeed() async {
-    final pos = await _bestEffortPosition();
+    final pos = await _bestEffortPosition() ?? _position;
     if (!mounted) return;
     _position = pos;
     await context.read<IncidentFeedCubit>().loadFeed(pos);
@@ -420,9 +457,9 @@ class _ScopeViewState extends State<_ScopeView>
                     children: [
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.local_fire_department_rounded,
-                            color: Color(0xFFEF4444),
+                            color: Theme.of(context).colorScheme.error,
                             size: 16,
                           ),
                           const SizedBox(width: 4),
@@ -684,8 +721,8 @@ class _ScopeViewState extends State<_ScopeView>
                   top: -6,
                   child: Container(
                     padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFEF4444),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.error,
                       shape: BoxShape.circle,
                     ),
                     child: Text(
@@ -1134,31 +1171,26 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final critical = Theme.of(context).colorScheme.error;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFEF4444).withValues(alpha: 0.1),
+        color: critical.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: const Color(0xFFEF4444).withValues(alpha: 0.25),
-        ),
+        border: Border.all(color: critical.withValues(alpha: 0.22)),
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.cloud_off_rounded,
-            size: 16,
-            color: Color(0xFFDC2626),
-          ),
+          Icon(Icons.cloud_off_rounded, size: 16, color: critical),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFFDC2626),
+                color: critical,
               ),
             ),
           ),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
@@ -673,7 +674,7 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
             TextSpan(
               text: ' *',
               style: TextStyle(
-                color: Color(0xFFDC2626),
+                color: AppColors.criticalBrick,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -932,7 +933,7 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
           const SizedBox(height: 6),
           const Text(
             'A location is required to submit a report.',
-            style: TextStyle(fontSize: 12, color: Color(0xFFDC2626)),
+            style: TextStyle(fontSize: 12, color: AppColors.criticalBrick),
           ),
         ],
       ],
@@ -1008,14 +1009,14 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
           const SizedBox(height: 8),
           const _InlineError(
             message: 'A video exceeded 50 MB and was skipped.',
-            color: Color(0xFFDC2626),
+            color: AppColors.criticalBrick,
           ),
         ],
         if (state.failedUploads.isNotEmpty) ...[
           const SizedBox(height: 8),
           const _InlineError(
             message: 'Some attachments failed to upload. Remove or retry.',
-            color: Color(0xFFDC2626),
+            color: AppColors.criticalBrick,
           ),
         ],
       ],
@@ -1153,7 +1154,7 @@ class _MediaThumb extends StatelessWidget {
             color: palette.surfaceAlt,
             borderRadius: BorderRadius.circular(14),
             border: failed
-                ? Border.all(color: const Color(0xFFDC2626), width: 2)
+                ? Border.all(color: AppColors.criticalBrick, width: 2)
                 : Border.all(color: palette.border),
           ),
           clipBehavior: Clip.antiAlias,

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
@@ -281,29 +280,24 @@ class TrendingErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
+    final critical = Theme.of(context).colorScheme.error;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.dangerStrong.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: critical.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppColors.dangerStrong.withValues(alpha: 0.12),
+              color: critical.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
-              Icons.cloud_off_rounded,
-              color: AppColors.dangerStrong,
-              size: 24,
-            ),
+            child: Icon(Icons.cloud_off_rounded, color: critical, size: 24),
           ),
           const SizedBox(width: 14),
           Expanded(

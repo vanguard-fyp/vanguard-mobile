@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vanguard_mobile/data/service/matching/agora_service.dart';
 import 'package:vanguard_mobile/domain/agora/agora_state.dart';
@@ -8,6 +10,7 @@ class VoiceCallCubit extends Cubit<VoiceCallState> {
 
   final AgoraService _service;
   Timer? _timer;
+  Timer? _joinTimeout;
 
   Future<void> joinCall(
     String appId,
@@ -16,13 +19,56 @@ class VoiceCallCubit extends Cubit<VoiceCallState> {
     int uid,
   ) async {
     try {
+      // Wire up ALL service callbacks before init so we never miss an event.
+      _service.onJoinedChannel = (localUid) {
+        // This fires from onJoinChannelSuccess — the real confirmation that
+        // this device is inside the Agora channel. Only set isInCall here.
+        debugPrint(
+          '[VoiceCallCubit] ✓ Channel joined, localUid=$localUid — '
+          'setting isInCall=true',
+        );
+        _joinTimeout?.cancel();
+        emit(state.copyWith(isInCall: true, isSpeaking: true));
+        _startTimer();
+      };
+
+      _service.onFatalError = (message) {
+        debugPrint('[VoiceCallCubit] fatal: $message');
+        _joinTimeout?.cancel();
+        if (!isClosed) emit(state.copyWith(error: message));
+      };
+
+      _service.onRemoteUserJoined = (remoteUid) {
+        debugPrint(
+          '[VoiceCallCubit] Remote user joined uid=$remoteUid — '
+          'setting remoteUserPresent=true',
+        );
+        emit(state.copyWith(remoteUserPresent: true));
+      };
+
+      _service.onRemoteUserLeft = (remoteUid) {
+        debugPrint('[VoiceCallCubit] Remote user left uid=$remoteUid');
+        emit(state.copyWith(remoteUserPresent: false));
+      };
+
       await _service.initialize(appId);
       await _service.joinChannel(token, channelName, uid);
+      _joinTimeout?.cancel();
+      _joinTimeout = Timer(const Duration(seconds: 20), () {
+        if (!isClosed && !state.isInCall && state.error == null) {
+          emit(state.copyWith(
+            error:
+                "Couldn't connect the voice call. Check your internet connection and try again.",
+          ));
+        }
+      });
 
-      // Mic is unmuted by default after join — reflect that in state.
-      // emit(state.copyWith(isInCall: true, isSpeaking: true));
-      _startTimer();
-    } catch (e) {
+      // Do NOT emit isInCall here — wait for onJoinChannelSuccess callback
+      // above which is the real confirmation from the Agora SDK.
+      // setMaxVolume is called after join so the engine is ready.
+      await _service.setMaxVolume();
+    } catch (e, stack) {
+      debugPrint('[VoiceCallCubit] joinCall error: $e\n$stack');
       emit(state.copyWith(error: e.toString()));
     }
   }
@@ -30,9 +76,9 @@ class VoiceCallCubit extends Cubit<VoiceCallState> {
   void _startTimer() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      emit(state.copyWith(
-        elapsedSeconds: state.elapsedSeconds + 1,
-      ));
+      if (!isClosed) {
+        emit(state.copyWith(elapsedSeconds: state.elapsedSeconds + 1));
+      }
     });
   }
 
@@ -51,8 +97,21 @@ class VoiceCallCubit extends Cubit<VoiceCallState> {
     emit(state.copyWith(isSpeaking: false));
   }
 
+  Future<void> setSpeaker(bool enabled) async {
+    await _service.setSpeaker(enabled);
+  }
+
+  Future<void> startLoopbackTest() async {
+    await _service.startLoopbackTest();
+  }
+
+  Future<void> stopLoopbackTest() async {
+    await _service.stopLoopbackTest();
+  }
+
   Future<void> leaveCall() async {
     _stopTimer();
+    _joinTimeout?.cancel();
     await _service.leaveChannel();
     emit(const VoiceCallState());
   }
@@ -60,6 +119,12 @@ class VoiceCallCubit extends Cubit<VoiceCallState> {
   @override
   Future<void> close() async {
     _stopTimer();
+    _joinTimeout?.cancel();
+    _service.onJoinedChannel = null;
+    _service.onFatalError = null;
+    _service.onRemoteUserJoined = null;
+    _service.onRemoteUserLeft = null;
+    await _service.leaveChannel();
     await _service.dispose();
     return super.close();
   }

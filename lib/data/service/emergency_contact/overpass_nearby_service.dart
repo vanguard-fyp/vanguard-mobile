@@ -4,12 +4,19 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:vanguard_mobile/core/config/app_config.dart';
 
 import 'package:vanguard_mobile/data/model/emergency_contact/nearby_contact.dart';
 import 'package:vanguard_mobile/data/service/interface/emergency_contact/i_nearby_contact_service.dart';
 import 'package:vanguard_mobile/data/service/map/nominatim_search_service.dart';
 
-/// Real-world nearby emergency services using OpenStreetMap's Overpass API.
+/// Real-world nearby emergency services.
+///
+/// Asks the Vanguard backend first (`GET /emergency-contacts/nearby`), which
+/// uses the reliable keyed providers (Google Places → Geoapify) and caches
+/// results. Only if the backend cannot be reached does it query the public
+/// Overpass mirrors directly, which are often overloaded (HTTP 504).
 ///
 /// Queries live map data for hospitals, clinics, police stations, fire
 /// stations and pharmacies around a coordinate, returning their real names,
@@ -111,6 +118,46 @@ class OverpassNearbyService implements INearbyContactService {
   }
 
   Future<List<NearbyContact>> _queryAround(double lat, double lng) async {
+    final fromBackend = await _fromBackend(lat, lng);
+    if (fromBackend != null && fromBackend.isNotEmpty) return fromBackend;
+    return _queryOverpass(lat, lng);
+  }
+
+  /// Facilities from the backend's provider chain; null when unreachable.
+  Future<List<NearbyContact>?> _fromBackend(double lat, double lng) async {
+    try {
+      final headers = <String, String>{'Accept': 'application/json'};
+      try {
+        final token = Supabase.instance.client.auth.currentSession?.accessToken;
+        if (token != null && token.isNotEmpty) {
+          headers['Authorization'] = 'Bearer $token';
+        }
+      } catch (_) {}
+      final uri = Uri.parse('${AppConfig.apiBaseUrl}/emergency-contacts/nearby')
+          .replace(queryParameters: {
+            'lat': '$lat',
+            'lng': '$lng',
+            'limit': '300',
+            'radius_km': '${_radiusMeters / 1000}',
+          });
+      final res = await _client
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode < 200 || res.statusCode >= 300) return null;
+      final decoded = jsonDecode(res.body);
+      if (decoded is! List) return null;
+      return decoded
+          .whereType<Map>()
+          .map((e) => NearbyContact.fromJson(Map<String, dynamic>.from(e)))
+          .where((c) => c.lat != null && c.lng != null)
+          .toList();
+    } catch (e) {
+      debugPrint('Backend facilities lookup failed, using Overpass: $e');
+      return null;
+    }
+  }
+
+  Future<List<NearbyContact>> _queryOverpass(double lat, double lng) async {
     final amenityFilter = _amenityCategories.keys.join('|');
     final healthcareFilter = _healthcareCategories.keys.join('|');
     final emergencyFilter = _emergencyCategories.keys.join('|');

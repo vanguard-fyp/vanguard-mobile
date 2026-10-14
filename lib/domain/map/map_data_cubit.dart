@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vanguard_mobile/data/model/map/affected_area.dart';
 import 'package:vanguard_mobile/data/model/map/evacuation_route.dart';
@@ -26,6 +28,7 @@ class MapDataState {
     },
     this.isLoading = false,
     this.error,
+    this.unavailable = const {},
   });
 
   final List<LocalIncident> activeIncidents;
@@ -40,6 +43,11 @@ class MapDataState {
   final bool isLoading;
   final String? error;
 
+  /// Layers whose source could not be reached on the last load ('incidents',
+  /// 'affectedAreas', 'evacRoutes', 'facilities'). Shown as "data unavailable"
+  /// rather than silently empty.
+  final Set<String> unavailable;
+
   MapDataState copyWith({
     List<LocalIncident>? activeIncidents,
     List<AffectedArea>? affectedAreas,
@@ -48,6 +56,7 @@ class MapDataState {
     Set<String>? visibleLayers,
     bool? isLoading,
     String? error,
+    Set<String>? unavailable,
   }) {
     return MapDataState(
       activeIncidents: activeIncidents ?? this.activeIncidents,
@@ -57,6 +66,7 @@ class MapDataState {
       visibleLayers: visibleLayers ?? this.visibleLayers,
       isLoading: isLoading ?? this.isLoading,
       error: error,
+      unavailable: unavailable ?? this.unavailable,
     );
   }
 }
@@ -80,6 +90,76 @@ class MapDataCubit extends Cubit<MapDataState> {
     'closed',
   };
 
+  // ── AI evacuation plan cache ────────────────────────────────────────────
+  // A plan is reused while the user stays within [_planReuseMeters] of where
+  // it was made and it is younger than [_planMaxAge]; moving further (or the
+  // plan expiring) triggers a fresh analysis. One in-flight request per need is
+  // shared, so a tap during the background prefetch waits for the same call.
+  static const _planReuseMeters = 250.0;
+  static const _planMaxAge = Duration(minutes: 10);
+  final Map<String, _PlanEntry> _planCache = {};
+  final Map<String, Future<List<EvacuationRoute>>> _planInFlight = {};
+
+  /// Personal AI evacuation plan for [lat]/[lng] (best first). Not stored in
+  /// state: it is specific to this request and shown in the planner sheet.
+  Future<List<EvacuationRoute>> planEvacuation({
+    required double lat,
+    required double lng,
+    String need = 'shelter',
+    bool forceRefresh = false,
+  }) {
+    final hit = _planCache[need];
+    if (!forceRefresh &&
+        hit != null &&
+        DateTime.now().difference(hit.at) < _planMaxAge &&
+        _metersBetween(hit.lat, hit.lng, lat, lng) <= _planReuseMeters) {
+      return Future.value(hit.routes);
+    }
+    final pending = _planInFlight[need];
+    if (!forceRefresh && pending != null) return pending;
+
+    final future = _overlayService
+        .planEvacuation(lat: lat, lng: lng, need: need)
+        .then((routes) {
+          _planCache[need] = _PlanEntry(lat, lng, DateTime.now(), routes);
+          return routes;
+        })
+        .whenComplete(() => _planInFlight.remove(need));
+    _planInFlight[need] = future;
+    return future;
+  }
+
+  /// Prepares the plans for all three planner tabs in the background, one
+  /// after another (shelter first, as the most urgent; sequential so the
+  /// routing service is not hit with a burst). Errors are ignored: a tab that
+  /// failed simply loads when opened.
+  Future<void> prefetchEvacuationPlans({
+    required double lat,
+    required double lng,
+  }) async {
+    for (final need in const ['shelter', 'medical', 'medicine']) {
+      try {
+        await planEvacuation(lat: lat, lng: lng, need: need);
+      } catch (_) {}
+    }
+  }
+
+  static double _metersBetween(
+    double lat1,
+    double lng1,
+    double lat2,
+    double lng2,
+  ) {
+    const r = 6371000.0;
+    final p1 = lat1 * math.pi / 180, p2 = lat2 * math.pi / 180;
+    final dp = (lat2 - lat1) * math.pi / 180,
+        dl = (lng2 - lng1) * math.pi / 180;
+    final a =
+        math.sin(dp / 2) * math.sin(dp / 2) +
+        math.cos(p1) * math.cos(p2) * math.sin(dl / 2) * math.sin(dl / 2);
+    return 2 * r * math.asin(math.sqrt(a));
+  }
+
   /// Loads all map data concurrently. Overlay/facility failures degrade
   /// gracefully to empty lists so the core map still renders.
   Future<void> loadMapData({double? lat, double? lng}) async {
@@ -87,19 +167,29 @@ class MapDataCubit extends Cubit<MapDataState> {
     final queryLat = lat ?? 3.0738;
     final queryLng = lng ?? 101.5183;
 
+    final unavailable = <String>{};
+    Future<List<T>> guard<T>(String layer, Future<List<T>> f) =>
+        f.catchError((Object _) {
+          unavailable.add(layer);
+          return <T>[];
+        });
+
     try {
       final results = await Future.wait([
-        _incidentService.fetchAll().catchError((_) => <LocalIncident>[]),
-        _overlayService.fetchAffectedAreas().catchError(
-          (_) => <AffectedArea>[],
+        guard<LocalIncident>('incidents', _incidentService.fetchAll()),
+        guard<AffectedArea>(
+          'affectedAreas',
+          _overlayService.fetchAffectedAreas(),
         ),
-        _overlayService
-            .fetchEvacuationRoutes(lat: queryLat, lng: queryLng)
-            .catchError((_) => <EvacuationRoute>[]),
+        guard<EvacuationRoute>(
+          'evacRoutes',
+          _overlayService.fetchEvacuationRoutes(lat: queryLat, lng: queryLng),
+        ),
         // Real-world public facilities (shelters, hospitals, clinics, etc.) via Overpass OSM.
-        _facilityService
-            .fetchNearby(lat: queryLat, lng: queryLng)
-            .catchError((_) => <NearbyContact>[]),
+        guard<NearbyContact>(
+          'facilities',
+          _facilityService.fetchNearby(lat: queryLat, lng: queryLng),
+        ),
       ]);
 
       // Filter out only dead/closed reports.
@@ -158,6 +248,7 @@ class MapDataCubit extends Cubit<MapDataState> {
           evacuationRoutes: results[2] as List<EvacuationRoute>,
           facilities: results[3] as List<NearbyContact>,
           isLoading: false,
+          unavailable: unavailable,
         ),
       );
     } catch (e) {
@@ -177,4 +268,12 @@ class MapDataCubit extends Cubit<MapDataState> {
 
   Future<void> refresh({double? lat, double? lng}) =>
       loadMapData(lat: lat, lng: lng);
+}
+
+class _PlanEntry {
+  const _PlanEntry(this.lat, this.lng, this.at, this.routes);
+  final double lat;
+  final double lng;
+  final DateTime at;
+  final List<EvacuationRoute> routes;
 }

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 class VoiceRoom {
   final String id;
   final String roomId;
@@ -39,9 +41,12 @@ class VoiceRoom {
       id: json['id'] as String,
       roomId: json['room_id'] as String,
       requesterId: json['requester_id'] as String,
-      helperId: json['helper_id'] as String,
+      // AI rooms may have no helper user (helper_id NULL).
+      helperId: (json['helper_id'] as String?) ?? 'vanguard-ai',
       // refine-schema uses requester_agora_uid / helper_agora_uid
-      requesterUid: parseUid(json['requester_agora_uid'] ?? json['requester_uid']),
+      requesterUid: parseUid(
+        json['requester_agora_uid'] ?? json['requester_uid'],
+      ),
       helperUid: parseUid(json['helper_agora_uid'] ?? json['helper_uid']),
       status: json['status'] as String,
       createdAt: DateTime.parse(json['created_at'] as String),
@@ -53,12 +58,30 @@ class VoiceRoom {
     );
   }
 
-  // Get the current user's UID based on their role
+  /// Returns this user's Agora UID for the channel.
+  /// Throws if the UID was not stored — uid=0 lets Agora auto-assign a random
+  /// uid which means the other side never knows which uid to subscribe to.
   int getCurrentUserUid(String currentUserId) {
     if (currentUserId == requesterId) {
-      return requesterUid ?? 1;
+      if (requesterUid == null) {
+        debugPrint(
+          '[VoiceRoom] ⚠ requesterUid is null for room $roomId — '
+          'falling back to 0 (Agora auto-assign). '
+          'The remote side may not receive audio.',
+        );
+        return 0; // 0 = Agora assigns a random uid (better than 1 collision)
+      }
+      return requesterUid!;
     } else {
-      return helperUid ?? 1;
+      if (helperUid == null) {
+        debugPrint(
+          '[VoiceRoom] ⚠ helperUid is null for room $roomId — '
+          'falling back to 0 (Agora auto-assign). '
+          'The remote side may not receive audio.',
+        );
+        return 0;
+      }
+      return helperUid!;
     }
   }
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
@@ -19,9 +20,17 @@ class MatchingCubit extends Cubit<MatchingState> {
   // Public methods
   // ---------------------------------------------------------------------------
 
-  Future<void> startMatching(String role) async {
-    emit(state.copyWith(isSearching: true, role: role, error: null));
-    _startAIFallbackTimer(role);
+  /// Joins the matching queue. [aiFallback] arms the 10 s Vanguard AI
+  /// fallback for requesters; it is off when re-queuing after an AI handover.
+  Future<void> startMatching(String role, {bool aiFallback = true}) async {
+    emit(state.copyWith(
+      isSearching: true,
+      role: role,
+      error: null,
+      clearRoom: true,
+      aiFallback: aiFallback,
+    ));
+    if (aiFallback) _startAIFallbackTimer(role);
 
     try {
       await _service.joinQueue(role);
@@ -37,20 +46,52 @@ class MatchingCubit extends Cubit<MatchingState> {
   Future<void> startAiAssistant() async {
     _cancelAIFallbackTimer();
     emit(state.copyWith(isSearching: false, role: 'requester', error: null));
+    final aiRoom = await openAIRoom();
+    emit(state.copyWith(isSearching: false, currentRoom: aiRoom));
+  }
+
+  /// Creates a persisted AI [VoiceRoom] for the signed-in user. Never throws:
+  /// if the insert fails the caller still gets a local-only AI room so they are
+  /// always connected to Vanguard AI Assist (the failure is logged).
+  Future<VoiceRoom> openAIRoom() async {
+    final userId = Supabase.instance.client.auth.currentUser?.id ?? 'mock-user';
     try {
-      final userId =
-          Supabase.instance.client.auth.currentUser?.id ?? 'mock-user';
-      final aiRoom = await _service.createAIRoom(userId);
-      emit(state.copyWith(isSearching: false, currentRoom: aiRoom));
+      return await _service.createAIRoom(userId);
     } catch (e) {
-      emit(state.copyWith(isSearching: false, error: e.toString()));
+      debugPrint('[MatchingCubit] createAIRoom failed, using local AI room: $e');
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      return VoiceRoom(
+        id: 'ai-$ts',
+        roomId: 'ai-assist-$ts',
+        requesterId: userId,
+        helperId: 'vanguard-ai',
+        status: 'active',
+        createdAt: DateTime.now(),
+        isAI: true,
+      );
     }
   }
 
   Future<void> cancelMatching() async {
     _cancelAIFallbackTimer();
     await _service.leaveQueue();
-    emit(state.copyWith(isSearching: false, currentRoom: null));
+    // FIX (task 4): use clearRoom:true so currentRoom is actually set to null.
+    emit(state.copyWith(isSearching: false, clearRoom: true));
+  }
+
+  /// AI handover notes for the caller in a human call (helper side).
+  Future<Map<String, dynamic>?> fetchHandoverNotes(String requesterId) =>
+      _service.fetchHandoverNotes(requesterId);
+
+  /// Marks an AI room completed when its session ends (AI rooms are created
+  /// directly, so nothing else closes them). Best effort.
+  Future<void> closeAIRoom(String roomId) async {
+    try {
+      await _service.endRoom(roomId);
+    } catch (_) {}
+    if (state.currentRoom?.roomId == roomId) {
+      emit(state.copyWith(clearRoom: true));
+    }
   }
 
   Future<void> endCall() async {
@@ -119,24 +160,14 @@ class MatchingCubit extends Cubit<MatchingState> {
       await _service.leaveQueue();
     } catch (_) {}
 
-    final userId = Supabase.instance.client.auth.currentUser?.id ?? 'mock-user';
+    // A helper may have been matched with us just before we left the queue
+    // (and the Realtime event missed). Join that person instead of leaving
+    // them waiting alone in the room.
+    if (await _service.deliverPendingMatch()) return;
+    if (state.currentRoom != null) return;
 
-    try {
-      final aiRoom = await _service.createAIRoom(userId);
-      emit(state.copyWith(isSearching: false, currentRoom: aiRoom));
-    } catch (e) {
-      // Fallback AI room so citizen always gets connected to Vanguard AI Assist
-      final fallbackRoom = VoiceRoom(
-        id: 'ai-${DateTime.now().millisecondsSinceEpoch}',
-        roomId: 'ai-assist-${DateTime.now().millisecondsSinceEpoch}',
-        requesterId: userId,
-        helperId: 'vanguard-ai',
-        status: 'active',
-        createdAt: DateTime.now(),
-        isAI: true,
-      );
-      emit(state.copyWith(isSearching: false, currentRoom: fallbackRoom));
-    }
+    final aiRoom = await openAIRoom();
+    emit(state.copyWith(isSearching: false, currentRoom: aiRoom));
   }
 
   // ---------------------------------------------------------------------------

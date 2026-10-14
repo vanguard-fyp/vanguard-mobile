@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:vanguard_mobile/core/config/app_config.dart';
 import 'package:vanguard_mobile/data/model/incidents/incident_insight.dart';
 import 'package:vanguard_mobile/data/service/interface/incidents/i_insight_service.dart';
@@ -17,10 +18,22 @@ class InsightService implements IInsightService {
 
   String get _base => AppConfig.apiBaseUrl;
 
-  static const Map<String, String> _jsonHeaders = {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json',
-  };
+  /// JSON headers plus the signed-in user's token (the endpoint requires login).
+  Map<String, String> get _headers {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    };
+    try {
+      final token = Supabase.instance.client.auth.currentSession?.accessToken;
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+    } catch (_) {
+      // Supabase not initialized — proceed without auth header.
+    }
+    return headers;
+  }
 
   @override
   Future<IncidentInsight> fetchInsight({
@@ -42,7 +55,10 @@ class InsightService implements IInsightService {
       '$_base/incidents/insights',
     ).replace(queryParameters: params);
 
-    final response = await _client.get(uri, headers: _jsonHeaders);
+    // The backend may call an LLM on a cache miss, so allow a generous wait.
+    final response = await _client
+        .get(uri, headers: _headers)
+        .timeout(const Duration(seconds: 45));
     final code = response.statusCode;
     if (code < 200 || code >= 300) {
       throw Exception('Failed to fetch insight: HTTP $code — ${response.body}');

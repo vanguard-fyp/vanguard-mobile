@@ -165,7 +165,12 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
 
   void removeMedia(int index) {
     final updated = [...state.mediaFiles]..removeAt(index);
-    emit(state.copyWith(mediaFiles: updated, isDirty: true));
+    // Keep failed-upload markers pointing at the same files after the shift.
+    final failed = [
+      for (final i in state.failedUploads)
+        if (i != index) i > index ? i - 1 : i,
+    ];
+    emit(state.copyWith(mediaFiles: updated, failedUploads: failed, isDirty: true));
   }
 
   /// Uploads media files sequentially, then submits the incident.
@@ -188,16 +193,32 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
       ),
     );
 
-    // Phase 1: upload all media sequentially or fallback to local path
+    // Phase 1: upload all media. If any file fails, stop before submitting so
+    // the citizen sees which ones failed and can retry (submit again) or
+    // remove them — a phone-only path is never sent as evidence.
     final urls = <String>[];
+    final failed = <int>[];
 
     for (int i = 0; i < state.mediaFiles.length; i++) {
       try {
         final url = await _mediaService.uploadFile(state.mediaFiles[i]);
         urls.add(url);
       } catch (_) {
-        urls.add(state.mediaFiles[i].path);
+        failed.add(i);
       }
+    }
+
+    if (failed.isNotEmpty) {
+      emit(
+        state.copyWith(
+          isUploading: false,
+          failedUploads: failed,
+          error:
+              '${failed.length} attachment${failed.length == 1 ? '' : 's'} failed to upload. '
+              'Tap submit to retry, or remove ${failed.length == 1 ? 'it' : 'them'}.',
+        ),
+      );
+      return;
     }
 
     // Phase 2: submit incident

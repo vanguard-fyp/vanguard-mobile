@@ -50,6 +50,12 @@ class MatchingPage extends StatelessWidget {
                         role: state.role ?? 'requester',
                         onCancel: () =>
                             context.read<MatchingCubit>().cancelMatching(),
+                        aiFallback: state.aiFallback,
+                        onBackToAI: () async {
+                          final cubit = context.read<MatchingCubit>();
+                          await cubit.cancelMatching();
+                          await cubit.startAiAssistant();
+                        },
                       )
                     : IdleView(theme: theme, isDark: isDark),
               );

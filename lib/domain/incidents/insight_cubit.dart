@@ -41,8 +41,8 @@ class InsightState {
 
 /// Loads AI situational insights for the Local and Global incident scopes.
 ///
-/// Backed by [IInsightService]; the mock implementation is used until the
-/// Vanguard API implements `/incidents/insights`.
+/// Backed by [IInsightService] (`GET /incidents/insights`): facts are computed
+/// by the backend and phrased by the LLM, with rule-based wording as fallback.
 class InsightCubit extends Cubit<InsightState> {
   InsightCubit(this._service) : super(const InsightState());
 

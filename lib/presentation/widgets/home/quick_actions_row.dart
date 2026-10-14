@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vanguard_mobile/domain/matching/matching_cubit.dart';
 
 import 'package:vanguard_mobile/presentation/views/user_home/medical_info_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/voice_message_page.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 class QuickActionsRow extends StatelessWidget {
@@ -35,8 +38,11 @@ class QuickActionsRow extends StatelessWidget {
       _QuickAction(
         icon: Icons.volunteer_activism_rounded,
         label: 'Request\nHelp',
-        iconColor: const Color(0xFFEA580C), // orange-600
-        bgColor: const Color(0xFFFFEDD5), // orange-100
+        // Calm aid green: asking for help is not an alarm, and orange sat too
+        // close to the SOS red right beside it.
+        iconColor: AppColors.successGreen,
+        iconColorDark: AppColors.successGreenDark,
+        bgColor: const Color(0xFFE3F1EA),
         onTap: () => context.push('/request-help'),
       ),
       _QuickAction(
@@ -44,7 +50,12 @@ class QuickActionsRow extends StatelessWidget {
         label: 'AI\nAssist',
         iconColor: const Color(0xFF2563EB), // blue-600
         bgColor: const Color(0xFFDBEAFE), // blue-100
-        onTap: () => context.push('/ai-assist'),
+        // Create the AI voice room first so the call is persisted and can be
+        // closed / handed over like a matched call.
+        onTap: () async {
+          final room = await context.read<MatchingCubit>().openAIRoom();
+          if (context.mounted) context.push('/ai-assist', extra: room);
+        },
       ),
     ];
 
@@ -66,6 +77,7 @@ class _QuickAction extends StatelessWidget {
     required this.onTap,
     required this.iconColor,
     required this.bgColor,
+    this.iconColorDark,
   });
 
   final IconData icon;
@@ -74,11 +86,15 @@ class _QuickAction extends StatelessWidget {
   final Color iconColor;
   final Color bgColor;
 
+  /// Lighter icon tone for dark mode when [iconColor] is too deep on navy.
+  final Color? iconColorDark;
+
   @override
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final resolvedBg = isDark ? iconColor.withValues(alpha: 0.15) : bgColor;
+    final resolvedIcon = isDark ? (iconColorDark ?? iconColor) : iconColor;
+    final resolvedBg = isDark ? resolvedIcon.withValues(alpha: 0.15) : bgColor;
 
     return Semantics(
       button: true,
@@ -109,7 +125,7 @@ class _QuickAction extends StatelessWidget {
                     color: resolvedBg,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(icon, color: iconColor, size: 24),
+                  child: Icon(icon, color: resolvedIcon, size: 24),
                 ),
                 const SizedBox(height: 8),
                 Text(

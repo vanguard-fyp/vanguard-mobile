@@ -6,11 +6,20 @@ class SearchingView extends StatelessWidget {
   final String role;
   final VoidCallback onCancel;
 
+  /// Whether the AI answers automatically after 10 s (see MatchingState).
+  final bool aiFallback;
+
+  /// Shown when [aiFallback] is off, so a caller waiting for a human can go
+  /// back to the AI assistant instead.
+  final VoidCallback? onBackToAI;
+
   const SearchingView({
     super.key,
     required this.theme,
     required this.role,
     required this.onCancel,
+    this.aiFallback = true,
+    this.onBackToAI,
   });
 
   @override
@@ -34,9 +43,11 @@ class SearchingView extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            role == 'requester'
+            role != 'requester'
+                ? 'Please stay on this screen while we route an incoming distress call.'
+                : aiFallback
                 ? 'If no responder connects within 10 seconds, Vanguard AI Assist will answer automatically.'
-                : 'Please stay on this screen while we route an incoming distress call.',
+                : 'Connecting you to a human responder. Stay on this screen; you can return to AI Assist at any time.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.hintColor,
               height: 1.4,
@@ -53,6 +64,14 @@ class SearchingView extends StatelessWidget {
             ),
             child: const Text('Cancel Search'),
           ),
+          if (!aiFallback && onBackToAI != null) ...[
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: onBackToAI,
+              icon: const Icon(Icons.smart_toy_outlined),
+              label: const Text('Back to AI Assist'),
+            ),
+          ],
         ],
       ),
       // child: Column(

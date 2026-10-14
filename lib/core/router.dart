@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
 import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
+import 'package:vanguard_mobile/data/service/matching/agora_service.dart';
+import 'package:vanguard_mobile/domain/agora/agora_provider.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/presentation/views/auth/multi_step_register_page.dart';
 import 'package:vanguard_mobile/presentation/views/onboarding/onboarding_page.dart';
@@ -67,8 +70,7 @@ GoRouter createRouter(AuthCubit authCubit) {
       if (auth.needsMfaFactorId != null && location != '/mfa-verify') {
         return '/mfa-verify';
       }
-      if (location == '/reset-password' ||
-          location == '/mfa-verify') {
+      if (location == '/reset-password' || location == '/mfa-verify') {
         return null;
       }
 
@@ -120,7 +122,13 @@ GoRouter createRouter(AuthCubit authCubit) {
         path: '/voice-call',
         pageBuilder: (_, state) => CustomTransitionPage(
           key: state.pageKey,
-          child: VoiceCallPage(room: state.extra as VoiceRoom),
+          child: BlocProvider(
+            // Fresh cubit + fresh AgoraService scoped to this route.
+            // This avoids the double-initialisation bug that occurs when
+            // the root-level singleton cubit is reused across navigations.
+            create: (_) => VoiceCallCubit(AgoraService()),
+            child: VoiceCallPage(room: state.extra as VoiceRoom),
+          ),
           transitionDuration: const Duration(milliseconds: 600),
           transitionsBuilder: (_, animation, _, child) => FadeTransition(
             opacity: animation,

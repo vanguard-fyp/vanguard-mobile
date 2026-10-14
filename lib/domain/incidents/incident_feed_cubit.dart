@@ -104,6 +104,22 @@ class IncidentFeedCubit extends Cubit<IncidentFeedState> {
     );
   }
 
+  /// Re-scores the already-loaded feed for a newer [position] (no refetch), so
+  /// the page can show the feed straight away and refine distance ordering
+  /// once a fresh GPS fix arrives.
+  void updatePosition(Position? position) {
+    if (position == null || state.isLoading) return;
+    emit(
+      state.copyWith(
+        mergedFeed: _applyFilters(
+          _merge(state.localIncidents, state.globalIncidents, position),
+        ),
+        localError: state.localError,
+        globalError: state.globalError,
+      ),
+    );
+  }
+
   /// Debounced 300ms; filters by title, location, type.
   void search(String query) {
     _debounce?.cancel();

@@ -19,7 +19,7 @@ final lightMode = ThemeData(
     onPrimaryContainer: AppColors.surfaceDark,
     secondaryContainer: AppColors.trustBlueContainer,
     onSecondaryContainer: AppColors.surfaceDark,
-    error: Colors.red,
+    error: AppColors.criticalBrick,
     onError: Colors.white,
     surfaceContainerHighest: AppColors.surfaceAltLight,
     onSurfaceVariant: AppColors.steelBlue,

@@ -63,6 +63,10 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   Timer? _fabCollapseTimer;
   bool _mapReady = false;
   Position? _currentPosition;
+
+  /// True once a real GPS fix is known (false while showing the default
+  /// placeholder position when location is off or denied).
+  bool _hasGpsFix = false;
   String? _currentAddress;
   bool _isLoading = true;
   String? _errorMessage;
@@ -148,7 +152,9 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     } catch (_) {}
 
     // Fallback default coordinates (Shah Alam / Klang Valley) if GPS is offline
-    // or unpermitted.
+    // or unpermitted. Only for centring the map: the evacuation planner never
+    // plans from this placeholder (see [_hasGpsFix]).
+    _hasGpsFix = position != null;
     position ??= Position(
       latitude: 3.0738,
       longitude: 101.5183,
@@ -176,10 +182,21 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       // Load map data (Overpass OSM + incidents) centred on the resolved
       // position. This is the first real load — doing it here ensures
       // Overpass queries the correct area instead of the default fallback.
-      context.read<MapDataCubit>().loadMapData(
-        lat: position.latitude,
-        lng: position.longitude,
-      );
+      // Map layers first; then quietly prepare the AI evacuation plans for all
+      // three tabs so the planner opens without waiting (reused while the user
+      // stays nearby, re-analysed after moving).
+      final cubit = context.read<MapDataCubit>();
+      final origin = position;
+      cubit
+          .loadMapData(lat: origin.latitude, lng: origin.longitude)
+          .whenComplete(() {
+            if (_hasGpsFix) {
+              cubit.prefetchEvacuationPlans(
+                lat: origin.latitude,
+                lng: origin.longitude,
+              );
+            }
+          });
     }
   }
 
@@ -193,7 +210,10 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
         Geolocator.getPositionStream(locationSettings: locationSettings)
             .listen((Position position) {
               if (!mounted) return;
-              setState(() => _currentPosition = position);
+              setState(() {
+                _currentPosition = position;
+                _hasGpsFix = true;
+              });
               if (_navPhase == NavPhase.following) {
                 _updateNavigationProgress(position);
               } else {
@@ -257,11 +277,11 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     final cs = Theme.of(context).colorScheme;
     switch (category.toLowerCase().trim()) {
       case 'shelter':
-        return sem.success;       // green — safe evacuation shelter
+        return sem.success; // green — safe evacuation shelter
       case 'hospital':
-        return cs.error;          // red — critical medical care
+        return cs.error; // red — critical medical care
       case 'clinic':
-        return cs.primary;        // blue — general health
+        return cs.primary; // blue — general health
       case 'pharmacy':
         return Colors.teal.shade700; // teal — pharmacy
       case 'fire & rescue':
@@ -269,7 +289,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
         return Colors.deepOrange; // orange — fire station
       case 'police':
       case 'police station':
-        return Colors.indigo;     // indigo — police
+        return Colors.indigo; // indigo — police
       default:
         return cs.onSurfaceVariant;
     }
@@ -339,7 +359,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
         return 'OsmShelter';
     }
   }
-
 
   double _severityFillOpacity(String severity) {
     switch (severity.toLowerCase().trim()) {
@@ -426,7 +445,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
         ),
       );
     }
-
 
     // Incident markers.
     if (state.visibleLayers.contains('incidents')) {
@@ -763,51 +781,47 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
 
   /// "View AI-Recommended Evacuation Route" flow.
   ///
-  /// Obtains the AI-recommended routes (from [MapDataCubit], which loads them
-  /// from the routing service — never hardcoded here), then lets the citizen
-  /// pick one to follow. When no safe/valid route is available it shows the
-  /// exception guidance instead (E1).
-  Future<void> _openEvacuationRoutePlanner(MapDataState state) async {
+  /// Opens the planner sheet straight away. Plans for all three needs are
+  /// prefetched in the background once the map has loaded, so each tab is
+  /// usually ready instantly; a tab that is not ready yet shows its own small
+  /// loading state instead of blocking the whole screen.
+  void _openEvacuationRoutePlanner(MapDataState state) {
     // Ensure the layer is visible so the chosen route is actually drawn.
     if (!state.visibleLayers.contains('evacRoutes')) {
       context.read<MapDataCubit>().toggleLayer('evacRoutes');
     }
-
-    // Refresh with the current origin so the service can rank routes by
-    // proximity to the citizen's starting location.
-    if (_currentPosition != null) {
-      await context.read<MapDataCubit>().refresh(
-        lat: _currentPosition!.latitude,
-        lng: _currentPosition!.longitude,
+    final position = _currentPosition;
+    if (position == null || !_hasGpsFix) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Turn on location so we can find the nearest safe place.',
+          ),
+        ),
       );
-    }
-    if (!mounted) return;
-
-    final routes = context.read<MapDataCubit>().state.evacuationRoutes;
-
-    // Only routes with a drawable path and not explicitly flagged 'Avoid' are
-    // valid to recommend.
-    final valid = routes
-        .where(
-          (r) =>
-              r.points.length >= 2 &&
-              (r.safetyLevel?.toLowerCase().trim() != 'avoid'),
-        )
-        .toList();
-
-    if (valid.isEmpty) {
-      _showNoRouteGuidance();
       return;
     }
 
+    final cubit = context.read<MapDataCubit>();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetCtx) => _EvacRoutePlannerSheet(
-        routes: valid,
+        // Uses the user's live position at the time each tab is requested.
+        loadPlan: (need, force) => cubit.planEvacuation(
+          lat: (_currentPosition ?? position).latitude,
+          lng: (_currentPosition ?? position).longitude,
+          need: need,
+          forceRefresh: force,
+        ),
+        onNoRoute: () {
+          Navigator.pop(sheetCtx);
+          _showNoRouteGuidance();
+        },
         onSelect: (route) {
           // Single tap on a recommended destination immediately draws the real
           // road route (highlighted blue), like the direct-go button.
@@ -1183,10 +1197,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
         },
         onRouteFacility: (fac) {
           if (fac.lat != null && fac.lng != null) {
-            _drawRoute(
-              LatLng(fac.lat!, fac.lng!),
-              destinationName: fac.name,
-            );
+            _drawRoute(LatLng(fac.lat!, fac.lng!), destinationName: fac.name);
           }
         },
         facilityColor: _facilityColor,
@@ -1655,6 +1666,19 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
                   right: 16,
                   child: _buildSearchBar(cs),
                 ),
+                if (state.unavailable.isNotEmpty)
+                  Positioned(
+                    left: 72,
+                    right: 16,
+                    bottom: 20,
+                    child: SafeArea(
+                      top: false,
+                      child: _DataUnavailableBanner(
+                        layers: state.unavailable,
+                        onRetry: _refreshMapData,
+                      ),
+                    ),
+                  ),
                 // On-map navigation affordance (bottom-left) since the global
                 // nav bar is hidden on the map.
                 Positioned(
@@ -2401,14 +2425,55 @@ class _CurrentLocationDot extends StatelessWidget {
   }
 }
 
-/// Picker sheet for the "View AI-Recommended Evacuation Route" flow: lists the
-/// AI-generated routes (from the service) so the citizen can accept a suggested
-/// destination / route.
-class _EvacRoutePlannerSheet extends StatelessWidget {
-  const _EvacRoutePlannerSheet({required this.routes, required this.onSelect});
+/// Picker sheet for the "View AI-Recommended Evacuation Route" flow.
+///
+/// Three tabs (Safe shelter / Medical help / Medicine). Each tab's plan is
+/// requested once through [loadPlan] (the cubit returns the prefetched or
+/// cached plan instantly when available) and kept for the life of the sheet,
+/// so switching tabs never re-analyses. Only a tab whose plan is still being
+/// worked out shows a small loading state. The sheet sizes itself to its
+/// content, capped at 85% of the screen.
+class _EvacRoutePlannerSheet extends StatefulWidget {
+  const _EvacRoutePlannerSheet({
+    required this.loadPlan,
+    required this.onSelect,
+    required this.onNoRoute,
+  });
 
-  final List<EvacuationRoute> routes;
+  /// Returns the plan for a need ('shelter' | 'medical' | 'medicine').
+  final Future<List<EvacuationRoute>> Function(String need, bool forceRefresh)
+  loadPlan;
   final void Function(EvacuationRoute) onSelect;
+
+  /// Shows official guidance when no safe shelter can be reached (E1).
+  final VoidCallback onNoRoute;
+
+  @override
+  State<_EvacRoutePlannerSheet> createState() => _EvacRoutePlannerSheetState();
+}
+
+class _EvacRoutePlannerSheetState extends State<_EvacRoutePlannerSheet> {
+  static const _needs = [
+    ('shelter', 'Safe shelter', Icons.night_shelter_rounded),
+    ('medical', 'Medical help', Icons.local_hospital_rounded),
+    ('medicine', 'Medicine', Icons.medication_rounded),
+  ];
+
+  String _need = 'shelter';
+  final Map<String, Future<List<EvacuationRoute>>> _plans = {};
+
+  Future<List<EvacuationRoute>> _plan(String need, {bool force = false}) {
+    if (force || !_plans.containsKey(need)) {
+      _plans[need] = widget
+          .loadPlan(need, force)
+          .then(
+            (routes) => routes
+                .where((r) => r.safetyLevel?.toLowerCase().trim() != 'avoid')
+                .toList(),
+          );
+    }
+    return _plans[need]!;
+  }
 
   Color _safetyColor(BuildContext context, String? level) {
     final cs = Theme.of(context).colorScheme;
@@ -2427,16 +2492,15 @@ class _EvacRoutePlannerSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    // The best (recommended) route is the first one the service returns.
-    final best = routes.first;
+    final maxHeight = MediaQuery.of(context).size.height * 0.85;
+    final plan = _plan(_need);
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.55,
-      minChildSize: 0.35,
-      maxChildSize: 0.9,
-      expand: false,
-      builder: (_, scrollController) {
-        return Column(
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Center(
               child: Container(
@@ -2463,89 +2527,293 @@ class _EvacRoutePlannerSheet extends StatelessWidget {
                       ),
                     ),
                   ),
+                  IconButton(
+                    tooltip: 'Re-analyse now',
+                    icon: const Icon(Icons.refresh_rounded),
+                    onPressed: () => setState(() => _plan(_need, force: true)),
+                  ),
                 ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  best.generatedAt != null
-                      ? 'Based on current conditions · updated ${_relative(best.generatedAt!)}'
-                      : 'Based on current conditions',
+                  'Real places near you, ranked on travel time, hazard zones on the way and fit for what you need',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: cs.onSurfaceVariant,
                   ),
                 ),
               ),
             ),
-            const Divider(height: 1),
-            Expanded(
-              child: ListView.separated(
-                controller: scrollController,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                itemCount: routes.length,
-                separatorBuilder: (_, index) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final r = routes[index];
-                  final color = _safetyColor(context, r.safetyLevel);
-                  final isBest = index == 0;
-                  return Card(
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(
-                        color: isBest
-                            ? cs.primary
-                            : cs.outlineVariant.withValues(alpha: 0.5),
-                        width: isBest ? 1.5 : 1,
-                      ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Row(
+                children: [
+                  for (final (key, label, icon) in _needs) ...[
+                    ChoiceChip(
+                      avatar: Icon(icon, size: 16),
+                      label: Text(label),
+                      selected: _need == key,
+                      onSelected: (sel) {
+                        if (sel) setState(() => _need = key);
+                      },
                     ),
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: color.withValues(alpha: 0.15),
-                        child: Icon(Icons.route_rounded, color: color),
-                      ),
-                      title: Text(
-                        r.destinationName ?? r.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        [
-                          if (isBest) 'Recommended',
-                          if (r.safetyLevel != null) r.safetyLevel!,
-                          if (r.distanceKm != null)
-                            '${r.distanceKm!.toStringAsFixed(1)} km',
-                          if (r.etaMinutes != null) '${r.etaMinutes} min',
-                        ].join(' · '),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
+                    const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+            ),
+            Flexible(
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOut,
+                alignment: Alignment.topCenter,
+                child: FutureBuilder<List<EvacuationRoute>>(
+                  key: ValueKey(plan),
+                  future: plan,
+                  builder: (context, snap) {
+                    if (snap.connectionState != ConnectionState.done) {
+                      return _status(
+                        context,
+                        icon: null,
+                        text: 'Finding the most suitable places for you…',
+                      );
+                    }
+                    if (snap.hasError) {
+                      return _status(
+                        context,
+                        icon: Icons.cloud_off_rounded,
+                        text: 'Evacuation planner unavailable right now. Check your connection and try again, or call 999 if you need urgent help.',
+                        action: TextButton.icon(
+                          onPressed: () =>
+                              setState(() => _plan(_need, force: true)),
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Try again'),
                         ),
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => onSelect(r),
-                    ),
-                  );
-                },
+                      );
+                    }
+                    final routes = snap.data ?? const <EvacuationRoute>[];
+                    if (routes.isEmpty) {
+                      return _status(
+                        context,
+                        icon: Icons.search_off_rounded,
+                        text: _need == 'shelter'
+                            ? 'No safe shelter can be reached from here right now.'
+                            : 'No reachable place of this type nearby. Try another option above, or call 999 if you need urgent help.',
+                        action: _need == 'shelter'
+                            ? FilledButton.tonal(
+                                onPressed: widget.onNoRoute,
+                                child: const Text('What to do now'),
+                              )
+                            : null,
+                      );
+                    }
+                    return _routeList(context, routes);
+                  },
+                ),
               ),
             ),
           ],
-        );
-      },
+        ),
+      ),
     );
   }
 
-  String _relative(DateTime ts) {
-    final diff = DateTime.now().difference(ts);
-    if (diff.inSeconds < 60) return 'just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
-    if (diff.inHours < 24) return '${diff.inHours} h ago';
-    return '${ts.day}/${ts.month}';
+  Widget _status(
+    BuildContext context, {
+    required IconData? icon,
+    required String text,
+    Widget? action,
+  }) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon == null)
+            const SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(strokeWidth: 3),
+            )
+          else
+            Icon(icon, size: 32, color: cs.onSurfaceVariant),
+          const SizedBox(height: 12),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+          if (action != null) ...[const SizedBox(height: 8), action],
+        ],
+      ),
+    );
+  }
+
+  Widget _routeList(BuildContext context, List<EvacuationRoute> routes) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final best = routes.first;
+    return ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      children: [
+        if (best.recommendation?.isNotEmpty ?? false)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: cs.primaryContainer.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.lightbulb_outline_rounded,
+                  size: 18,
+                  color: cs.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    best.recommendation!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.onSurface,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (best.source != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Text(
+              'Places data: ${best.source}',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ),
+        for (var i = 0; i < routes.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _routeCard(context, routes[i], isBest: i == 0),
+        ],
+      ],
+    );
+  }
+
+  Widget _routeCard(
+    BuildContext context,
+    EvacuationRoute r, {
+    required bool isBest,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final color = _safetyColor(context, r.safetyLevel);
+    return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: isBest ? cs.primary : cs.outlineVariant.withValues(alpha: 0.5),
+          width: isBest ? 1.5 : 1,
+        ),
+      ),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: color.withValues(alpha: 0.15),
+          child: Icon(Icons.route_rounded, color: color),
+        ),
+        title: Text(
+          r.destinationName ?? r.name,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              [
+                if (isBest) 'Recommended',
+                if ((r.kind ?? r.category) != null) (r.kind ?? r.category)!,
+                if (r.safetyLevel != null) r.safetyLevel!,
+                if (r.distanceKm != null)
+                  '${r.distanceKm!.toStringAsFixed(1)} km',
+                if (r.etaMinutes != null) '${r.etaMinutes} min',
+              ].join(' · '),
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+            ),
+            // Why it is (or is not) safe, then why it was ranked here; the
+            // drive time is already in the line above.
+            for (final reason in r.safetyReasons)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  '• $reason',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+              ),
+            for (final reason
+                in r.reasons
+                    .skip(1)
+                    .where(
+                      (x) =>
+                          !x.startsWith('Route ') &&
+                          !x.startsWith('Hazard zones'),
+                    ))
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  '• $reason',
+                  style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                ),
+              ),
+            if (r.address != null && r.address!.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  r.address!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: cs.onSurface),
+                ),
+              ),
+            if (r.phone != null && r.phone!.isNotEmpty)
+              GestureDetector(
+                onTap: () => launchUrl(Uri(scheme: 'tel', path: r.phone)),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    '📞 ${r.phone}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: cs.primary,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        isThreeLine: r.reasons.length > 1 || r.safetyReasons.isNotEmpty,
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => widget.onSelect(r),
+      ),
+    );
   }
 }
 
@@ -2585,9 +2853,8 @@ class _FacilityDetailSheet extends StatelessWidget {
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri);
     } else if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not dial $phone')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not dial $phone')));
     }
   }
 
@@ -2600,9 +2867,8 @@ class _FacilityDetailSheet extends StatelessWidget {
     if (uri != null && await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open $url')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not open $url')));
     }
   }
 
@@ -2612,204 +2878,202 @@ class _FacilityDetailSheet extends StatelessWidget {
     final cs = theme.colorScheme;
     final dist = _distanceKm;
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.55,
-      minChildSize: 0.35,
-      maxChildSize: 0.88,
-      expand: false,
-      builder: (_, scrollController) {
-        return SafeArea(
-          child: Column(
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(top: 12, bottom: 12),
-                  decoration: BoxDecoration(
-                    color: cs.onSurfaceVariant.withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+    return ConstrainedBox(
+      // Sized to its content (short entries stay short), capped at 85%.
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.85,
+      ),
+      child: SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(top: 12, bottom: 12),
+                decoration: BoxDecoration(
+                  color: cs.onSurfaceVariant.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              Expanded(
-                child: ListView(
-                  controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                  children: [
-                    // Header with Category Chip & Live OSM badge
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: color.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Icon(icon, color: color, size: 28),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                children: [
+                  // Header with Category Chip & Live OSM badge
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: color.withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      fac.category.toUpperCase(),
-                                      style: TextStyle(
-                                        color: color,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.5,
-                                      ),
+                        child: Icon(icon, color: color, size: 28),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: color.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    fac.category.toUpperCase(),
+                                    style: TextStyle(
+                                      color: color,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.5,
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: cs.surfaceContainerHighest,
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.public_rounded,
-                                          size: 11,
-                                          color: cs.onSurfaceVariant,
-                                        ),
-                                        const SizedBox(width: 3),
-                                        Text(
-                                          'OpenStreetMap',
-                                          style: TextStyle(
-                                            color: cs.onSurfaceVariant,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                fac.name.isNotEmpty
-                                    ? fac.name
-                                    : 'Public Facility',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    const Divider(height: 1),
-                    const SizedBox(height: 16),
-
-                    // Address / Place
-                    if (fac.place.isNotEmpty)
-                      _detailTile(
-                        context,
-                        icon: Icons.location_on_rounded,
-                        label: 'Address / Location',
-                        value: fac.place,
-                      ),
-
-                    // Distance (if available)
-                    if (dist != null)
-                      _detailTile(
-                        context,
-                        icon: Icons.near_me_rounded,
-                        label: 'Distance from you',
-                        value: '${dist.toStringAsFixed(1)} km away',
-                      ),
-
-                    // Phone Number
-                    if (fac.phoneNumber.isNotEmpty)
-                      _detailTile(
-                        context,
-                        icon: Icons.phone_rounded,
-                        label: 'Contact Number',
-                        value: fac.phoneNumber,
-                        action: IconButton.filledTonal(
-                          icon: const Icon(Icons.call_rounded, size: 18),
-                          tooltip: 'Call',
-                          onPressed: () => _callPhone(context, fac.phoneNumber),
-                        ),
-                      ),
-
-                    // Opening Hours
-                    if (fac.openingHours != null &&
-                        fac.openingHours!.isNotEmpty)
-                      _detailTile(
-                        context,
-                        icon: Icons.access_time_rounded,
-                        label: 'Opening Hours',
-                        value: fac.openingHours!,
-                      ),
-
-                    // Website
-                    if (fac.website != null && fac.website!.isNotEmpty)
-                      _detailTile(
-                        context,
-                        icon: Icons.language_rounded,
-                        label: 'Website',
-                        value: fac.website!,
-                        action: IconButton.filledTonal(
-                          icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                          tooltip: 'Visit Website',
-                          onPressed: () => _openWebsite(context, fac.website!),
-                        ),
-                      ),
-
-                    const SizedBox(height: 16),
-
-                    // Get Directions Button
-                    if (onDirections != null)
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: onDirections,
-                          icon: const Icon(Icons.directions_rounded),
-                          label: const Text(
-                            'Get Directions',
-                            style: TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: color,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: cs.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.public_rounded,
+                                        size: 11,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        'OpenStreetMap',
+                                        style: TextStyle(
+                                          color: cs.onSurfaceVariant,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
+                            const SizedBox(height: 6),
+                            Text(
+                              fac.name.isNotEmpty
+                                  ? fac.name
+                                  : 'Public Facility',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  const Divider(height: 1),
+                  const SizedBox(height: 16),
+
+                  // Address / Place
+                  if (fac.place.isNotEmpty)
+                    _detailTile(
+                      context,
+                      icon: Icons.location_on_rounded,
+                      label: 'Address / Location',
+                      value: fac.place,
+                    ),
+
+                  // Distance (if available)
+                  if (dist != null)
+                    _detailTile(
+                      context,
+                      icon: Icons.near_me_rounded,
+                      label: 'Distance from you',
+                      value: '${dist.toStringAsFixed(1)} km away',
+                    ),
+
+                  // Phone Number
+                  if (fac.phoneNumber.isNotEmpty)
+                    _detailTile(
+                      context,
+                      icon: Icons.phone_rounded,
+                      label: 'Contact Number',
+                      value: fac.phoneNumber,
+                      action: IconButton.filledTonal(
+                        icon: const Icon(Icons.call_rounded, size: 18),
+                        tooltip: 'Call',
+                        onPressed: () => _callPhone(context, fac.phoneNumber),
+                      ),
+                    ),
+
+                  // Opening Hours
+                  if (fac.openingHours != null && fac.openingHours!.isNotEmpty)
+                    _detailTile(
+                      context,
+                      icon: Icons.access_time_rounded,
+                      label: 'Opening Hours',
+                      value: fac.openingHours!,
+                    ),
+
+                  // Website
+                  if (fac.website != null && fac.website!.isNotEmpty)
+                    _detailTile(
+                      context,
+                      icon: Icons.language_rounded,
+                      label: 'Website',
+                      value: fac.website!,
+                      action: IconButton.filledTonal(
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        tooltip: 'Visit Website',
+                        onPressed: () => _openWebsite(context, fac.website!),
+                      ),
+                    ),
+
+                  const SizedBox(height: 16),
+
+                  // Get Directions Button
+                  if (onDirections != null)
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: onDirections,
+                        icon: const Icon(Icons.directions_rounded),
+                        label: const Text(
+                          'Get Directions',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: color,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
-            ],
-          ),
-        );
-      },
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -2905,7 +3169,9 @@ class _FacilityDirectorySheetState extends State<_FacilityDirectorySheet> {
       'Pharmacy',
     ];
     for (final cat in preferredOrder) {
-      if (widget.facilities.any((f) => f.category.toLowerCase() == cat.toLowerCase())) {
+      if (widget.facilities.any(
+        (f) => f.category.toLowerCase() == cat.toLowerCase(),
+      )) {
         cats.add(cat);
       }
     }
@@ -2920,8 +3186,9 @@ class _FacilityDirectorySheetState extends State<_FacilityDirectorySheet> {
   List<NearbyContact> get _filteredFacilities {
     if (_selectedCategory == 'All') return widget.facilities;
     return widget.facilities
-        .where((f) =>
-            f.category.toLowerCase() == _selectedCategory.toLowerCase())
+        .where(
+          (f) => f.category.toLowerCase() == _selectedCategory.toLowerCase(),
+        )
         .toList();
   }
 
@@ -2934,9 +3201,10 @@ class _FacilityDirectorySheetState extends State<_FacilityDirectorySheet> {
     final totalCount = widget.facilities.length;
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.65,
+      // A long list: opens at 60% and can be dragged up to see more.
+      initialChildSize: 0.6,
       minChildSize: 0.35,
-      maxChildSize: 0.94,
+      maxChildSize: 0.95,
       expand: false,
       builder: (_, scrollController) {
         return Column(
@@ -3001,10 +3269,11 @@ class _FacilityDirectorySheetState extends State<_FacilityDirectorySheet> {
                   final count = cat == 'All'
                       ? totalCount
                       : (widget.facilities
-                              .where((f) =>
-                                  f.category.toLowerCase() ==
-                                  cat.toLowerCase())
-                              .length);
+                            .where(
+                              (f) =>
+                                  f.category.toLowerCase() == cat.toLowerCase(),
+                            )
+                            .length);
                   return FilterChip(
                     label: Text('$cat ($count)'),
                     selected: isSelected,
@@ -3016,8 +3285,9 @@ class _FacilityDirectorySheetState extends State<_FacilityDirectorySheet> {
                     selectedColor: cs.primaryContainer,
                     labelStyle: TextStyle(
                       fontSize: 12,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                       color: isSelected
                           ? cs.onPrimaryContainer
                           : cs.onSurfaceVariant,
@@ -3128,3 +3398,49 @@ class _FacilityDirectorySheetState extends State<_FacilityDirectorySheet> {
   }
 }
 
+/// Slim notice shown when some map layers could not be loaded, instead of
+/// silently showing an empty (or sample) layer.
+class _DataUnavailableBanner extends StatelessWidget {
+  const _DataUnavailableBanner({required this.layers, required this.onRetry});
+
+  final Set<String> layers;
+  final VoidCallback onRetry;
+
+  static const _names = {
+    'incidents': 'incidents',
+    'affectedAreas': 'hazard zones',
+    'evacRoutes': 'evacuation routes',
+    'facilities': 'nearby facilities',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final what = layers.map((l) => _names[l] ?? l).join(', ');
+    return Material(
+      color: cs.errorContainer,
+      borderRadius: BorderRadius.circular(12),
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+        child: Row(
+          children: [
+            Icon(Icons.cloud_off_rounded, size: 18, color: cs.onErrorContainer),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Data unavailable: $what',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: cs.onErrorContainer,
+                ),
+              ),
+            ),
+            TextButton(onPressed: onRetry, child: const Text('Retry')),
+          ],
+        ),
+      ),
+    );
+  }
+}

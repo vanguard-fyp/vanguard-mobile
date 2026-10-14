@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
 
 class GdacsEvent {
   final String title;
@@ -71,7 +72,7 @@ class GdacsEvent {
   Color get alertColor {
     switch (alertLevel?.toLowerCase()) {
       case 'red':
-        return Colors.red;
+        return AppColors.criticalBrick;
       case 'orange':
         return Colors.orange;
       case 'green':
@@ -114,6 +115,6 @@ class GdacsEvent {
     } else if (titleLower.contains('drought') || eventType == 'DR') {
       return Colors.brown;
     }
-    return Colors.red;
+    return AppColors.criticalBrick;
   }
 }

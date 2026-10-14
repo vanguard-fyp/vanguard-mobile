@@ -36,8 +36,15 @@ class AppColors {
   static const Color darkOffSurface = Color(0xFF24374F);
 
   // ── Urgency / warning / success ───────────────────────────────────────────
+  // Vivid red is reserved for SOS / emergency actions only, so it stays the
+  // single thing on screen that shouts.
   static const Color urgencyRed = Color(0xFFD32F2F);
-  static const Color errorDark = Color(0xFFEF5350);
+
+  // Critical incidents, errors and validation: a calm brick red. Lower chroma
+  // than the SOS red, so the incident feed reads as serious without glare and
+  // never competes with SOS. 5.3:1 on white; the dark variant is 5.4:1 on navy.
+  static const Color criticalBrick = Color(0xFFB5473F);
+  static const Color errorDark = Color(0xFFE8857C);
 
   // "Warning"/medium tier — a periwinkle blue (keeps the palette in the blue
   // family, no yellow).

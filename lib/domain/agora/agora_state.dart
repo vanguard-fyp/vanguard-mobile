@@ -1,12 +1,14 @@
 class VoiceCallState {
   final bool isInCall;
   final bool isSpeaking;
+  final bool remoteUserPresent; // true once the remote user has joined
   final int elapsedSeconds;
   final String? error;
 
   const VoiceCallState({
     this.isInCall = false,
     this.isSpeaking = false,
+    this.remoteUserPresent = false,
     this.elapsedSeconds = 0,
     this.error,
   });
@@ -20,14 +22,16 @@ class VoiceCallState {
   VoiceCallState copyWith({
     bool? isInCall,
     bool? isSpeaking,
+    bool? remoteUserPresent,
     int? elapsedSeconds,
     String? error,
   }) {
     return VoiceCallState(
       isInCall: isInCall ?? this.isInCall,
       isSpeaking: isSpeaking ?? this.isSpeaking,
+      remoteUserPresent: remoteUserPresent ?? this.remoteUserPresent,
       elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
-      error: error,
+      error: error ?? this.error, // kept until the call is left (leaveCall resets the state)
     );
   }
 }

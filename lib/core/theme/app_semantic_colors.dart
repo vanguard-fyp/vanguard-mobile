@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'app_colors.dart';
 
 /// ThemeExtension providing semantic warning and success colour tokens that
@@ -22,16 +23,16 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   // ── Static instances ───────────────────────────────────────────────────
 
   static const light = AppSemanticColors(
-    warning:   AppColors.warningAmber,
+    warning: AppColors.warningAmber,
     onWarning: AppColors.onWarning,
-    success:   AppColors.successGreen,
+    success: AppColors.successGreen,
     onSuccess: AppColors.onSuccess,
   );
 
   static const dark = AppSemanticColors(
-    warning:   AppColors.warningAmberDark,
+    warning: AppColors.warningAmberDark,
     onWarning: AppColors.onWarning,
-    success:   AppColors.successGreenDark,
+    success: AppColors.successGreenDark,
     onSuccess: AppColors.onSuccess,
   );
 
@@ -49,21 +50,20 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     Color? onWarning,
     Color? success,
     Color? onSuccess,
-  }) =>
-      AppSemanticColors(
-        warning:   warning   ?? this.warning,
-        onWarning: onWarning ?? this.onWarning,
-        success:   success   ?? this.success,
-        onSuccess: onSuccess ?? this.onSuccess,
-      );
+  }) => AppSemanticColors(
+    warning: warning ?? this.warning,
+    onWarning: onWarning ?? this.onWarning,
+    success: success ?? this.success,
+    onSuccess: onSuccess ?? this.onSuccess,
+  );
 
   @override
   AppSemanticColors lerp(AppSemanticColors? other, double t) {
     if (other is! AppSemanticColors) return this;
     return AppSemanticColors(
-      warning:   Color.lerp(warning,   other.warning,   t)!,
+      warning: Color.lerp(warning, other.warning, t)!,
       onWarning: Color.lerp(onWarning, other.onWarning, t)!,
-      success:   Color.lerp(success,   other.success,   t)!,
+      success: Color.lerp(success, other.success, t)!,
       onSuccess: Color.lerp(onSuccess, other.onSuccess, t)!,
     );
   }
@@ -72,9 +72,9 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     return other is AppSemanticColors &&
-        other.warning   == warning   &&
+        other.warning == warning &&
         other.onWarning == onWarning &&
-        other.success   == success   &&
+        other.success == success &&
         other.onSuccess == onSuccess;
   }
 

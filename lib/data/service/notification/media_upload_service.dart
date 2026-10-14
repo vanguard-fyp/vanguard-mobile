@@ -9,8 +9,8 @@ class MediaUploadService {
   /// Uploads [file] to Supabase Storage under
   /// `citizen_reports/{uuid}/{filename}` and returns the public URL.
   ///
-  /// In offline/mock mode or if Supabase storage is unavailable, returns
-  /// the local file path so media can still be displayed locally.
+  /// Throws [MediaUploadException] on failure. A device-local path must never
+  /// be submitted: officers cannot open it and the AI cannot check it.
   Future<String> uploadFile(XFile file) async {
     try {
       final storage = Supabase.instance.client.storage.from(_bucket);
@@ -24,10 +24,8 @@ class MediaUploadService {
       );
 
       return storage.getPublicUrl(path);
-    } catch (_) {
-      // Graceful fallback for offline, mock, or storage permissions:
-      // Return the local file path so attachments are not lost or blocked.
-      return file.path;
+    } catch (e) {
+      throw MediaUploadException('Could not upload ${file.name}: $e');
     }
   }
 }

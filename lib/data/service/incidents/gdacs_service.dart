@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
+import 'package:vanguard_mobile/core/config/app_config.dart';
 import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
 
 // Default UAE bounding box used when no position is available
@@ -61,13 +61,9 @@ class GdacsService {
       return filtered;
     }
 
-    // Offline fallback: direct RSS per hazard.
-    final events = <GdacsEvent>[];
-    for (final hazard in gdacsHazards) {
-      final fetched = await _fetchHazard(hazard);
-      events.addAll(fetched.where(inBox));
-    }
-    events.sort((a, b) => b.date.compareTo(a.date));
+    // Offline fallback: direct RSS per hazard, fetched in parallel.
+    final events = (await _fetchAllHazards()).where(inBox).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
     return events;
   }
 
@@ -80,12 +76,9 @@ class GdacsService {
     final viaBackend = await _fetchGlobalFromBackend();
     if (viaBackend.isNotEmpty) return viaBackend;
 
-    // Offline fallback: direct RSS.
-    final events = <GdacsEvent>[];
-    for (final hazard in gdacsHazards) {
-      events.addAll(await _fetchHazard(hazard));
-    }
-    events.sort((a, b) => b.date.compareTo(a.date));
+    // Offline fallback: direct RSS, all hazard feeds in parallel.
+    final events = await _fetchAllHazards()
+      ..sort((a, b) => b.date.compareTo(a.date));
     return events;
   }
 
@@ -93,8 +86,9 @@ class GdacsService {
   // Private helpers
   // ---------------------------------------------------------------------------
 
-  String get _apiBase =>
-      dotenv.env['API_BASE_URL'] ?? dotenv.env['FLUTTER_API_BASE_URL'] ?? '';
+  // Same resolution as the other API clients (handles the emulator / USB
+  // phone / LAN host swap); reading .env directly pointed phones at 10.0.2.2.
+  String get _apiBase => AppConfig.apiBaseUrl;
 
   /// Fetches the global disaster feed from the Vanguard API. Returns an empty
   /// list on any failure so callers can fall back to direct RSS.
@@ -128,12 +122,19 @@ class GdacsService {
     }
   }
 
+  Future<List<GdacsEvent>> _fetchAllHazards() async {
+    final perHazard = await Future.wait(gdacsHazards.map(_fetchHazard));
+    return [for (final list in perHazard) ...list];
+  }
+
   /// Downloads the RSS feed for a single [hazard] type and parses all items.
   /// Returns an empty list on HTTP error or XML parse failure.
   Future<List<GdacsEvent>> _fetchHazard(String hazard) async {
     try {
       final url = 'https://www.gdacs.org/xml/rss.xml?type=$hazard';
-      final response = await http.get(Uri.parse(url));
+      final response = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 10));
       if (response.statusCode != 200) return [];
 
       final document = XmlDocument.parse(response.body);

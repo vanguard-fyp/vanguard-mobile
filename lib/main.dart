@@ -21,8 +21,6 @@ import 'package:vanguard_mobile/domain/location/location_cubit.dart';
 import 'package:vanguard_mobile/domain/weather/weather_cubit.dart';
 import 'package:vanguard_mobile/data/service/weather/weather_service.dart';
 import 'package:vanguard_mobile/domain/theme/theme_cubit.dart';
-import 'package:vanguard_mobile/domain/agora/agora_provider.dart';
-import 'package:vanguard_mobile/data/service/matching/agora_service.dart';
 import 'package:vanguard_mobile/domain/ai_voice/ai_voice_assistant_provider.dart';
 import 'package:vanguard_mobile/domain/matching/matching_cubit.dart';
 import 'package:vanguard_mobile/domain/disaster/gdacs_cubit.dart';
@@ -115,7 +113,6 @@ class MyApp extends StatelessWidget {
           create: (_) =>
               NearbyContactsCubit(OverpassNearbyService())..loadNearby(),
         ),
-        BlocProvider(create: (_) => VoiceCallCubit(AgoraService())),
         BlocProvider(create: (_) => AIAssistantCubit()),
         BlocProvider(create: (_) => LocationCubit(LocationService())..load()),
         BlocProvider(
@@ -148,10 +145,7 @@ class MyApp extends StatelessWidget {
         ),
         BlocProvider(create: (_) => InsightCubit(InsightService())),
         BlocProvider(
-          create: (_) => MapDataCubit(
-            IncidentService(),
-            MapOverlayService(),
-          ),
+          create: (_) => MapDataCubit(IncidentService(), MapOverlayService()),
         ),
       ],
       child: BlocBuilder<ThemeCubit, ThemeMode>(
