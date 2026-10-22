@@ -37,7 +37,9 @@ class PrimaryButton extends StatelessWidget {
           style: ElevatedButton.styleFrom(
             padding: padding ?? const EdgeInsets.symmetric(vertical: 16),
             elevation: elevation,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
             backgroundColor:
                 backgroundColor ?? Theme.of(context).colorScheme.primary,
             foregroundColor:
@@ -59,7 +61,10 @@ class PrimaryButton extends StatelessWidget {
                   btnText,
                   style:
                       textStyle ??
-                      TextStyle(fontSize: fontSize, fontWeight: FontWeight.bold),
+                      TextStyle(
+                        fontSize: fontSize,
+                        fontWeight: FontWeight.bold,
+                      ),
                 ),
         ),
       ),

@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -15,7 +14,10 @@ import 'package:vanguard_mobile/presentation/widgets/skeleton/incident_card_skel
 /// [scope] — 'local' | 'global'; determines which feed tab to start on.
 /// [initialSection] — 'active' | 'monitored'; the section to land in.
 class IncidentListArgs {
-  const IncidentListArgs({this.scope = 'local', this.initialSection = 'active'});
+  const IncidentListArgs({
+    this.scope = 'local',
+    this.initialSection = 'active',
+  });
   final String scope;
   final String initialSection;
 }
@@ -46,7 +48,11 @@ class _IncidentListPageState extends State<IncidentListPage>
   void initState() {
     super.initState();
     final startIndex = widget.initialSection == 'monitored' ? 1 : 0;
-    _tabController = TabController(length: 2, vsync: this, initialIndex: startIndex);
+    _tabController = TabController(
+      length: 2,
+      vsync: this,
+      initialIndex: startIndex,
+    );
   }
 
   @override
@@ -121,9 +127,7 @@ class _IncidentListPageState extends State<IncidentListPage>
       body: BlocBuilder<IncidentFeedCubit, IncidentFeedState>(
         builder: (context, state) {
           final cubit = context.read<IncidentFeedCubit>();
-          final allItems = isLocal
-              ? cubit.localView()
-              : cubit.globalView();
+          final allItems = isLocal ? cubit.localView() : cubit.globalView();
 
           final activeItems = allItems.where(_isActive).toList();
           final monitoredItems = allItems.where((i) => !_isActive(i)).toList();
@@ -160,7 +164,10 @@ class _IncidentListPageState extends State<IncidentListPage>
     if (item is LocalFeedItem) {
       final sev = item.incident.severity.toLowerCase();
       final stat = item.incident.status.toLowerCase();
-      return sev == 'critical' || sev == 'high' || stat == 'active' || stat == 'responding';
+      return sev == 'critical' ||
+          sev == 'high' ||
+          stat == 'active' ||
+          stat == 'responding';
     }
     if (item is GlobalFeedItem) {
       final alert = item.event.alertLevel?.toLowerCase();
@@ -217,8 +224,12 @@ class _PaginatedSectionState extends State<_PaginatedSection>
   void _onScroll() {
     if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 300) {
       if (_visibleCount < widget.items.length) {
-        setState(() => _visibleCount = (_visibleCount + _pageSize)
-            .clamp(0, widget.items.length + _pageSize));
+        setState(
+          () => _visibleCount = (_visibleCount + _pageSize).clamp(
+            0,
+            widget.items.length + _pageSize,
+          ),
+        );
       }
     }
   }
@@ -271,11 +282,7 @@ class _PaginatedSectionState extends State<_PaginatedSection>
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Container(
-                        width: 40,
-                        height: 1.5,
-                        color: palette.border,
-                      ),
+                      Container(width: 40, height: 1.5, color: palette.border),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         child: Icon(
@@ -284,20 +291,13 @@ class _PaginatedSectionState extends State<_PaginatedSection>
                           color: palette.inkSoft,
                         ),
                       ),
-                      Container(
-                        width: 40,
-                        height: 1.5,
-                        color: palette.border,
-                      ),
+                      Container(width: 40, height: 1.5, color: palette.border),
                     ],
                   ),
                 );
         }
         final item = visible[index];
-        return IncidentFeedCard(
-          item: item,
-          onTap: () => widget.onTap(item),
-        );
+        return IncidentFeedCard(item: item, onTap: () => widget.onTap(item));
       },
     );
   }

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:vanguard_mobile/data/static/hazard_guide_data.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/disaster_guide_detail_page.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/hazard_art.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 /// Auto-scrolling carousel of disaster safety tips driven by [kHazardGuides].
@@ -64,17 +65,16 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
   @override
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: EdgeInsets.symmetric(horizontal: widget.pagePadding),
-          child: _SectionHeader(title: 'Safety Tips', onViewAll: _openAll),
+          child: _SectionHeader(title: 'Safety tips', onViewAll: _openAll),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         SizedBox(
-          height: 108,
+          height: 112,
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
               if (notification is UserScrollNotification) {
@@ -99,7 +99,7 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Center(
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -116,13 +116,13 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
                 },
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 250),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: active ? 18 : 6,
+                  margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                  width: active ? 16 : 6,
                   height: 6,
                   decoration: BoxDecoration(
                     color: active
-                        ? palette.accent
-                        : palette.accent.withValues(alpha: 0.25),
+                        ? palette.discIcon
+                        : palette.discIcon.withValues(alpha: 0.22),
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
@@ -160,37 +160,41 @@ class _SafetyTipCard extends StatelessWidget {
   final HazardGuide guide;
   final VoidCallback onTap;
 
+  /// Bundled photo for this hazard (e.g. assets/images/hazards/flash_flood.jpg).
+  String get _photo {
+    final slug = guide.label.toLowerCase().replaceAll(' ', '_');
+    return 'assets/images/hazards/$slug.jpg';
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
-    final resolvedBg = guide.resolveTileBg(Theme.of(context).brightness);
-
     return Material(
       color: palette.surface,
       borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: palette.border),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 60,
-                height: 60,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: resolvedBg,
-                  borderRadius: BorderRadius.circular(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The image leans into the text with a slanted edge.
+            SizedBox(
+              width: 128,
+              child: ClipPath(
+                clipper: const SlantedRightClip(),
+                child: Image.asset(
+                  _photo,
+                  fit: BoxFit.cover,
+                  // No photo bundled yet: the hazard's navy artwork.
+                  errorBuilder: (_, _, _) =>
+                      HazardArt(hazard: guide.label, icon: guide.icon),
                 ),
-                child: Icon(guide.icon, color: guide.iconColor, size: 30),
               ),
-              const SizedBox(width: 14),
-              Expanded(
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 12, 12, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -200,42 +204,46 @@ class _SafetyTipCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
                         color: palette.ink,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Text(
                       guide.subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13,
-                        height: 1.3,
+                        fontSize: 12.5,
+                        height: 1.35,
                         color: palette.inkSoft,
                       ),
+                    ),
+                    const Spacer(),
+                    Row(
+                      children: [
+                        Text(
+                          'Learn more',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.discIcon,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 15,
+                          color: palette.discIcon,
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: guide.iconColor.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.arrow_forward_rounded,
-                  color: guide.iconColor,
-                  size: 17,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -259,8 +267,8 @@ class _SectionHeader extends StatelessWidget {
         Text(
           title,
           style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
             color: palette.ink,
           ),
         ),
@@ -276,7 +284,7 @@ class _SectionHeader extends StatelessWidget {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: palette.accent,
+              color: palette.discIcon,
             ),
           ),
         ),

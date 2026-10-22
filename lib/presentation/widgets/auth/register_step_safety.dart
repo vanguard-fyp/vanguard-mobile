@@ -37,9 +37,14 @@ class RegisterStepSafety extends StatelessWidget {
               onTap: () => onBloodGroupChanged(bg),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
-                  color: selected ? theme.primary : theme.surfaceContainerHighest,
+                  color: selected
+                      ? theme.primary
+                      : theme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: selected
@@ -122,7 +127,9 @@ class RegisterStepSafety extends StatelessWidget {
           decoration: BoxDecoration(
             color: theme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: theme.outlineVariant.withValues(alpha: 0.4)),
+            border: Border.all(
+              color: theme.outlineVariant.withValues(alpha: 0.4),
+            ),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,11 +155,11 @@ class RegisterStepSafety extends StatelessWidget {
   }
 
   Widget _label(BuildContext context, String text) => Text(
-        text,
-        style: GoogleFonts.outfit(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: Theme.of(context).colorScheme.onSurface,
-        ),
-      );
+    text,
+    style: GoogleFonts.outfit(
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      color: Theme.of(context).colorScheme.onSurface,
+    ),
+  );
 }

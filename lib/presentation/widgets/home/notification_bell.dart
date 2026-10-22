@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 import 'package:vanguard_mobile/domain/announcement/announcement_cubit.dart';
 
 /// App-bar bell that opens the notifications page and shows a small count badge
-/// derived from the number of active announcements ([AnnouncementCubit]).
+/// with the number of unread announcements ([AnnouncementCubit]).
 class NotificationBell extends StatelessWidget {
   const NotificationBell({super.key});
 
@@ -14,15 +15,15 @@ class NotificationBell extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
     return BlocBuilder<AnnouncementCubit, AnnouncementState>(
-      buildWhen: (a, b) => a.announcements.length != b.announcements.length,
+      buildWhen: (a, b) => a.unreadCount != b.unreadCount,
       builder: (context, state) {
-        final count = state.announcements.length;
+        final count = state.unreadCount;
         return Stack(
           clipBehavior: Clip.none,
           children: [
             Material(
-              color: Colors.white,
-              shape: const CircleBorder(),
+              color: palette.surface,
+              shape: CircleBorder(side: BorderSide(color: palette.border)),
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: () => context.push('/notifications'),
@@ -30,7 +31,7 @@ class NotificationBell extends StatelessWidget {
                   padding: const EdgeInsets.all(10),
                   child: Icon(
                     Icons.notifications_none_rounded,
-                    color: palette.brandGradient.last,
+                    color: palette.discIcon,
                     size: 22,
                   ),
                 ),
@@ -47,9 +48,9 @@ class NotificationBell extends StatelessWidget {
                   ),
                   constraints: const BoxConstraints(minWidth: 16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFD32F2F),
+                    color: AppColors.urgencyRed,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.white, width: 1.5),
+                    border: Border.all(color: palette.surface, width: 1.5),
                   ),
                   child: Text(
                     count > 9 ? '9+' : '$count',

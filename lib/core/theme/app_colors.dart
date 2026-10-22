@@ -19,6 +19,19 @@ class AppColors {
 
   // ── Semantic base ─────────────────────────────────────────────────────────
   static const Color primary = Color(0xFF648DE1);
+  // Deeper shade of [primary] for filled brand surfaces with white text
+  // (4.6:1), e.g. the home greeting card. Same hue as buttons and nav.
+  static const Color primaryDeep = Color(0xFF4F74C8);
+
+  // ── Home: navy + light-blue system ─────────────────────────────────────────
+  // Deep navy hero (with a subtle diagonal lift), light-blue panels and icon
+  // discs, all one blue family so sections connect from deep to shallow.
+  static const Color heroNavy = Color(0xFF16284A);
+  static const Color heroNavyLift = Color(0xFF26437A);
+  static const Color skyPanelTop = Color(0xFFEEF3FC);
+  static const Color skyPanelBottom = Color(0xFFDCE6F8);
+  static const Color skyDisc = Color(0xFFE5EDFA); // icon discs on white
+  static const Color navyIcon = Color(0xFF2B4A85); // icons on light blue
   static const Color secondary = softBlue;
 
   static const Color backgroundDark = deepNavy;
@@ -39,6 +52,10 @@ class AppColors {
   // Vivid red is reserved for SOS / emergency actions only, so it stays the
   // single thing on screen that shouts.
   static const Color urgencyRed = Color(0xFFD32F2F);
+  static const Color urgencyRedLight = Color(0xFFE5484D); // SOS gradient start
+  static const Color urgencyRedDeep = Color(0xFFB42323); // SOS text on tint
+  static const Color urgencySurface = Color(0xFFFDEDED); // SOS tint surface
+  static const Color urgencyBorder = Color(0xFFF7D4D4); // SOS hairline
 
   // Critical incidents, errors and validation: a calm brick red. Lower chroma
   // than the SOS red, so the incident feed reads as serious without glare and

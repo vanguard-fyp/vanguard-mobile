@@ -10,7 +10,9 @@ class ContactTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final elderMode = context.select<HomeCubit, bool>((cubit) => cubit.state.elderMode);
+    final elderMode = context.select<HomeCubit, bool>(
+      (cubit) => cubit.state.elderMode,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -49,13 +51,15 @@ class ContactTile extends StatelessWidget {
             Icon(
               Icons.phone,
               size: elderMode ? 14 : 12,
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
+              color: Theme.of(context).colorScheme.onSurface
+                  .withValues(alpha: 0.5),
             ),
             const SizedBox(width: 4),
             Text(
               c.phoneNumber,
               style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: 0.7),
                 fontSize: elderMode ? 14 : 12,
               ),
             ),

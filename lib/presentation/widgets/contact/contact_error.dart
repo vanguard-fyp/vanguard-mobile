@@ -9,7 +9,9 @@ class ContactError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final elderMode = context.select<HomeCubit, bool>((cubit) => cubit.state.elderMode);
+    final elderMode = context.select<HomeCubit, bool>(
+      (cubit) => cubit.state.elderMode,
+    );
 
     return Center(
       child: Padding(
@@ -20,7 +22,7 @@ class ContactError extends StatelessWidget {
             Icon(
               Icons.error_outline,
               size: elderMode ? 72 : 64,
-              color: Colors.red.shade400,
+              color: Theme.of(context).colorScheme.error,
             ),
             SizedBox(height: elderMode ? 20 : 16),
             Text(
@@ -36,9 +38,8 @@ class ContactError extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: elderMode ? 16 : 14,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.6),
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: 0.6),
               ),
             ),
             SizedBox(height: elderMode ? 24 : 20),

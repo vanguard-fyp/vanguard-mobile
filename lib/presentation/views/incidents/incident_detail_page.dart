@@ -1,22 +1,30 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
-import 'package:vanguard_mobile/core/theme/severity_colors.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
+import 'package:vanguard_mobile/core/theme/app_tints.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
 import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
 import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
-import 'package:vanguard_mobile/presentation/widgets/cards/status_timeline.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/hazard_art.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/trending_incident_cards.dart';
+import 'package:vanguard_mobile/presentation/widgets/skeleton/skeleton_box.dart';
 
 /// Full detail view for a single [LocalIncident].
 ///
 /// Fetches the incident by id, shows loading / error / content states, and
 /// live-polls for status changes via a locally-owned [MyReportsCubit].
+///
+/// Layout: a photo / hazard-art hero with the title on it, three key facts,
+/// then white cards for what happened, where, photos and progress.
 class IncidentDetailPage extends StatefulWidget {
   const IncidentDetailPage({super.key, required this.incidentId});
 
@@ -72,14 +80,27 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
     return BlocProvider.value(
       value: _reportsCubit,
       child: Scaffold(
+        backgroundColor: palette.background,
         appBar: AppBar(
-          title: Text(_incident?.displayId ?? 'Incident'),
-          leading: GestureDetector(
-            child: Icon(Icons.chevron_left),
-            onTap: () => context.pop(),
+          backgroundColor: palette.background,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          leading: IconButton(
+            tooltip: 'Back',
+            icon: Icon(Icons.chevron_left, color: palette.ink),
+            onPressed: () => context.pop(),
+          ),
+          title: Text(
+            _incident?.displayId ?? 'Incident',
+            style: TextStyle(
+              color: palette.ink,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
         body: BlocListener<MyReportsCubit, MyReportsState>(
@@ -99,9 +120,7 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
   }
 
   Widget _buildBody(BuildContext context) {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    if (_loading) return const _DetailSkeleton();
     if (_error != null) {
       return _ErrorState(message: _error!, onRetry: _load);
     }
@@ -113,6 +132,44 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
   }
 }
 
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+IconData _hazardIcon(String type) => switch (type.toLowerCase()) {
+  'flood' || 'flash flood' => Icons.water_rounded,
+  'landslide' => Icons.terrain_rounded,
+  'forest fire' || 'fire' => Icons.local_fire_department_rounded,
+  'haze' => Icons.blur_on_rounded,
+  'severe storm' || 'storm' || 'thunderstorm' => Icons.thunderstorm_rounded,
+  'earthquake' => Icons.public_rounded,
+  'tsunami' => Icons.waves_rounded,
+  _ => Icons.warning_amber_rounded,
+};
+
+/// Status tone from the shared tint family (works in light and dark).
+AppTint _statusTint(BuildContext context, String status) =>
+    switch (status.toLowerCase().trim()) {
+      'resolved' => AppTint.of(context, AppTone.aid),
+      'responding' => AppTint.of(context, AppTone.assist),
+      'active' || 'verified' => AppTint.of(context, AppTone.brand),
+      'rejected' => AppTint(
+        HomePalette.of(context).surfaceAlt,
+        HomePalette.of(context).inkSoft,
+      ),
+      _ => AppTint.of(context, AppTone.caution),
+    };
+
+String _ago(DateTime t) {
+  final d = DateTime.now().difference(t);
+  if (d.inMinutes < 1) return 'Just now';
+  if (d.inMinutes < 60) return '${d.inMinutes} min ago';
+  if (d.inHours < 24) return '${d.inHours} h ago';
+  if (d.inDays < 7) return '${d.inDays} d ago';
+  return DateFormat('d MMM').format(t);
+}
+
+bool _isNetworkUrl(String url) =>
+    url.startsWith('http://') || url.startsWith('https://');
+
 // ── Content ─────────────────────────────────────────────────────────────────
 
 class _IncidentContent extends StatelessWidget {
@@ -122,9 +179,7 @@ class _IncidentContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final sevColor = severityColor(context, incident.severity);
+    final palette = HomePalette.of(context);
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
@@ -138,260 +193,255 @@ class _IncidentContent extends StatelessWidget {
         ),
       ),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
         children: [
-          // ── Header Card ──────────────────────────────────────────
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: sevColor.withValues(alpha: 0.3),
-                width: 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: cs.shadow.withValues(alpha: 0.04),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Top row badges
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _SeverityBadge(severity: incident.severity),
-                    _StatusChip(status: incident.status),
-                    _TypePill(type: incident.type),
-                  ],
-                ),
-                const SizedBox(height: 14),
-
-                // Incident Title
-                Text(
-                  incident.title,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    height: 1.25,
-                  ),
-                ),
-                const SizedBox(height: 8),
-
-                // Reference ID and time
-                Row(
-                  children: [
-                    Icon(
-                      Icons.tag_rounded,
-                      size: 14,
-                      color: cs.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      incident.displayId,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const Spacer(),
-                    Icon(
-                      Icons.schedule_rounded,
-                      size: 14,
-                      color: cs.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      DateFormat('d MMM yyyy · h:mm a')
-                          .format(incident.timestamp),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // AI priority gauge + key stats
-          _OverviewCard(incident: incident),
-          const SizedBox(height: 16),
-
+          _Hero(incident: incident),
+          const SizedBox(height: 14),
+          _FactsRow(incident: incident),
           if ((incident.description ?? '').isNotEmpty) ...[
-            _SectionCard(
-              icon: Icons.notes_rounded,
-              title: 'Description',
+            const SizedBox(height: 22),
+            const _SectionLabel('What happened'),
+            const SizedBox(height: 10),
+            _WhiteCard(
               child: Text(
                 incident.description!,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  height: 1.6,
-                  color: cs.onSurface.withValues(alpha: 0.9),
+                style: TextStyle(
+                  fontSize: 14.5,
+                  height: 1.55,
+                  color: palette.ink,
                 ),
               ),
             ),
-            const SizedBox(height: 16),
           ],
-
-          _SectionCard(
-            icon: Icons.place_rounded,
-            title: 'Location & Region',
-            child: _LocationBody(incident: incident),
-          ),
-          const SizedBox(height: 16),
-
+          const SizedBox(height: 22),
+          const _SectionLabel('Location'),
+          const SizedBox(height: 10),
+          _LocationCard(incident: incident),
           if (incident.mediaUrls.isNotEmpty) ...[
-            _SectionCard(
-              icon: Icons.photo_library_rounded,
-              title: 'Incident Photos & Media (${incident.mediaUrls.length})',
-              child: _MediaStrip(urls: incident.mediaUrls),
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 22),
+            _SectionLabel('Photos (${incident.mediaUrls.length})'),
+            const SizedBox(height: 10),
+            _MediaStrip(urls: incident.mediaUrls),
           ],
-
-          _SectionCard(
-            icon: Icons.timeline_rounded,
-            title: 'Status Timeline',
-            child: StatusTimeline(events: _timelineFor(incident)),
-          ),
+          const SizedBox(height: 22),
+          const _SectionLabel('Progress'),
+          const SizedBox(height: 10),
+          _WhiteCard(child: _Timeline(steps: _timelineFor(incident))),
         ],
       ),
     );
   }
 
-  List<TimelineEvent> _timelineFor(LocalIncident incident) {
-    final events = <TimelineEvent>[
-      TimelineEvent(
-        label: 'Report submitted by citizen',
-        time: incident.timestamp,
-        status: 'Pending',
-      ),
+  List<_Step> _timelineFor(LocalIncident incident) {
+    final events = <_Step>[
+      _Step('Reported by a citizen', incident.timestamp, Icons.flag_rounded),
     ];
 
+    final statusLower = incident.status.toLowerCase().trim();
     final isVerified =
         incident.verified ||
         incident.verifiedAt != null ||
         incident.verifiedBy != null ||
-        [
-          'active',
-          'responding',
-          'resolved',
-        ].contains(incident.status.toLowerCase().trim());
+        ['active', 'responding', 'resolved'].contains(statusLower);
 
     if (isVerified) {
-      final verifiedTime =
-          incident.verifiedAt ??
-          incident.timestamp.add(const Duration(minutes: 6));
       events.add(
-        TimelineEvent(
-          label: incident.verifiedBy != null
+        _Step(
+          incident.verifiedBy != null
               ? 'Verified by ${incident.verifiedBy}'
-              : 'Verified by Authority',
-          time: verifiedTime,
-          status: 'Verified',
+              : 'Verified by the authorities',
+          incident.verifiedAt ??
+              incident.timestamp.add(const Duration(minutes: 6)),
+          Icons.verified_rounded,
         ),
       );
     }
 
-    final statusLower = incident.status.toLowerCase().trim();
     if (statusLower == 'responding' || statusLower == 'resolved') {
-      final deployTime = incident.verifiedAt != null
-          ? incident.verifiedAt!.add(const Duration(minutes: 12))
-          : incident.timestamp.add(const Duration(minutes: 18));
       events.add(
-        TimelineEvent(
-          label: 'Response team dispatched',
-          time: deployTime,
-          status: 'Responding',
+        _Step(
+          'Response team dispatched',
+          incident.verifiedAt != null
+              ? incident.verifiedAt!.add(const Duration(minutes: 12))
+              : incident.timestamp.add(const Duration(minutes: 18)),
+          Icons.local_shipping_rounded,
         ),
       );
     }
 
     if (statusLower == 'resolved') {
       events.add(
-        TimelineEvent(
-          label: 'Incident resolved & safe',
-          time:
-              incident.resolvedAt ??
+        _Step(
+          'Resolved, area safe',
+          incident.resolvedAt ??
               (incident.verifiedAt != null
                   ? incident.verifiedAt!.add(const Duration(minutes: 45))
                   : incident.timestamp.add(const Duration(hours: 1))),
-          status: 'Resolved',
+          Icons.check_circle_rounded,
         ),
       );
     } else if (statusLower == 'rejected') {
       events.add(
-        TimelineEvent(
-          label: 'Report reviewed & dismissed',
-          time: incident.timestamp.add(const Duration(minutes: 10)),
-          status: 'Rejected',
+        _Step(
+          'Reviewed and dismissed',
+          incident.timestamp.add(const Duration(minutes: 10)),
+          Icons.do_not_disturb_on_rounded,
         ),
       );
     } else if (statusLower == 'active' && isVerified) {
       events.add(
-        TimelineEvent(
-          label: 'Active incident monitoring',
-          time: incident.verifiedAt != null
+        _Step(
+          'Being monitored',
+          incident.verifiedAt != null
               ? incident.verifiedAt!.add(const Duration(minutes: 8))
               : incident.timestamp.add(const Duration(minutes: 15)),
-          status: 'Active',
+          Icons.visibility_rounded,
         ),
       );
     }
 
+    // What comes next, shown faded, so progress reads at a glance.
+    if (!isVerified && statusLower != 'rejected') {
+      events.add(_Step('Verification', null, Icons.verified_rounded));
+    }
+    if (statusLower != 'resolved' && statusLower != 'rejected') {
+      events.add(_Step('Resolved', null, Icons.check_circle_rounded));
+    }
     return events;
   }
 }
 
-// ── Overview card (AI gauge + stats) ─────────────────────────────────────────
+// ── Hero ─────────────────────────────────────────────────────────────────────
 
-class _OverviewCard extends StatelessWidget {
-  const _OverviewCard({required this.incident});
+class _Hero extends StatelessWidget {
+  const _Hero({required this.incident});
 
   final LocalIncident incident;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
+    final photo = incident.mediaUrls.firstWhere(
+      _isNetworkUrl,
+      orElse: () => '',
+    );
+    final art = HazardArt(
+      hazard: incident.type,
+      icon: _hazardIcon(incident.type),
+      iconSize: 44,
+      iconAlignment: Alignment.topRight,
+      iconPadding: const EdgeInsets.all(18),
+    );
+    final tint = _statusTint(context, incident.status);
+    final place = [
+      if (incident.location.isNotEmpty) incident.location,
+      if ((incident.district ?? '').isNotEmpty) incident.district!,
+    ].join(', ');
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: SizedBox(
+        height: 210,
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            _AiScoreGauge(score: incident.aiPriorityScore),
-            const SizedBox(width: 20),
-            Expanded(
+            if (photo.isNotEmpty)
+              Image.network(
+                photo,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => art,
+              )
+            else
+              art,
+            // Darken the lower half so the title always reads.
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.35, 1],
+                  colors: [
+                    Colors.transparent,
+                    AppColors.heroNavy.withValues(alpha: 0.88),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _StatRow(
-                    icon: Icons.people_alt_rounded,
-                    label: 'Affected population',
-                    value: incident.affectedPopulation != null
-                        ? NumberFormat.decimalPattern().format(
-                            incident.affectedPopulation,
-                          )
-                        : 'Unknown',
+                  Row(
+                    children: [
+                      TrendingBadge(label: incident.severity, onImage: true),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: HomePalette.of(context).surface,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          incident.status,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: tint.ink,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  _StatRow(
-                    icon: Icons.schedule_rounded,
-                    label: 'Reported',
-                    value: DateFormat('d MMM yyyy · h:mm a')
-                        .format(incident.timestamp),
+                  const Spacer(),
+                  if (incident.type.isNotEmpty)
+                    Text(
+                      incident.type.toUpperCase(),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  Text(
+                    incident.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      height: 1.2,
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  _StatRow(
-                    icon: Icons.tag_rounded,
-                    label: 'Reference',
-                    value: incident.displayId,
-                  ),
+                  if (place.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.place_rounded,
+                          size: 14,
+                          color: Colors.white.withValues(alpha: 0.8),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            place,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.8),
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -402,220 +452,225 @@ class _OverviewCard extends StatelessWidget {
   }
 }
 
-class _StatRow extends StatelessWidget {
-  const _StatRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
+// ── Key facts ────────────────────────────────────────────────────────────────
 
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 18, color: theme.colorScheme.onSurfaceVariant),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Circular gauge for the AI priority score (0–100).
-///
-/// Colour bands: success (≤40), warning (41–70), error (>70).
-class _AiScoreGauge extends StatelessWidget {
-  const _AiScoreGauge({required this.score});
-
-  final int? score;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final sem = AppSemanticColors.of(context);
-    final value = (score ?? 0).clamp(0, 100);
-
-    final Color color;
-    if (score == null) {
-      color = theme.colorScheme.onSurfaceVariant;
-    } else if (value <= 40) {
-      color = sem.success;
-    } else if (value <= 70) {
-      color = sem.warning;
-    } else {
-      color = theme.colorScheme.error;
-    }
-
-    return SizedBox(
-      width: 96,
-      height: 96,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: score == null ? 0 : value / 100),
-        duration: const Duration(milliseconds: 800),
-        curve: Curves.easeOutCubic,
-        builder: (context, animatedValue, _) {
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              SizedBox(
-                width: 96,
-                height: 96,
-                child: CircularProgressIndicator(
-                  value: animatedValue,
-                  strokeWidth: 8,
-                  backgroundColor: color.withValues(alpha: 0.15),
-                  valueColor: AlwaysStoppedAnimation<Color>(color),
-                  strokeCap: StrokeCap.round,
-                ),
-              ),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    score == null ? '—' : '$value',
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: color,
-                    ),
-                  ),
-                  Text(
-                    'AI score',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-// ── Location & media ─────────────────────────────────────────────────────────
-
-class _LocationBody extends StatelessWidget {
-  const _LocationBody({required this.incident});
+class _FactsRow extends StatelessWidget {
+  const _FactsRow({required this.incident});
 
   final LocalIncident incident;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final parts = <String>[
-      if (incident.location.isNotEmpty) incident.location,
-      if ((incident.district ?? '').isNotEmpty) incident.district!,
-      if ((incident.state ?? '').isNotEmpty) incident.state!,
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          parts.isEmpty ? 'Location unavailable' : parts.join(', '),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            height: 1.4,
-            fontWeight: FontWeight.w600,
+    final palette = HomePalette.of(context);
+    final score = incident.aiPriorityScore;
+    final people = incident.affectedPopulation;
+
+    Widget fact(IconData icon, String value, String label, {Widget? lead}) =>
+        Expanded(
+          child: Column(
+            children: [
+              lead ??
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: palette.disc,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(icon, size: 20, color: palette.discIcon),
+                  ),
+              const SizedBox(height: 8),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: palette.ink,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                style: TextStyle(fontSize: 11.5, color: palette.inkSoft),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            if ((incident.postcode ?? '').isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.markunread_mailbox_rounded,
-                      size: 13,
-                      color: cs.primary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Postcode: ${incident.postcode}',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: cs.onSurface,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            if (incident.lat != null && incident.lng != null)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.gps_fixed_rounded,
-                      size: 13,
-                      color: cs.secondary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${incident.lat!.toStringAsFixed(4)}, ${incident.lng!.toStringAsFixed(4)}',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        fontFamily: 'monospace',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ],
+        );
+
+    Widget divider() => Container(width: 1, height: 52, color: palette.border);
+
+    return _WhiteCard(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+      child: Row(
+        children: [
+          fact(
+            Icons.speed_rounded,
+            score == null ? '—' : '$score / 100',
+            'AI priority',
+            lead: _ScoreRing(score: score),
+          ),
+          divider(),
+          fact(
+            Icons.people_alt_rounded,
+            people == null ? 'Unknown' : NumberFormat.compact().format(people),
+            'People affected',
+          ),
+          divider(),
+          fact(Icons.schedule_rounded, _ago(incident.timestamp), 'Reported'),
+        ],
+      ),
     );
   }
 }
+
+/// Small ring for the AI priority score: navy normally, brick when urgent.
+class _ScoreRing extends StatelessWidget {
+  const _ScoreRing({required this.score});
+
+  final int? score;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    final value = (score ?? 0).clamp(0, 100);
+    final color = value > 70 ? AppColors.criticalBrick : palette.discIcon;
+    return SizedBox.square(
+      dimension: 40,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: score == null ? 0 : value / 100),
+        duration: const Duration(milliseconds: 800),
+        curve: Curves.easeOutCubic,
+        builder: (context, v, _) => Stack(
+          alignment: Alignment.center,
+          children: [
+            SizedBox.expand(
+              child: CircularProgressIndicator(
+                value: v,
+                strokeWidth: 4,
+                strokeCap: StrokeCap.round,
+                backgroundColor: palette.disc,
+                valueColor: AlwaysStoppedAnimation(color),
+              ),
+            ),
+            Icon(Icons.auto_awesome_rounded, size: 16, color: color),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Location ─────────────────────────────────────────────────────────────────
+
+class _LocationCard extends StatelessWidget {
+  const _LocationCard({required this.incident});
+
+  final LocalIncident incident;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    final address = [
+      if (incident.location.isNotEmpty) incident.location,
+      if ((incident.district ?? '').isNotEmpty) incident.district!,
+      if ((incident.state ?? '').isNotEmpty) incident.state!,
+      if ((incident.postcode ?? '').isNotEmpty) incident.postcode!,
+    ].join(', ');
+    final hasCoords = incident.lat != null && incident.lng != null;
+
+    return _WhiteCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: palette.disc,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.place_rounded,
+                  size: 20,
+                  color: palette.discIcon,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      address.isEmpty ? 'Location unavailable' : address,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        height: 1.4,
+                        fontWeight: FontWeight.w600,
+                        color: palette.ink,
+                      ),
+                    ),
+                    if (hasCoords) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        '${incident.lat!.toStringAsFixed(4)}, '
+                        '${incident.lng!.toStringAsFixed(4)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: palette.inkSoft,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (hasCoords) ...[
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                launchUrl(
+                  Uri.https('www.google.com', '/maps/search/', {
+                    'api': '1',
+                    'query': '${incident.lat},${incident.lng}',
+                  }),
+                  mode: LaunchMode.externalApplication,
+                );
+              },
+              icon: const Icon(Icons.map_rounded, size: 18),
+              label: const Text(
+                'Open in Maps',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: palette.discIcon,
+                side: BorderSide(color: palette.discIcon),
+                minimumSize: const Size(double.infinity, 46),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ── Photos ───────────────────────────────────────────────────────────────────
 
 class _MediaStrip extends StatelessWidget {
   const _MediaStrip({required this.urls});
 
   final List<String> urls;
-
-  bool _isNetworkUrl(String url) =>
-      url.startsWith('http://') || url.startsWith('https://');
 
   void _showEnlargedImage(BuildContext context, String url) {
     showDialog(
@@ -655,22 +710,27 @@ class _MediaStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final palette = HomePalette.of(context);
+    Widget placeholder() => Container(
+      width: 160,
+      height: 120,
+      color: palette.surface,
+      child: Icon(Icons.broken_image_rounded, color: palette.inkSoft),
+    );
+
     return SizedBox(
       height: 120,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: urls.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (context, index) {
           final url = urls[index];
-          final isNetwork = _isNetworkUrl(url);
-
           return GestureDetector(
             onTap: () => _showEnlargedImage(context, url),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: isNetwork
+              borderRadius: BorderRadius.circular(16),
+              child: _isNetworkUrl(url)
                   ? Image.network(
                       url,
                       width: 160,
@@ -681,36 +741,20 @@ class _MediaStrip extends StatelessWidget {
                         return Container(
                           width: 160,
                           height: 120,
-                          color: theme.colorScheme.surfaceContainerHighest,
+                          color: palette.surface,
                           child: const Center(
                             child: CircularProgressIndicator(strokeWidth: 2),
                           ),
                         );
                       },
-                      errorBuilder: (context, _, _) => Container(
-                        width: 160,
-                        height: 120,
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        child: Icon(
-                          Icons.broken_image_rounded,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
+                      errorBuilder: (_, _, _) => placeholder(),
                     )
                   : Image.file(
                       File(url),
                       width: 160,
                       height: 120,
                       fit: BoxFit.cover,
-                      errorBuilder: (context, _, _) => Container(
-                        width: 160,
-                        height: 120,
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        child: Icon(
-                          Icons.broken_image_rounded,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
+                      errorBuilder: (_, _, _) => placeholder(),
                     ),
             ),
           );
@@ -720,147 +764,156 @@ class _MediaStrip extends StatelessWidget {
   }
 }
 
-// ── Badges & chips ────────────────────────────────────────────────────────────
+// ── Progress timeline ────────────────────────────────────────────────────────
 
-class _SeverityBadge extends StatelessWidget {
-  const _SeverityBadge({required this.severity});
+class _Step {
+  const _Step(this.label, this.time, this.icon);
 
-  final String severity;
+  final String label;
 
-  @override
-  Widget build(BuildContext context) {
-    final color = severityColor(context, severity);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.warning_amber_rounded, size: 14, color: color),
-          const SizedBox(width: 6),
-          Text(
-            severity.isEmpty ? 'Unknown' : severity,
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(color: color, fontWeight: FontWeight.w700),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.status});
-
-  final String status;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = statusColor(context, status);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: color.withValues(alpha: 0.4),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          status != 'Unverified'
-              ? Icon(
-                  status == "Resolved"
-                      ? Icons.check_circle_rounded
-                      : Icons.verified_rounded,
-                  size: 14,
-                  color: color,
-                )
-              : const SizedBox.shrink(),
-          const SizedBox(width: 4),
-          Text(
-            status,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TypePill extends StatelessWidget {
-  const _TypePill({required this.type});
-
-  final String type;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    if (type.isEmpty) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        type,
-        style: theme.textTheme.labelMedium?.copyWith(
-          color: theme.colorScheme.onSecondaryContainer,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-}
-
-// ── Section scaffold ──────────────────────────────────────────────────────────
-
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
-    required this.icon,
-    required this.title,
-    required this.child,
-  });
-
+  /// Null for a step that has not happened yet.
+  final DateTime? time;
   final IconData icon;
-  final String title;
-  final Widget child;
+}
+
+class _Timeline extends StatelessWidget {
+  const _Timeline({required this.steps});
+
+  final List<_Step> steps;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    final palette = HomePalette.of(context);
+    final lastDone = steps.lastIndexWhere((s) => s.time != null);
+
+    return Column(
+      children: [
+        for (var i = 0; i < steps.length; i++)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(icon, size: 18, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                SizedBox(
+                  width: 32,
+                  child: Column(
+                    children: [
+                      _dot(palette, steps[i], current: i == lastDone),
+                      if (i < steps.length - 1)
+                        Expanded(
+                          child: Container(
+                            width: 2,
+                            margin: const EdgeInsets.symmetric(vertical: 4),
+                            color: i < lastDone
+                                ? AppColors.successGreen
+                                : palette.border,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: 5,
+                      bottom: i < steps.length - 1 ? 18 : 0,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          steps[i].label,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: i == lastDone
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                            color: steps[i].time == null
+                                ? palette.inkSoft
+                                : palette.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          steps[i].time == null
+                              ? 'Pending'
+                              : DateFormat('d MMM · h:mm a')
+                                    .format(steps[i].time!),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: palette.inkSoft,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            child,
-          ],
-        ),
+          ),
+      ],
+    );
+  }
+
+  Widget _dot(HomePalette palette, _Step step, {required bool current}) {
+    final done = step.time != null;
+    final bg = !done
+        ? palette.background
+        : current
+        ? palette.primary
+        : AppColors.successGreen;
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: bg,
+        shape: BoxShape.circle,
+        border: done ? null : Border.all(color: palette.border, width: 1.5),
+      ),
+      child: Icon(
+        done && !current ? Icons.check_rounded : step.icon,
+        size: 16,
+        color: done ? Colors.white : palette.inkSoft,
+      ),
+    );
+  }
+}
+
+// ── Building blocks ──────────────────────────────────────────────────────────
+
+class _WhiteCard extends StatelessWidget {
+  const _WhiteCard({required this.child, this.padding});
+
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: padding ?? const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: HomePalette.of(context).surface,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: HomePalette.of(context).ink,
       ),
     );
   }
@@ -876,42 +929,165 @@ class _ErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final palette = HomePalette.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.cloud_off_rounded,
-              size: 48,
-              color: theme.colorScheme.onSurfaceVariant,
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: palette.disc,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.cloud_off_rounded,
+                size: 32,
+                color: palette.discIcon,
+              ),
             ),
             const SizedBox(height: 16),
             Text(
-              'Couldn\u2019t load this incident',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+              'Couldn’t load this incident',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: palette.ink,
               ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
               message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              style: TextStyle(fontSize: 13, color: palette.inkSoft),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Retry'),
+              label: const Text('Try again'),
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.primary,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(160, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Loading placeholder shaped like the real page: hero, facts row, a text
+/// card and the location card, pulsing gently.
+class _DetailSkeleton extends StatelessWidget {
+  const _DetailSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    Widget card({required Widget child}) => Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: child,
+    );
+    Widget fact() => const Expanded(
+      child: Column(
+        children: [
+          SkeletonBox(height: 40, shape: BoxShape.circle),
+          SizedBox(height: 10),
+          SkeletonBox(width: 56, height: 14),
+          SizedBox(height: 6),
+          SkeletonBox(width: 70, height: 10),
+        ],
+      ),
+    );
+
+    return SkeletonShimmer(
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
+        children: [
+          // Hero
+          Container(
+            height: 210,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    SkeletonBox(width: 54, height: 22, radius: 8),
+                    SizedBox(width: 6),
+                    SkeletonBox(width: 84, height: 22, radius: 8),
+                  ],
+                ),
+                Spacer(),
+                SkeletonBox(width: 90, height: 10),
+                SizedBox(height: 10),
+                SkeletonBox(height: 20),
+                SizedBox(height: 8),
+                SkeletonBox(width: 200, height: 20),
+                SizedBox(height: 10),
+                SkeletonBox(width: 150, height: 12),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          card(child: Row(children: [fact(), fact(), fact()])),
+          const SizedBox(height: 22),
+          const SkeletonBox(width: 130, height: 16),
+          const SizedBox(height: 10),
+          card(
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SkeletonBox(height: 12),
+                SizedBox(height: 8),
+                SkeletonBox(height: 12),
+                SizedBox(height: 8),
+                SkeletonBox(width: 180, height: 12),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          const SkeletonBox(width: 90, height: 16),
+          const SizedBox(height: 10),
+          card(
+            child: const Row(
+              children: [
+                SkeletonBox(height: 40, shape: BoxShape.circle),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SkeletonBox(height: 14),
+                      SizedBox(height: 8),
+                      SkeletonBox(width: 120, height: 10),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

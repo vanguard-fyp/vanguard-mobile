@@ -3,10 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:lottie/lottie.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../widgets/onboarding/onboarding_scenes.dart';
 
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({super.key});
@@ -226,19 +226,18 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
   final List<_OnboardingSlide> _slides = const [
     _OnboardingSlide(
       title: 'Early Warning,\nInstantly',
-      subtitle:
-          'Live hazard alerts and AI flood detection, before it reaches you.',
-      lottieAsset: 'assets/lottie/loading_paperplane.json',
+      subtitle: 'Live hazard alerts and AI disaster detection, before it reaches you.',
+      scene: EarlyWarningScene(),
     ),
     _OnboardingSlide(
       title: 'Routes to Safety',
       subtitle: 'Navigate to the nearest shelters, relief points and medical centers.',
-      lottieAsset: 'assets/lottie/loading.json',
+      scene: SafeRouteScene(),
     ),
     _OnboardingSlide(
       title: 'One-Tap SOS',
       subtitle: 'Share your location and medical profile with rescue teams instantly.',
-      lottieAsset: 'assets/lottie/chat_lottie.json',
+      scene: SosScene(),
     ),
   ];
 
@@ -305,10 +304,7 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
                     children: [
                       SizedBox(
                         height: 240,
-                        child: Lottie.asset(
-                          slide.lottieAsset,
-                          fit: BoxFit.contain,
-                        ),
+                        child: FittedBox(child: slide.scene),
                       ),
                       const SizedBox(height: 32),
                       Text(
@@ -414,11 +410,13 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
 class _OnboardingSlide {
   final String title;
   final String subtitle;
-  final String lottieAsset;
+
+  /// Animated illustration of what the slide promises.
+  final Widget scene;
 
   const _OnboardingSlide({
     required this.title,
     required this.subtitle,
-    required this.lottieAsset,
+    required this.scene,
   });
 }

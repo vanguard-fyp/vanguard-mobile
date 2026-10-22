@@ -50,9 +50,7 @@ class _LandingPageState extends State<LandingPage> {
       return const Scaffold(
         backgroundColor: Color(0xFF0D1321),
         body: Center(
-          child: CircularProgressIndicator(
-            color: Color(0xFF648DE1),
-          ),
+          child: CircularProgressIndicator(color: Color(0xFF648DE1)),
         ),
       );
     }

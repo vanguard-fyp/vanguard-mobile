@@ -103,7 +103,9 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
 
   Future<void> _googleSignIn() async {
     try {
-      final user = await context.read<AuthCubit>().signInWithGoogle(isSignUp: false);
+      final user = await context.read<AuthCubit>().signInWithGoogle(
+        isSignUp: false,
+      );
       if (!mounted) return;
       if (user == null) return; // user cancelled — no message needed
 

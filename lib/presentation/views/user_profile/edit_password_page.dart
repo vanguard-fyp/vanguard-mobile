@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/inputs/custom_input_field.dart';
 import 'package:vanguard_mobile/presentation/widgets/utils/snackbar_utility.dart';
+import 'package:vanguard_mobile/presentation/widgets/paint/security_hero.dart';
 
 class EditPassword extends StatefulWidget {
   const EditPassword({super.key});
@@ -48,7 +49,9 @@ class _EditPasswordState extends State<EditPassword> {
     setState(() => _isLoading = true);
 
     try {
-      await context.read<AuthCubit>().resetPassword(_newPasswordController.text);
+      await context.read<AuthCubit>().resetPassword(
+        _newPasswordController.text,
+      );
 
       if (mounted) {
         showCustomSnackbar(
@@ -83,7 +86,7 @@ class _EditPasswordState extends State<EditPassword> {
           onPressed: () => context.pop(),
           icon: Icon(Icons.chevron_left),
         ),
-        title: const Text("Change Password"),
+        title: const Text("Change password"),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -91,16 +94,24 @@ class _EditPasswordState extends State<EditPassword> {
           key: _formKey,
           child: Column(
             children: [
-              Image.asset('assets/images/password-lock.png'),
+              const SizedBox(height: 8),
+              const SecurityHero(
+                icon: Icons.lock_reset_rounded,
+                badges: [Icons.key_rounded, Icons.shield_rounded],
+                title: 'Update your password',
+                subtitle:
+                    'Enter your current password, then choose a new one '
+                    'with at least 6 characters.',
+              ),
 
-              const SizedBox(height: 10),
+              const SizedBox(height: 28),
 
               CustomInputField(
                 label: 'Current Password',
                 controller: _currentPasswordController,
                 obscureText: true,
                 prefixIcon: Icons.lock_outline,
-                fillColor: theme.surface.withValues(alpha: 0.1),
+                fillColor: theme.surface,
                 validator: (val) => val == null || val.isEmpty
                     ? "Enter current password"
                     : null,
@@ -112,7 +123,7 @@ class _EditPasswordState extends State<EditPassword> {
                 controller: _newPasswordController,
                 obscureText: true,
                 prefixIcon: Icons.lock,
-                fillColor: theme.surface.withValues(alpha: 0.1),
+                fillColor: theme.surface,
                 validator: (val) => val == null || val.length < 6
                     ? "Minimum 6 characters"
                     : null,
@@ -125,7 +136,7 @@ class _EditPasswordState extends State<EditPassword> {
                 controller: _confirmPasswordController,
                 obscureText: true,
                 prefixIcon: Icons.lock,
-                fillColor: theme.surface.withValues(alpha: 0.1),
+                fillColor: theme.surface,
                 validator: (val) =>
                     val == null || val.isEmpty ? "Confirm your password" : null,
               ),
@@ -136,8 +147,15 @@ class _EditPasswordState extends State<EditPassword> {
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _updatePassword,
                   child: _isLoading
-                      ? const CircularProgressIndicator(color: Colors.white)
-                      : const Text("Update Password"),
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text("Update password"),
                 ),
               ),
             ],

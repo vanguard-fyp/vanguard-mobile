@@ -315,7 +315,8 @@ class IncidentFeedCubit extends Cubit<IncidentFeedState> {
         case GlobalFeedItem(:final event):
           title = event.title;
           location = event.affectedCountries ?? '';
-          itemType = event.eventType ?? '';
+          // GDACS sends codes (EQ, TC, ...); filter and search on the name.
+          itemType = event.hazardName;
           itemSeverity = event.alertLevel ?? '';
           extraDetails = event.description;
       }

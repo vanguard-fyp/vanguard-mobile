@@ -21,16 +21,14 @@ class ImageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle titleStyle =
-        Theme.of(context).textTheme.titleMedium!.copyWith(
-              fontWeight: FontWeight.bold,
-              color: Theme.of(context).colorScheme.onSurface,
-            );
+    final TextStyle titleStyle = Theme.of(context).textTheme.titleMedium!
+        .copyWith(
+          fontWeight: FontWeight.bold,
+          color: Theme.of(context).colorScheme.onSurface,
+        );
 
-    final TextStyle subtitleStyle =
-        Theme.of(context).textTheme.bodySmall!.copyWith(
-              color: Theme.of(context).colorScheme.onSecondary,
-            );
+    final TextStyle subtitleStyle = Theme.of(context).textTheme.bodySmall!
+        .copyWith(color: Theme.of(context).colorScheme.onSecondary);
 
     return CustomCard(
       padding: const EdgeInsets.all(12),
@@ -52,9 +50,7 @@ class ImageCard extends StatelessWidget {
           const SizedBox(height: 4),
           Row(
             children: [
-              const SizedBox(
-                width: 3,
-              ),
+              const SizedBox(width: 3),
               Text(subtitle, style: subtitleStyle),
             ],
           ),

@@ -1,4 +1,5 @@
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -41,8 +42,7 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
     {
       'id': 1,
       'q': 'How do I submit an emergency incident report?',
-      'a':
-          'Tap the "Incidents" tab and select "+ Report Hazard". You can submit simple text descriptions or attach photos and videos. Your location will be automatically detected or can be typed with instant suggestions.',
+      'a': 'Tap the "Incidents" tab and select "+ Report Hazard". You can submit simple text descriptions or attach photos and videos. Your location will be automatically detected or can be typed with instant suggestions.',
       'category': 'Incidents',
       'isPopular': true,
       'helpfulCount': 48,
@@ -50,8 +50,7 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
     {
       'id': 2,
       'q': 'How does the AI Emergency Voice Call Assist work?',
-      'a':
-          'Tap the "AI Assist" button on the Home screen to connect to a real-time hands-free voice call. The AI provides step-by-step survival protocols, evacuation routes, and CPR instructions.',
+      'a': 'Tap the "AI Assist" button on the Home screen to connect to a real-time hands-free voice call. The AI provides step-by-step survival protocols, evacuation routes, and CPR instructions.',
       'category': 'AI Assist',
       'isPopular': true,
       'helpfulCount': 72,
@@ -59,8 +58,7 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
     {
       'id': 3,
       'q': 'What happens when I trigger the SOS button?',
-      'a':
-          'Holding the SOS button sends an instant high-priority distress beacon with your live GPS coordinates to your registered emergency contacts and regional command authorities.',
+      'a': 'Holding the SOS button sends an instant high-priority distress beacon with your live GPS coordinates to your registered emergency contacts and regional command authorities.',
       'category': 'SOS Alert',
       'isPopular': true,
       'helpfulCount': 95,
@@ -68,8 +66,7 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
     {
       'id': 4,
       'q': 'How are local and global disaster alerts verified?',
-      'a':
-          'Global alerts synchronize continuously with GDACS (Global Disaster Alert and Coordination System). Local citizen reports are verified with automated cross-referencing and official NADMA feeds.',
+      'a': 'Global alerts synchronize continuously with GDACS (Global Disaster Alert and Coordination System). Local citizen reports are verified with automated cross-referencing and official NADMA feeds.',
       'category': 'Incidents',
       'isPopular': false,
       'helpfulCount': 35,
@@ -77,8 +74,7 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
     {
       'id': 5,
       'q': 'Can I use the application when offline or low-bandwidth?',
-      'a':
-          'Yes! Emergency guidelines, safety checklists, and offline hotline numbers are stored locally on your device for immediate access without an active internet connection.',
+      'a': 'Yes! Emergency guidelines, safety checklists, and offline hotline numbers are stored locally on your device for immediate access without an active internet connection.',
       'category': 'General',
       'isPopular': false,
       'helpfulCount': 54,
@@ -86,8 +82,7 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
     {
       'id': 6,
       'q': 'How do I update my medical information and emergency contacts?',
-      'a':
-          'Go to Profile > Emergency Contact to manage your trusted contacts, or use the Emergency Contacts & Medical Info section directly on the Home page.',
+      'a': 'Go to Profile > Emergency Contact to manage your trusted contacts, or use the Emergency Contacts & Medical Info section directly on the Home page.',
       'category': 'General',
       'isPopular': false,
       'helpfulCount': 41,
@@ -192,8 +187,13 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                 ],
               ),
               labelColor: Colors.white,
-              unselectedLabelColor: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-              labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              unselectedLabelColor: isDark
+                  ? const Color(0xFF94A3B8)
+                  : const Color(0xFF64748B),
+              labelStyle: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
               tabs: const [
                 Tab(
                   iconMargin: EdgeInsets.zero,
@@ -264,7 +264,9 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                 'Your ticket reference is #$_submittedTicketId.\nOur technical team will review your report to continuously improve public safety.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                  color: isDark
+                      ? const Color(0xFF94A3B8)
+                      : const Color(0xFF64748B),
                   fontSize: 14,
                   height: 1.5,
                 ),
@@ -273,8 +275,13 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
               FilledButton.icon(
                 onPressed: _resetForm,
                 style: FilledButton.styleFrom(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 14,
+                  ),
                 ),
                 icon: const Icon(Icons.add_rounded),
                 label: const Text('Submit Another Inquiry'),
@@ -286,7 +293,9 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
     }
 
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final borderColor = isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.08);
+    final borderColor = isDark
+        ? Colors.white12
+        : Colors.black.withValues(alpha: 0.08);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -315,7 +324,11 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                       color: primary.withValues(alpha: 0.15),
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(Icons.volunteer_activism_rounded, color: primary, size: 28),
+                    child: Icon(
+                      Icons.volunteer_activism_rounded,
+                      color: primary,
+                      size: 28,
+                    ),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -324,14 +337,19 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                       children: [
                         const Text(
                           'We Value Your Input',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           'Report issues or share your emergency response feedback.',
                           style: TextStyle(
                             fontSize: 12.5,
-                            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF475569),
                           ),
                         ),
                       ],
@@ -351,30 +369,37 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: [
-                'Bug Report',
-                'Feature Idea',
-                'Emergency Response',
-                'App Usability',
-                'General',
-              ].map((cat) {
-                final isSelected = _selectedCategory == cat;
-                return ChoiceChip(
-                  label: Text(cat),
-                  selected: isSelected,
-                  onSelected: (val) {
-                    if (val) setState(() => _selectedCategory = cat);
-                  },
-                  selectedColor: primary.withValues(alpha: 0.18),
-                  backgroundColor: cardBg,
-                  labelStyle: TextStyle(
-                    color: isSelected ? primary : (isDark ? Colors.white70 : Colors.black87),
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    fontSize: 12.5,
-                  ),
-                  side: BorderSide(color: isSelected ? primary : borderColor),
-                );
-              }).toList(),
+              children:
+                  [
+                    'Bug Report',
+                    'Feature Idea',
+                    'Emergency Response',
+                    'App Usability',
+                    'General',
+                  ].map((cat) {
+                    final isSelected = _selectedCategory == cat;
+                    return ChoiceChip(
+                      label: Text(cat),
+                      selected: isSelected,
+                      onSelected: (val) {
+                        if (val) setState(() => _selectedCategory = cat);
+                      },
+                      selectedColor: primary.withValues(alpha: 0.18),
+                      backgroundColor: cardBg,
+                      labelStyle: TextStyle(
+                        color: isSelected
+                            ? primary
+                            : (isDark ? Colors.white70 : Colors.black87),
+                        fontWeight: isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        fontSize: 12.5,
+                      ),
+                      side: BorderSide(
+                        color: isSelected ? primary : borderColor,
+                      ),
+                    );
+                  }).toList(),
             ),
             const SizedBox(height: 20),
 
@@ -391,7 +416,10 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                 children: [
                   const Text(
                     'Overall App Satisfaction',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -406,8 +434,12 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                           setState(() => _rating = star);
                         },
                         icon: Icon(
-                          isFilled ? Icons.star_rounded : Icons.star_border_rounded,
-                          color: isFilled ? const Color(0xFFF59E0B) : (isDark ? Colors.white30 : Colors.black26),
+                          isFilled
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          color: isFilled
+                              ? const Color(0xFFF59E0B)
+                              : (isDark ? Colors.white30 : Colors.black26),
                           size: 34,
                         ),
                       );
@@ -453,7 +485,9 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                   selectedColor: primary.withValues(alpha: 0.15),
                   backgroundColor: cardBg,
                   labelStyle: TextStyle(
-                    color: isSelected ? primary : (isDark ? Colors.white60 : Colors.black54),
+                    color: isSelected
+                        ? primary
+                        : (isDark ? Colors.white60 : Colors.black54),
                     fontSize: 12,
                   ),
                   side: BorderSide(color: isSelected ? primary : borderColor),
@@ -480,7 +514,9 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                   borderSide: BorderSide(color: borderColor),
                 ),
               ),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Please provide a subject' : null,
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'Please provide a subject'
+                  : null,
             ),
             const SizedBox(height: 14),
 
@@ -505,7 +541,9 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                   borderSide: BorderSide(color: borderColor),
                 ),
               ),
-              validator: (v) => (v == null || v.trim().length < 5) ? 'Please enter at least 5 characters' : null,
+              validator: (v) => (v == null || v.trim().length < 5)
+                  ? 'Please enter at least 5 characters'
+                  : null,
             ),
             const SizedBox(height: 14),
 
@@ -540,20 +578,31 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                 onPressed: _isSubmitting ? null : _submitFeedback,
                 style: FilledButton.styleFrom(
                   backgroundColor: primary,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
                 child: _isSubmitting
                     ? const SizedBox(
                         width: 22,
                         height: 22,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
                       )
                     : const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(Icons.send_rounded, size: 18),
                           SizedBox(width: 8),
-                          Text('Submit Feedback', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                          Text(
+                            'Submit Feedback',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                            ),
+                          ),
                         ],
                       ),
               ),
@@ -584,10 +633,13 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
   // ─── 2. FAQS TAB ───────────────────────────────────────────────────────────
   Widget _buildFaqTab(bool isDark, Color primary) {
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final borderColor = isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.08);
+    final borderColor = isDark
+        ? Colors.white12
+        : Colors.black.withValues(alpha: 0.08);
 
     final filteredFaqs = _faqs.where((faq) {
-      final matchesCat = _selectedFaqCategory == 'All' ||
+      final matchesCat =
+          _selectedFaqCategory == 'All' ||
           (faq['category'] as String) == _selectedFaqCategory;
       if (!matchesCat) return false;
 
@@ -617,7 +669,10 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                   ),
             filled: true,
             fillColor: cardBg,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 10,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
               borderSide: BorderSide(color: borderColor),
@@ -634,7 +689,11 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
         if (_faqQuery.isEmpty && _selectedFaqCategory == 'All') ...[
           Row(
             children: [
-              const Icon(Icons.local_fire_department_rounded, color: Color(0xFFEF4444), size: 20),
+              const Icon(
+                Icons.local_fire_department_rounded,
+                color: Color(0xFFEF4444),
+                size: 20,
+              ),
               const SizedBox(width: 6),
               const Text(
                 'Most Common Questions',
@@ -676,7 +735,9 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                   selectedColor: primary.withValues(alpha: 0.18),
                   backgroundColor: cardBg,
                   labelStyle: TextStyle(
-                    color: isSelected ? primary : (isDark ? Colors.white70 : Colors.black87),
+                    color: isSelected
+                        ? primary
+                        : (isDark ? Colors.white70 : Colors.black87),
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                     fontSize: 12.5,
                   ),
@@ -696,11 +757,17 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.search_off_rounded, size: 44, color: isDark ? Colors.white30 : Colors.black26),
+                  Icon(
+                    Icons.search_off_rounded,
+                    size: 44,
+                    color: isDark ? Colors.white30 : Colors.black26,
+                  ),
                   const SizedBox(height: 8),
                   Text(
                     'No matching questions found',
-                    style: TextStyle(color: isDark ? Colors.white54 : Colors.black54),
+                    style: TextStyle(
+                      color: isDark ? Colors.white54 : Colors.black54,
+                    ),
                   ),
                 ],
               ),
@@ -741,7 +808,10 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
             children: [
               Text(
                 item['q'] as String,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                ),
               ),
               const SizedBox(height: 4),
               Container(
@@ -770,7 +840,9 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                   Text(
                     item['a'] as String,
                     style: TextStyle(
-                      color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155),
+                      color: isDark
+                          ? const Color(0xFFCBD5E1)
+                          : const Color(0xFF334155),
                       fontSize: 13,
                       height: 1.45,
                     ),
@@ -798,11 +870,17 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                           });
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: isMarkedHelpful
-                                ? const Color(0xFF10B981).withValues(alpha: 0.15)
-                                : (isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05)),
+                                ? const Color(0xFF10B981)
+                                      .withValues(alpha: 0.15)
+                                : (isDark
+                                      ? Colors.white10
+                                      : Colors.black.withValues(alpha: 0.05)),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Row(
@@ -810,7 +888,11 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                               Icon(
                                 Icons.thumb_up_alt_rounded,
                                 size: 13,
-                                color: isMarkedHelpful ? const Color(0xFF10B981) : (isDark ? Colors.white54 : Colors.black45),
+                                color: isMarkedHelpful
+                                    ? const Color(0xFF10B981)
+                                    : (isDark
+                                          ? Colors.white54
+                                          : Colors.black45),
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -818,7 +900,11 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                  color: isMarkedHelpful ? const Color(0xFF10B981) : (isDark ? Colors.white54 : Colors.black45),
+                                  color: isMarkedHelpful
+                                      ? const Color(0xFF10B981)
+                                      : (isDark
+                                            ? Colors.white54
+                                            : Colors.black45),
                                 ),
                               ),
                             ],

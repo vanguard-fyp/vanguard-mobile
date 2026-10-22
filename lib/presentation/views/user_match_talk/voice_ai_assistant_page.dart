@@ -4,18 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
+import 'package:vanguard_mobile/core/theme/app_tints.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/data/model/matching/ai_chat_message.dart';
 import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
 import 'package:vanguard_mobile/domain/ai_voice/ai_voice_assistant_provider.dart';
 import 'package:vanguard_mobile/domain/ai_voice/ai_voice_assistant_state.dart';
 import 'package:vanguard_mobile/domain/matching/matching_cubit.dart';
+import 'package:vanguard_mobile/presentation/widgets/paint/voice_orb.dart';
 
 /// Emergency AI Voice Call screen designed for high-stress disaster assistance.
 ///
-/// Supports both Dynamic Light and Dark modes with real-time theme toggling,
-/// interactive voice waveforms, call timer, and emergency text input sheet.
+/// Uses the app palette in light and dark: a navy orb with light-blue pulse
+/// rings (as on the responder matching screen), white caption and place
+/// cards, and red only for recording and ending the call.
 class AIVoiceAssistantPage extends StatefulWidget {
   final VoiceRoom? room;
   const AIVoiceAssistantPage({super.key, this.room});
@@ -24,13 +28,10 @@ class AIVoiceAssistantPage extends StatefulWidget {
   State<AIVoiceAssistantPage> createState() => _AIVoiceAssistantPageState();
 }
 
-class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulseController;
+class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage> {
   Timer? _callTimer;
   int _secondsElapsed = 0;
   bool _speakerOn = true;
-  bool? _isDarkModeOverride;
 
   late final AIAssistantCubit _assistant;
   late final MatchingCubit _matching;
@@ -40,10 +41,6 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
   @override
   void initState() {
     super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1600),
-    )..repeat(reverse: true);
 
     _assistant = context.read<AIAssistantCubit>()
       ..startSession(room: widget.room);
@@ -70,7 +67,6 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
     }
     _assistantSub?.cancel();
     _callTimer?.cancel();
-    _pulseController.dispose();
     super.dispose();
   }
 
@@ -97,96 +93,83 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
     return '$mins:$secs';
   }
 
-  void _openTextSheet(BuildContext context, bool isDark) {
+  void _openTextSheet(BuildContext context) {
     final textCtrl = TextEditingController();
-    final sheetBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final inputBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9);
-    final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final hintColor = isDark ? Colors.white38 : const Color(0xFF94A3B8);
+    final palette = HomePalette.of(context);
+
+    void send(BuildContext sheetCtx) {
+      final trimmed = textCtrl.text.trim();
+      if (trimmed.isEmpty) return;
+      context.read<AIAssistantCubit>().sendTextMessage(trimmed);
+      Navigator.pop(sheetCtx);
+    }
 
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: sheetBg,
+      showDragHandle: true,
+      backgroundColor: palette.background,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (sheetCtx) {
         return Padding(
           padding: EdgeInsets.fromLTRB(
             20,
-            16,
+            0,
             20,
             16 + MediaQuery.of(sheetCtx).viewInsets.bottom,
           ),
           child: SafeArea(
+            top: false,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.white24 : Colors.black12,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
                 Text(
-                  'Type Emergency Question',
+                  'Type your question',
                   style: TextStyle(
-                    color: textColor,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
+                    color: palette.ink,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 4),
+                Text(
+                  'Useful when it is too loud or unsafe to speak.',
+                  style: TextStyle(color: palette.inkSoft, fontSize: 13.5),
+                ),
+                const SizedBox(height: 14),
                 Row(
                   children: [
                     Expanded(
                       child: TextField(
                         controller: textCtrl,
                         autofocus: true,
-                        style: TextStyle(color: textColor),
+                        style: TextStyle(color: palette.ink),
+                        textInputAction: TextInputAction.send,
                         decoration: InputDecoration(
-                          hintText: 'e.g. Flash flood trapped in car…',
-                          hintStyle: TextStyle(color: hintColor),
+                          hintText: 'e.g. Trapped in my car, water rising',
+                          hintStyle: TextStyle(color: palette.inkSoft),
                           filled: true,
-                          fillColor: inputBg,
+                          fillColor: palette.surface,
                           border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(16),
                             borderSide: BorderSide.none,
                           ),
                         ),
-                        onSubmitted: (val) {
-                          final trimmed = val.trim();
-                          if (trimmed.isNotEmpty) {
-                            context.read<AIAssistantCubit>().sendTextMessage(
-                              trimmed,
-                            );
-                            Navigator.pop(sheetCtx);
-                          }
-                        },
+                        onSubmitted: (_) => send(sheetCtx),
                       ),
                     ),
                     const SizedBox(width: 10),
                     IconButton.filled(
                       style: IconButton.styleFrom(
-                        backgroundColor: const Color(0xFF2563EB),
+                        backgroundColor: palette.primary,
+                        fixedSize: const Size(52, 52),
                       ),
+                      tooltip: 'Send',
                       icon: const Icon(Icons.send_rounded, color: Colors.white),
-                      onPressed: () {
-                        final trimmed = textCtrl.text.trim();
-                        if (trimmed.isNotEmpty) {
-                          context.read<AIAssistantCubit>().sendTextMessage(
-                            trimmed,
-                          );
-                          Navigator.pop(sheetCtx);
-                        }
-                      },
+                      onPressed: () => send(sheetCtx),
                     ),
                   ],
                 ),
@@ -200,55 +183,33 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
 
   @override
   Widget build(BuildContext context) {
-    final systemIsDark = Theme.of(context).brightness == Brightness.dark;
-    final isDark = _isDarkModeOverride ?? systemIsDark;
+    final palette = HomePalette.of(context);
 
     final state = context.watch<AIAssistantCubit>().state;
     final notifier = context.read<AIAssistantCubit>();
 
-    // Theme adaptive colors
-    final bgGradient = isDark
-        ? const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF0F172A), Color(0xFF0A0E1A)],
-          )
-        : const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFF8FAFC), Color(0xFFEFF6FF)],
-          );
-
-    final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final textMuted = isDark ? Colors.white70 : const Color(0xFF64748B);
-    final cardBg = isDark
-        ? const Color(0xFF1E293B).withValues(alpha: 0.85)
-        : Colors.white.withValues(alpha: 0.92);
-    final cardBorder = isDark
-        ? Colors.white12
-        : Colors.black.withValues(alpha: 0.08);
-    final shadowColor = isDark
-        ? Colors.black.withValues(alpha: 0.4)
-        : Colors.black.withValues(alpha: 0.06);
+    final textColor = palette.ink;
+    final textMuted = palette.inkSoft;
+    final cardBg = palette.surface;
 
     String statusText;
     Color statusColor;
     switch (state.status) {
       case AIAssistantStatus.listening:
-        statusText = 'Listening to your voice…';
-        statusColor = const Color(0xFFEF4444);
+        statusText = 'Listening…';
+        statusColor = AppColors.urgencyRed;
         break;
       case AIAssistantStatus.thinking:
-        statusText = 'Analyzing situation…';
-        statusColor = const Color(0xFF3B82F6);
+        statusText = 'Thinking…';
+        statusColor = palette.discIcon;
         break;
       case AIAssistantStatus.speaking:
-        statusText = 'Vanguard AI Speaking…';
-        statusColor = const Color(0xFF10B981);
+        statusText = 'Vanguard AI is speaking';
+        statusColor = AppColors.successGreen;
         break;
       default:
-        statusText = 'Emergency AI Call Connected';
-        statusColor = const Color(0xFF0D9488);
+        statusText = 'Connected';
+        statusColor = AppColors.successGreen;
     }
 
     // Get last assistant message for live caption. Guard against the brief
@@ -271,8 +232,9 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
     }
 
     return Scaffold(
+      backgroundColor: palette.background,
       body: Container(
-        decoration: BoxDecoration(gradient: bgGradient),
+        color: palette.background,
         child: SafeArea(
           child: Column(
             children: [
@@ -306,14 +268,6 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                       decoration: BoxDecoration(
                         color: cardBg,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: cardBorder),
-                        boxShadow: [
-                          BoxShadow(
-                            color: shadowColor,
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
                       ),
                       child: Row(
                         children: [
@@ -321,7 +275,7 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                             width: 8,
                             height: 8,
                             decoration: const BoxDecoration(
-                              color: Color(0xFF10B981),
+                              color: AppColors.successGreen,
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -341,12 +295,9 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
 
                     // Text Sheet Button
                     IconButton(
-                      icon: Icon(
-                        Icons.chat_bubble_outline_rounded,
-                        color: textColor,
-                      ),
-                      tooltip: 'Type Emergency Query',
-                      onPressed: () => _openTextSheet(context, isDark),
+                      icon: Icon(Icons.keyboard_alt_outlined, color: textColor),
+                      tooltip: 'Type instead',
+                      onPressed: () => _openTextSheet(context),
                     ),
                   ],
                 ),
@@ -356,12 +307,11 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
 
               // Header info
               Text(
-                'Vanguard Emergency AI',
-                style: GoogleFonts.inter(
+                'Vanguard AI',
+                style: TextStyle(
                   color: textColor,
                   fontWeight: FontWeight.w800,
                   fontSize: 22,
-                  letterSpacing: -0.3,
                 ),
               ),
               const SizedBox(height: 6),
@@ -375,13 +325,6 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                     decoration: BoxDecoration(
                       color: statusColor,
                       shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: statusColor.withValues(alpha: 0.6),
-                          blurRadius: 8,
-                          spreadRadius: 2,
-                        ),
-                      ],
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -396,95 +339,14 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                 ],
               ),
 
-              // Central Animated Voice Call Waveform Orb. It fills the space
-              // left over and scales down when the caption / place cards need
-              // room, so the screen never overflows.
+              // The AI's presence: a particle orb that reacts to the call
+              // state. It fills the space left over and scales down when the
+              // caption / place cards need room, so the screen never overflows.
               Expanded(
                 child: Center(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: SizedBox(
-                      width: 250,
-                      height: 250,
-                      child: AnimatedBuilder(
-                        animation: _pulseController,
-                        builder: (context, child) {
-                          final scale = 1.0 + (_pulseController.value * 0.12);
-                          return Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              // Outer pulse ring
-                              Container(
-                                width: 220 * scale,
-                                height: 220 * scale,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: statusColor.withValues(alpha: 0.08),
-                                  border: Border.all(
-                                    color: statusColor.withValues(alpha: 0.25),
-                                    width: 2,
-                                  ),
-                                ),
-                              ),
-                              // Middle pulse ring
-                              Container(
-                                width:
-                                    170 *
-                                    (1.0 + (_pulseController.value * 0.08)),
-                                height:
-                                    170 *
-                                    (1.0 + (_pulseController.value * 0.08)),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: statusColor.withValues(
-                                    alpha: isDark ? 0.15 : 0.12,
-                                  ),
-                                ),
-                              ),
-                              // Center Orb
-                              Container(
-                                width: 120,
-                                height: 120,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      statusColor,
-                                      isDark
-                                          ? const Color(0xFF1E1B4B)
-                                          : const Color(0xFF2563EB),
-                                    ],
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: statusColor.withValues(
-                                        alpha: isDark ? 0.4 : 0.28,
-                                      ),
-                                      blurRadius: 24,
-                                      spreadRadius: 4,
-                                    ),
-                                  ],
-                                ),
-                                child: Center(
-                                  child: Icon(
-                                    state.status == AIAssistantStatus.listening
-                                        ? Icons.mic_rounded
-                                        : (state.status ==
-                                                  AIAssistantStatus.speaking
-                                              ? Icons.volume_up_rounded
-                                              : Icons.smart_toy_rounded),
-                                    color: Colors.white,
-                                    size: 48,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
+                    child: VoiceOrb(status: state.status, size: 280),
                   ),
                 ),
               ),
@@ -496,15 +358,7 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                 constraints: const BoxConstraints(maxHeight: 130),
                 decoration: BoxDecoration(
                   color: cardBg,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: cardBorder),
-                  boxShadow: [
-                    BoxShadow(
-                      color: shadowColor,
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  borderRadius: BorderRadius.circular(20),
                 ),
                 child: SingleChildScrollView(
                   child: Text(
@@ -529,11 +383,8 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     itemCount: lastPlaces.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 10),
-                    itemBuilder: (_, i) => _PlaceCard(
-                      place: lastPlaces[i],
-                      isBest: i == 0,
-                      isDark: isDark,
-                    ),
+                    itemBuilder: (_, i) =>
+                        _PlaceCard(place: lastPlaces[i], isBest: i == 0),
                   ),
                 ),
               ],
@@ -547,52 +398,46 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                 child: Row(
                   children: [
                     _CallQuickChip(
-                      icon: '🧑‍🚒',
-                      label: _handingOver ? 'Connecting…' : 'Talk to a Human',
-                      isDark: isDark,
+                      icon: Icons.support_agent_rounded,
+                      label: _handingOver ? 'Connecting…' : 'Talk to a person',
                       onTap: _talkToHuman,
                     ),
                     const SizedBox(width: 8),
                     _CallQuickChip(
-                      icon: '🌊',
-                      label: 'Flood Safety',
-                      isDark: isDark,
+                      icon: Icons.flood_rounded,
+                      label: 'Flood safety',
                       onTap: () => notifier.sendTextMessage(
                         'I am in a flood area. What are my immediate evacuation steps?',
                       ),
                     ),
                     const SizedBox(width: 8),
                     _CallQuickChip(
-                      icon: '🏥',
-                      label: 'First Aid CPR',
-                      isDark: isDark,
+                      icon: Icons.healing_rounded,
+                      label: 'First aid',
                       onTap: () => notifier.sendTextMessage(
                         'How do I stop severe bleeding or perform emergency CPR?',
                       ),
                     ),
                     const SizedBox(width: 8),
                     _CallQuickChip(
-                      icon: '🏕️',
-                      label: 'Nearest Shelter',
-                      isDark: isDark,
+                      icon: Icons.night_shelter_rounded,
+                      label: 'Nearest shelter',
                       onTap: () => notifier.sendTextMessage(
                         'Where are the nearest evacuation shelters?',
                       ),
                     ),
                     const SizedBox(width: 8),
                     _CallQuickChip(
-                      icon: '🚑',
-                      label: 'Nearest Hospital',
-                      isDark: isDark,
+                      icon: Icons.local_hospital_rounded,
+                      label: 'Nearest hospital',
                       onTap: () => notifier.sendTextMessage(
                         'Where is the nearest hospital?',
                       ),
                     ),
                     const SizedBox(width: 8),
                     _CallQuickChip(
-                      icon: '📞',
-                      label: 'Hotlines (999)',
-                      isDark: isDark,
+                      icon: Icons.call_rounded,
+                      label: 'Hotlines',
                       onTap: () => notifier.sendTextMessage(
                         'Give me emergency hotlines for Police, Bomba, and APM.',
                       ),
@@ -611,6 +456,7 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     // Speaker toggle
                     Column(
@@ -618,22 +464,16 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                       children: [
                         IconButton.filledTonal(
                           style: IconButton.styleFrom(
-                            backgroundColor: isDark
-                                ? (_speakerOn
-                                      ? const Color(0xFF334155)
-                                      : const Color(0xFF1E293B))
-                                : (_speakerOn
-                                      ? const Color(0xFFE2E8F0)
-                                      : const Color(0xFFF1F5F9)),
+                            backgroundColor: _speakerOn
+                                ? palette.disc
+                                : palette.surface,
                             padding: const EdgeInsets.all(16),
                           ),
                           icon: Icon(
                             _speakerOn
                                 ? Icons.volume_up_rounded
                                 : Icons.volume_off_rounded,
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF0F172A),
+                            color: palette.discIcon,
                             size: 26,
                           ),
                           onPressed: () {
@@ -667,14 +507,7 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                             height: 72,
                             decoration: const BoxDecoration(
                               shape: BoxShape.circle,
-                              color: Color(0xFFEF4444),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Color(0x66EF4444),
-                                  blurRadius: 18,
-                                  spreadRadius: 2,
-                                ),
-                              ],
+                              color: AppColors.urgencyRed,
                             ),
                             child: const Icon(
                               Icons.call_end_rounded,
@@ -685,7 +518,7 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'End Call',
+                          'End call',
                           style: TextStyle(color: textMuted, fontSize: 12),
                         ),
                       ],
@@ -699,10 +532,8 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                           style: IconButton.styleFrom(
                             backgroundColor:
                                 state.status == AIAssistantStatus.listening
-                                ? const Color(0xFFEF4444)
-                                : (isDark
-                                      ? const Color(0xFF334155)
-                                      : const Color(0xFFE2E8F0)),
+                                ? AppColors.urgencyRed
+                                : palette.disc,
                             padding: const EdgeInsets.all(16),
                           ),
                           icon: Icon(
@@ -711,9 +542,7 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                                 : Icons.mic_none_rounded,
                             color: state.status == AIAssistantStatus.listening
                                 ? Colors.white
-                                : (isDark
-                                      ? Colors.white
-                                      : const Color(0xFF0F172A)),
+                                : palette.discIcon,
                             size: 26,
                           ),
                           onPressed: () {
@@ -725,7 +554,7 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
                         Text(
                           state.status == AIAssistantStatus.listening
                               ? 'Listening'
-                              : 'Talk (Mic)',
+                              : 'Talk',
                           style: TextStyle(color: textMuted, fontSize: 12),
                         ),
                       ],
@@ -745,15 +574,10 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage>
 /// A real nearby place suggested by the AI: one compact row with directions
 /// and (when known) call buttons.
 class _PlaceCard extends StatelessWidget {
-  const _PlaceCard({
-    required this.place,
-    required this.isBest,
-    required this.isDark,
-  });
+  const _PlaceCard({required this.place, required this.isBest});
 
   final AICallPlace place;
   final bool isBest;
-  final bool isDark;
 
   Future<void> _navigate() => launchUrl(
     Uri.https('www.google.com', '/maps/dir/', {
@@ -766,11 +590,12 @@ class _PlaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final muted = isDark ? Colors.white70 : const Color(0xFF64748B);
+    final palette = HomePalette.of(context);
+    final textColor = palette.ink;
+    final muted = palette.inkSoft;
     final safetyColor = switch (place.safetyLevel) {
-      'Safe' => const Color(0xFF10B981),
-      'Caution' => const Color(0xFFF59E0B),
+      'Safe' => AppTint.of(context, AppTone.aid).ink,
+      'Caution' => AppTint.of(context, AppTone.caution).ink,
       _ => muted,
     };
     final facts = [
@@ -786,7 +611,7 @@ class _PlaceCard extends StatelessWidget {
           onPressed: onTap,
           tooltip: tooltip,
           icon: Icon(icon, size: 20),
-          color: const Color(0xFF2563EB),
+          color: palette.discIcon,
           visualDensity: VisualDensity.compact,
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints.tightFor(width: 36, height: 36),
@@ -796,15 +621,11 @@ class _PlaceCard extends StatelessWidget {
       width: 250,
       padding: const EdgeInsets.only(left: 12, right: 4),
       decoration: BoxDecoration(
-        color: isDark
-            ? const Color(0xFF1E293B).withValues(alpha: 0.9)
-            : Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isBest
-              ? const Color(0xFF2563EB)
-              : (isDark ? Colors.white12 : Colors.black12),
-          width: isBest ? 1.5 : 1,
+          color: isBest ? palette.discIcon : Colors.transparent,
+          width: 1.5,
         ),
       ),
       child: Row(
@@ -851,32 +672,29 @@ class _CallQuickChip extends StatelessWidget {
   const _CallQuickChip({
     required this.icon,
     required this.label,
-    required this.isDark,
     required this.onTap,
   });
 
-  final String icon;
+  final IconData icon;
   final String label;
-  final bool isDark;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
     return ActionChip(
-      avatar: Text(icon, style: const TextStyle(fontSize: 14)),
+      avatar: Icon(icon, size: 16, color: palette.discIcon),
       label: Text(
         label,
         style: TextStyle(
-          color: isDark ? Colors.white : const Color(0xFF0F172A),
-          fontSize: 12,
+          color: palette.ink,
+          fontSize: 12.5,
           fontWeight: FontWeight.w600,
         ),
       ),
-      backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-      side: BorderSide(
-        color: isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.08),
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      backgroundColor: palette.surface,
+      side: BorderSide.none,
+      shape: const StadiumBorder(),
       onPressed: () {
         HapticFeedback.selectionClick();
         onTap();

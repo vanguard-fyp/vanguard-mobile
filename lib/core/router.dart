@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:vanguard_mobile/core/theme/palette_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -12,7 +13,7 @@ import 'package:vanguard_mobile/presentation/views/auth/multi_step_register_page
 import 'package:vanguard_mobile/presentation/views/onboarding/onboarding_page.dart';
 import 'package:vanguard_mobile/presentation/views/auth/forgot_password_page.dart';
 import 'package:vanguard_mobile/presentation/views/home_page.dart';
-import 'package:vanguard_mobile/presentation/views/user_home/disaster_search_detail_page.dart';
+import 'package:vanguard_mobile/presentation/views/incidents/gdacs_detail_page.dart';
 import 'package:vanguard_mobile/presentation/views/incidents/incident_detail_page.dart';
 import 'package:vanguard_mobile/presentation/views/incidents/incident_list_page.dart';
 import 'package:vanguard_mobile/presentation/views/incidents/incidents_page.dart';
@@ -112,7 +113,10 @@ GoRouter createRouter(AuthCubit authCubit) {
           prefilledName: state.uri.queryParameters['name'],
         ),
       ),
-      GoRoute(path: '/two-fa', builder: (_, _) => const TwoFactorPage()),
+      GoRoute(
+        path: '/two-fa',
+        builder: (_, _) => const PaletteTheme(child: TwoFactorPage()),
+      ),
       GoRoute(path: '/matching', builder: (_, _) => MatchingPage()),
       GoRoute(
         path: '/emergency-contacts',
@@ -151,10 +155,19 @@ GoRouter createRouter(AuthCubit authCubit) {
           room: state.extra is VoiceRoom ? state.extra as VoiceRoom : null,
         ),
       ),
-      GoRoute(path: '/edit-profile', builder: (_, _) => EditProfilePage()),
-      GoRoute(path: '/change-password', builder: (_, _) => EditPassword()),
+      GoRoute(
+        path: '/edit-profile',
+        builder: (_, _) => PaletteTheme(child: EditProfilePage()),
+      ),
+      GoRoute(
+        path: '/change-password',
+        builder: (_, _) => PaletteTheme(child: EditPassword()),
+      ),
       GoRoute(path: '/mfa-verify', builder: (_, _) => MfaVerifyPage()),
-      GoRoute(path: '/emergency-contact', builder: (_, _) => ContactList()),
+      GoRoute(
+        path: '/emergency-contact',
+        builder: (_, _) => const PaletteTheme(child: ContactList()),
+      ),
       GoRoute(
         path: '/feedback-support',
         builder: (_, _) => const FeedbackSupportPage(),
@@ -199,7 +212,7 @@ GoRouter createRouter(AuthCubit authCubit) {
         path: '/gdacs/:id',
         pageBuilder: (_, state) => _fadeThrough(
           state,
-          DisasterSearchDetailPage(event: state.extra as GdacsEvent),
+          GdacsDetailPage(event: state.extra as GdacsEvent),
         ),
       ),
       GoRoute(

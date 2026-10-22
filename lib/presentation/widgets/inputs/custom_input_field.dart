@@ -25,6 +25,13 @@ class CustomInputField extends StatefulWidget {
   final List<TextInputFormatter>? inputFormatters;
   final TextCapitalization textCapitalization;
 
+  /// Keyboard action key (e.g. next / done) and what it does.
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onFieldSubmitted;
+
+  /// Lets the OS fill saved emails / passwords / phone numbers.
+  final Iterable<String>? autofillHints;
+
   const CustomInputField({
     super.key,
     required this.label,
@@ -39,6 +46,9 @@ class CustomInputField extends StatefulWidget {
     this.fillColor,
     this.inputFormatters,
     this.textCapitalization = TextCapitalization.none,
+    this.textInputAction,
+    this.onFieldSubmitted,
+    this.autofillHints,
   });
 
   @override
@@ -97,6 +107,9 @@ class _CustomInputFieldState extends State<CustomInputField> {
       enabled: enabled,
       inputFormatters: widget.inputFormatters,
       textCapitalization: widget.textCapitalization,
+      textInputAction: widget.textInputAction,
+      onFieldSubmitted: widget.onFieldSubmitted,
+      autofillHints: widget.autofillHints,
       cursorColor: cs.primary,
       style: TextStyle(
         color: cs.onSurface,

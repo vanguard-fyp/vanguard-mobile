@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:vanguard_mobile/data/service/weather/weather_service.dart';
 import 'package:vanguard_mobile/domain/disaster/gdacs_cubit.dart';
 import 'package:vanguard_mobile/domain/disaster/gdacs_state.dart';
-import 'package:vanguard_mobile/presentation/views/user_home/disaster_search_detail_page.dart';
+import 'package:vanguard_mobile/presentation/views/incidents/gdacs_detail_page.dart';
 
 class DisasterSearchPage extends StatefulWidget {
   final String initialQuery;
@@ -138,7 +138,7 @@ class _DisasterSearchPageState extends State<DisasterSearchPage> {
                       context,
                       MaterialPageRoute(
                         builder: (context) =>
-                            DisasterSearchDetailPage(event: alert),
+                            GdacsDetailPage(event: alert),
                       ),
                     );
                   },

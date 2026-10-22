@@ -175,10 +175,7 @@ class _Section extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            body,
-            style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
-          ),
+          Text(body, style: theme.textTheme.bodyMedium?.copyWith(height: 1.5)),
         ],
       ),
     );

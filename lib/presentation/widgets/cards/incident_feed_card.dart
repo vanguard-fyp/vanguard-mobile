@@ -1,18 +1,20 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
-import 'package:vanguard_mobile/core/theme/severity_colors.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
+import 'package:vanguard_mobile/core/theme/app_tints.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/data/model/incidents/incident_feed_item.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/hazard_art.dart';
 import 'package:vanguard_mobile/presentation/widgets/skeleton/skeleton_box.dart';
 
 /// A single card in the merged incident feed.
 ///
-/// Pattern-matches on the sealed [IncidentFeedItem] union. The design is
-/// intentionally calm: one thin severity accent, a single severity pill, and a
-/// compact meta line. Colour is used sparingly so the list stays scannable.
+/// Pattern-matches on the sealed [IncidentFeedItem] union. White card, a
+/// photo (or the hazard's navy artwork) on the left, title + place/time, and
+/// one level pill. Only urgent levels carry colour, so the list stays calm.
 class IncidentFeedCard extends StatelessWidget {
   const IncidentFeedCard({super.key, required this.item, this.onTap});
 
@@ -21,121 +23,109 @@ class IncidentFeedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final palette = HomePalette.of(context);
 
-    final Color accent;
     final String? imageUrl;
     final IconData icon;
+    final String hazard;
     final String title;
     final String type;
     final String meta;
-    final String severityLabel;
+    final String levelLabel;
+    final AppTint levelTint;
+    var ongoing = false;
 
     switch (item) {
       case LocalFeedItem(:final incident):
-        accent = severityColor(context, incident.severity);
         imageUrl = incident.mediaUrls.isNotEmpty
             ? incident.mediaUrls.first
             : null;
         icon = _incidentIcon(incident.type);
+        hazard = incident.type;
         title = incident.title.isEmpty ? 'Incident' : incident.title;
         type = incident.type.isEmpty ? 'Local report' : incident.type;
         meta = _metaLine(
-          location: incident.location.isEmpty ? null : incident.location,
+          location: incident.location.isEmpty
+              ? null
+              : incident.location.split(',').first,
           time: _timeAgo(incident.timestamp),
         );
-        severityLabel = _localLevelLabel(incident.severity);
+        levelLabel = _localLevelLabel(incident.severity);
+        levelTint = _severityTint(context, incident.severity);
       case GlobalFeedItem(:final event):
-        accent = alertLevelColor(context, event.alertLevel);
-        imageUrl = (event.imageUrl?.isNotEmpty ?? false)
-            ? event.imageUrl
-            : null;
+        // GDACS images are small map symbols; the hazard artwork reads better.
+        imageUrl = null;
         icon = event.eventIcon;
+        ongoing = event.isCurrent ?? false;
+        hazard = event.hazardName;
         title = event.title;
-        type = event.eventType ?? 'Global alert';
+        type = event.hazardName;
         final countries = event.affectedCountries?.trim();
         meta = _metaLine(
           location: (countries?.isNotEmpty ?? false) ? countries : null,
           time: DateFormat('d MMM yyyy').format(event.date),
         );
-        severityLabel = _alertLabel(event.alertLevel);
+        levelLabel = _alertLabel(event.alertLevel);
+        levelTint = _alertTint(context, event.alertLevel);
     }
 
     return Material(
-      color: cs.surface,
-      borderRadius: BorderRadius.circular(16),
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Ink(
-          decoration: BoxDecoration(
-            color: cs.surface,
-            borderRadius: BorderRadius.circular(16),
-            // Uniform hairline border (a non-uniform Border with a borderRadius
-            // throws at paint time, which previously blanked the whole list).
-            border: Border.all(
-              color: cs.outlineVariant.withValues(alpha: 0.25),
-            ),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            // The card height is driven by its content (the text column). The
-            // severity accent is drawn as a left border on the padded content
-            // rather than as a stretched flex child — that avoids both the
-            // first-load vertical overflow (from IntrinsicHeight pinning) and
-            // the collapsed/blank cards (from stretching a height-less stripe).
-            child: Container(
-              decoration: BoxDecoration(
-                border: Border(left: BorderSide(color: accent, width: 4)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 6, 10),
+          child: Row(
+            children: [
+              _Thumbnail(imageUrl: imageUrl, icon: icon, hazard: hazard),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    _Thumbnail(imageUrl: imageUrl, icon: icon, accent: accent),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.inter(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                              height: 1.25,
-                              color: cs.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            meta.isEmpty ? type : '$type · $meta',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.inter(
-                              fontSize: 12,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          _SeverityPill(label: severityLabel, color: accent),
-                        ],
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.25,
+                        color: palette.ink,
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: cs.onSurfaceVariant.withValues(alpha: 0.5),
+                    const SizedBox(height: 4),
+                    Text(
+                      meta.isEmpty ? type : '$type · $meta',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: palette.inkSoft),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        _LevelPill(label: levelLabel, tint: levelTint),
+                        if (ongoing) ...[
+                          const SizedBox(width: 6),
+                          _LevelPill(
+                            label: 'Ongoing',
+                            tint: AppTint(palette.disc, palette.discIcon),
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ),
               ),
-            ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 22,
+                color: palette.inkSoft,
+              ),
+            ],
           ),
         ),
       ),
@@ -143,104 +133,101 @@ class IncidentFeedCard extends StatelessWidget {
   }
 }
 
-// ─── Thumbnail (image with skeleton placeholder, or icon fallback) ───────────
+/// Critical / High in brick, everything else light blue.
+AppTint _severityTint(BuildContext context, String severity) {
+  final s = severity.toLowerCase().trim();
+  if (s == 'critical' || s == 'high') {
+    return AppTint(
+      AppColors.criticalBrick.withValues(alpha: 0.12),
+      AppColors.criticalBrick,
+    );
+  }
+  final palette = HomePalette.of(context);
+  return AppTint(palette.disc, palette.discIcon);
+}
+
+/// GDACS colours mapped onto the app's tones.
+AppTint _alertTint(BuildContext context, String? level) => switch (level
+    ?.toLowerCase()
+    .trim()) {
+  'red' => AppTint(
+    AppColors.criticalBrick.withValues(alpha: 0.12),
+    AppColors.criticalBrick,
+  ),
+  'orange' => AppTint.of(context, AppTone.caution),
+  'green' => AppTint.of(context, AppTone.aid),
+  _ => AppTint(HomePalette.of(context).disc, HomePalette.of(context).discIcon),
+};
+
+// ─── Thumbnail (photo with skeleton placeholder, or hazard artwork) ──────────
 
 class _Thumbnail extends StatelessWidget {
   const _Thumbnail({
     required this.imageUrl,
     required this.icon,
-    required this.accent,
+    required this.hazard,
   });
 
   final String? imageUrl;
   final IconData icon;
-  final Color accent;
+  final String hazard;
 
   @override
   Widget build(BuildContext context) {
-    const size = 52.0;
-    final radius = BorderRadius.circular(12);
+    const size = 64.0;
+    final art = HazardArt(hazard: hazard, icon: icon, iconSize: 24);
+    final url = imageUrl?.trim() ?? '';
 
-    if (imageUrl == null || imageUrl!.trim().isEmpty) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: accent.withValues(alpha: 0.12),
-          borderRadius: radius,
-        ),
-        child: Icon(icon, color: accent, size: 24),
+    final Widget child;
+    if (url.isEmpty) {
+      child = art;
+    } else if (url.startsWith('http://') || url.startsWith('https://')) {
+      child = Image.network(
+        url,
+        fit: BoxFit.cover,
+        loadingBuilder: (context, img, progress) => progress == null
+            ? img
+            : const SkeletonShimmer(
+                child: SkeletonBox(width: size, height: size, radius: 14),
+              ),
+        errorBuilder: (_, _, _) => art,
+      );
+    } else {
+      child = Image.file(
+        File(url),
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => art,
       );
     }
-
-    final url = imageUrl!.trim();
-    final isNetwork = url.startsWith('http://') || url.startsWith('https://');
-
     return ClipRRect(
-      borderRadius: radius,
-      child: isNetwork
-          ? Image.network(
-              url,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              loadingBuilder: (context, child, progress) {
-                if (progress == null) return child;
-                return const SkeletonShimmer(
-                  child: SkeletonBox(width: size, height: size, radius: 12),
-                );
-              },
-              errorBuilder: (context, error, stack) => Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: radius,
-                ),
-                child: Icon(icon, color: accent, size: 24),
-              ),
-            )
-          : Image.file(
-              File(url),
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stack) => Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: radius,
-                ),
-                child: Icon(icon, color: accent, size: 24),
-              ),
-            ),
+      borderRadius: BorderRadius.circular(14),
+      child: SizedBox.square(dimension: size, child: child),
     );
   }
 }
 
-// ─── Severity pill ───────────────────────────────────────────────────────────
+// ─── Level pill ──────────────────────────────────────────────────────────────
 
-class _SeverityPill extends StatelessWidget {
-  const _SeverityPill({required this.label, required this.color});
+class _LevelPill extends StatelessWidget {
+  const _LevelPill({required this.label, required this.tint});
 
   final String label;
-  final Color color;
+  final AppTint tint;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: tint.bg,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         label,
-        style: GoogleFonts.inter(
-          fontSize: 10.5,
+        style: TextStyle(
+          fontSize: 11,
           fontWeight: FontWeight.w700,
-          color: color,
+          color: tint.ink,
         ),
       ),
     );

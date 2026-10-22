@@ -157,9 +157,12 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text('Back to Sign In', style: theme.textTheme.bodySmall),
+                        Text(
+                          'Back to Sign In',
+                          style: theme.textTheme.bodySmall,
+                        ),
                         const SizedBox(width: 5),
-                        Icon(Icons.arrow_forward, size: 12,),
+                        Icon(Icons.arrow_forward, size: 12),
                       ],
                     ),
                   ),

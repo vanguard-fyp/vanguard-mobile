@@ -129,19 +129,22 @@ class MapDataCubit extends Cubit<MapDataState> {
     return future;
   }
 
-  /// Prepares the plans for all three planner tabs in the background, one
-  /// after another (shelter first, as the most urgent; sequential so the
-  /// routing service is not hit with a burst). Errors are ignored: a tab that
-  /// failed simply loads when opened.
+  /// Prepares the plans for all three planner tabs in the background.
+  /// Shelter goes first (most urgent, and it warms the server's place and
+  /// route caches); medical and medicine then run together, reusing most of
+  /// those routes. Errors are ignored: a tab that failed loads when opened.
   Future<void> prefetchEvacuationPlans({
     required double lat,
     required double lng,
   }) async {
-    for (final need in const ['shelter', 'medical', 'medicine']) {
+    Future<void> plan(String need) async {
       try {
         await planEvacuation(lat: lat, lng: lng, need: need);
       } catch (_) {}
     }
+
+    await plan('shelter');
+    await Future.wait([plan('medical'), plan('medicine')]);
   }
 
   static double _metersBetween(

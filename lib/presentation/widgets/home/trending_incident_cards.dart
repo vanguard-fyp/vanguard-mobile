@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/hazard_art.dart';
 
+/// A recent-incident card: the incident's photo (or the hazard's artwork, as
+/// used by the safety tips) on top with its severity, then the title and the
+/// location on a full-width line.
 class TrendingCardShell extends StatelessWidget {
   const TrendingCardShell({
     super.key,
@@ -13,6 +18,8 @@ class TrendingCardShell extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.trailing,
+    this.hazard = '',
+    this.photoUrl,
     this.isNearby = false,
   });
 
@@ -23,86 +30,112 @@ class TrendingCardShell extends StatelessWidget {
   final String subtitle;
   final String trailing;
 
-  /// When true, a small "Nearby" pill is shown to indicate the incident is
-  /// happening close to the user's current location.
+  /// Hazard type, for the artwork when there is no photo.
+  final String hazard;
+
+  /// First uploaded photo (admin or citizen), when there is one.
+  final String? photoUrl;
+
+  /// When true, a small "Nearby" chip shows the incident is close to the user.
   final bool isNearby;
 
   @override
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
+    final art = HazardArt(hazard: hazard, icon: icon, iconSize: 30);
+    final photo = photoUrl;
     return SizedBox(
-      width: 240,
+      width: 232,
       child: Material(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
           onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: palette.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 82,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: palette.accentSoft,
-                        borderRadius: BorderRadius.circular(12),
+                    if (photo != null && photo.startsWith('http'))
+                      Image.network(
+                        photo,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => art,
+                      )
+                    else
+                      art,
+                    Positioned(
+                      left: 10,
+                      top: 10,
+                      child: Row(
+                        children: [
+                          TrendingBadge(label: badge, onImage: true),
+                          if (isNearby) ...[
+                            const SizedBox(width: 6),
+                            const NearbyBadge(),
+                          ],
+                        ],
                       ),
-                      child: Icon(icon, color: palette.accent, size: 20),
                     ),
-                    const Spacer(),
-                    if (isNearby) ...[
-                      const NearbyBadge(),
-                      const SizedBox(width: 6),
-                    ],
-                    TrendingBadge(label: badge),
                   ],
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
-                    color: palette.ink,
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          height: 1.25,
+                          color: palette.ink,
+                        ),
+                      ),
+                      const Spacer(),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.location_on_outlined,
+                            size: 14,
+                            color: palette.inkSoft,
+                          ),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            child: Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: palette.inkSoft,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            trailing,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: palette.inkSoft,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                const Spacer(),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.location_on_rounded,
-                      size: 13,
-                      color: palette.inkSoft,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: palette.inkSoft),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      trailing,
-                      style: TextStyle(fontSize: 12, color: palette.inkSoft),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -112,17 +145,26 @@ class TrendingCardShell extends StatelessWidget {
 
 /// Neutral accent pill (severity / "Global" label).
 class TrendingBadge extends StatelessWidget {
-  const TrendingBadge({super.key, required this.label});
+  const TrendingBadge({super.key, required this.label, this.onImage = false});
 
   final String label;
 
+  /// Sits on a photo / artwork: a solid surface chip so it stays readable.
+  final bool onImage;
+
   @override
   Widget build(BuildContext context) {
-    final palette = HomePalette.of(context);
+    // Only Critical / High carry colour; every other label stays light blue.
+    final level = label.toLowerCase();
+    final urgent = level == 'critical' || level == 'high';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: palette.accentSoft,
+        color: onImage
+            ? HomePalette.of(context).surface
+            : urgent
+            ? AppColors.criticalBrick.withValues(alpha: 0.12)
+            : HomePalette.of(context).disc,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -130,7 +172,9 @@ class TrendingBadge extends StatelessWidget {
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
-          color: palette.accent,
+          color: urgent
+              ? AppColors.criticalBrick
+              : HomePalette.of(context).discIcon,
         ),
       ),
     );
@@ -143,24 +187,23 @@ class NearbyBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final warning = AppSemanticColors.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: warning.warning.withValues(alpha: 0.14),
+        color: HomePalette.of(context).hero.first,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Row(
+      child: const Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.near_me_rounded, size: 11, color: warning.warning),
-          const SizedBox(width: 3),
+          Icon(Icons.near_me_rounded, size: 11, color: Colors.white),
+          SizedBox(width: 3),
           Text(
             'Nearby',
             style: TextStyle(
               fontSize: 10.5,
-              fontWeight: FontWeight.w800,
-              color: warning.warning,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
             ),
           ),
         ],
@@ -181,9 +224,9 @@ class TrendingSectionHeader extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
-          'Recent Incidents',
+          'Recent incidents',
           style: TextStyle(
-            fontSize: 18,
+            fontSize: 16,
             fontWeight: FontWeight.w700,
             color: palette.ink,
           ),
@@ -200,7 +243,7 @@ class TrendingSectionHeader extends StatelessWidget {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: palette.accent,
+              color: palette.discIcon,
             ),
           ),
         ),

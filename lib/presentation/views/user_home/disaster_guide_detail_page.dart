@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'package:vanguard_mobile/data/static/hazard_guide_data.dart';
 import 'package:vanguard_mobile/core/theme/app_colors.dart';
+import 'package:vanguard_mobile/core/theme/app_tints.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/hazard_art.dart';
 
 class DisasterGuideArgs {
   const DisasterGuideArgs({
@@ -16,10 +18,77 @@ class DisasterGuideArgs {
   final int index;
 }
 
-/// Detail view for a single disaster guide.
-///
-/// All content (quick tip, dos, don'ts, supplies) is now driven entirely by
-/// [HazardGuide] from [kHazardGuides] — no more parallel index arrays here.
+/// The hazard's bundled photo (`assets/images/hazards/<slug>.jpg`), falling
+/// back to its navy [HazardArt] when no photo is bundled. Shared by the home
+/// carousel look, the guide list and this page.
+class HazardPhoto extends StatelessWidget {
+  const HazardPhoto({
+    super.key,
+    required this.guide,
+    this.iconSize = 32,
+    this.iconAlignment = Alignment.center,
+    this.iconPadding = EdgeInsets.zero,
+  });
+
+  final HazardGuide guide;
+  final double iconSize;
+  final AlignmentGeometry iconAlignment;
+  final EdgeInsetsGeometry iconPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final slug = guide.label.toLowerCase().replaceAll(' ', '_');
+    return Image.asset(
+      'assets/images/hazards/$slug.jpg',
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => HazardArt(
+        hazard: guide.label,
+        icon: guide.icon,
+        iconSize: iconSize,
+        iconAlignment: iconAlignment,
+        iconPadding: iconPadding,
+      ),
+    );
+  }
+}
+
+/// "Danger" (brick) or "Alert" (amber) pill, from the shared tint family.
+class SeverityPill extends StatelessWidget {
+  const SeverityPill({super.key, required this.guide, this.onImage = false});
+
+  final HazardGuide guide;
+
+  /// On artwork: solid surface background so it stays readable.
+  final bool onImage;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = guide.isDanger
+        ? AppTint(
+            AppColors.criticalBrick.withValues(alpha: 0.12),
+            AppColors.criticalBrick,
+          )
+        : AppTint.of(context, AppTone.caution);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: onImage ? HomePalette.of(context).surface : tint.bg,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        guide.severityLabel,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: tint.ink,
+        ),
+      ),
+    );
+  }
+}
+
+/// Detail view for a single disaster guide: artwork hero, the one tip to
+/// remember, what to do, what to avoid and the emergency kit.
 class DisasterGuideDetailPage extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -38,144 +107,200 @@ class DisasterGuideDetailPage extends StatelessWidget {
     final guide = (index >= 0 && index < kHazardGuides.length)
         ? kHazardGuides[index]
         : null;
-    final isDanger = guide?.isDanger ?? false;
-    final severityLabel = guide?.severityLabel ?? 'Alert';
-    final iconColor = guide?.iconColor ?? palette.accent;
-    final bgColor =
-        guide?.resolveTileBg(Theme.of(context).brightness) ??
-        palette.accentSoft;
+
+    final appBar = AppBar(
+      backgroundColor: palette.background,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      leading: IconButton(
+        tooltip: 'Back',
+        icon: Icon(Icons.chevron_left, color: palette.ink),
+        onPressed: () => Navigator.pop(context),
+      ),
+      title: Text(
+        label,
+        style: TextStyle(
+          color: palette.ink,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
 
     if (guide == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(label)),
-        body: const Center(child: Text('Guide not available.')),
+        backgroundColor: palette.background,
+        appBar: appBar,
+        body: Center(
+          child: Text(
+            'Guide not available.',
+            style: TextStyle(color: palette.inkSoft),
+          ),
+        ),
       );
     }
 
+    final aid = AppTint.of(context, AppTone.aid);
+    const avoidInk = AppColors.criticalBrick;
+    final avoidBg = AppColors.criticalBrick.withValues(alpha: 0.12);
+
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(
-        backgroundColor: palette.background,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: palette.ink,
-        title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
-        leading: GestureDetector(
-          child: const Icon(Icons.chevron_left),
-          onTap: () => Navigator.pop(context),
-        ),
-      ),
+      appBar: appBar,
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
-          _HeaderCard(
-            icon: icon,
-            iconColor: iconColor,
-            bgColor: bgColor,
-            label: label,
-            severity: severityLabel,
-            isDanger: isDanger,
-            palette: palette,
+          _Hero(guide: guide),
+          const SizedBox(height: 14),
+          _QuickTip(text: guide.quickTip),
+          const SizedBox(height: 22),
+          const _SectionLabel('What to do'),
+          const SizedBox(height: 10),
+          _ChecklistCard(
+            items: guide.dosList,
+            icon: Icons.check_rounded,
+            ink: aid.ink,
+            bg: aid.bg,
           ),
-          const SizedBox(height: 16),
-          _QuickTip(text: guide.quickTip, palette: palette),
-          const SizedBox(height: 24),
-          _SectionTitle('Should Do', palette.accent),
-          const SizedBox(height: 12),
-          ...guide.dosList.map(
-            (item) => _CheckItem(text: item, isDo: true, palette: palette),
+          const SizedBox(height: 22),
+          const _SectionLabel('What to avoid'),
+          const SizedBox(height: 10),
+          _ChecklistCard(
+            items: guide.dontsList,
+            icon: Icons.close_rounded,
+            ink: avoidInk,
+            bg: avoidBg,
           ),
-          const SizedBox(height: 24),
-          _SectionTitle('Avoid', AppColors.urgencyRed),
-          const SizedBox(height: 12),
-          ...guide.dontsList.map(
-            (item) => _CheckItem(text: item, isDo: false, palette: palette),
-          ),
-          const SizedBox(height: 24),
-          _SectionTitle('Emergency Supplies', palette.accent),
-          const SizedBox(height: 12),
-          _SuppliesCard(supplies: guide.supplies, palette: palette),
-          const SizedBox(height: 24),
+          const SizedBox(height: 22),
+          const _SectionLabel('Emergency kit'),
+          const SizedBox(height: 10),
+          _SuppliesCard(supplies: guide.supplies),
         ],
       ),
     );
   }
 }
 
-// ─── Header ──────────────────────────────────────────────────────────────────
+// ─── Hero ────────────────────────────────────────────────────────────────────
 
-class _HeaderCard extends StatelessWidget {
-  const _HeaderCard({
-    required this.icon,
-    required this.iconColor,
-    required this.bgColor,
-    required this.label,
-    required this.severity,
-    required this.isDanger,
-    required this.palette,
-  });
+class _Hero extends StatelessWidget {
+  const _Hero({required this.guide});
 
-  final IconData icon;
-  final Color iconColor;
-  final Color bgColor;
-  final String label;
-  final String severity;
-  final bool isDanger;
-  final HomePalette palette;
+  final HazardGuide guide;
 
   @override
   Widget build(BuildContext context) {
-    final badgeColor = isDanger ? AppColors.urgencyRed : palette.accent;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: SizedBox(
+        height: 190,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            HazardPhoto(
+              guide: guide,
+              iconSize: 48,
+              iconAlignment: Alignment.topRight,
+              iconPadding: const EdgeInsets.all(18),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.4, 1],
+                  colors: [
+                    Colors.transparent,
+                    AppColors.heroNavy.withValues(alpha: 0.85),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SeverityPill(guide: guide, onImage: true),
+                  const Spacer(),
+                  Text(
+                    guide.label,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    guide.subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.82),
+                      fontSize: 13,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Quick tip ───────────────────────────────────────────────────────────────
+
+class _QuickTip extends StatelessWidget {
+  const _QuickTip({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: palette.border),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 64,
-            height: 64,
-            alignment: Alignment.center,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(16),
+              color: palette.disc,
+              shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 34, color: iconColor),
+            child: Icon(
+              Icons.lightbulb_rounded,
+              color: palette.discIcon,
+              size: 20,
+            ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: palette.ink,
-                  ),
+                  'Remember this',
+                  style: TextStyle(fontSize: 12.5, color: palette.inkSoft),
                 ),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: badgeColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    severity.toUpperCase(),
-                    style: TextStyle(
-                      color: badgeColor,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
-                    ),
+                const SizedBox(height: 3),
+                Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    height: 1.45,
+                    fontWeight: FontWeight.w600,
+                    color: palette.ink,
                   ),
                 ),
               ],
@@ -187,116 +312,91 @@ class _HeaderCard extends StatelessWidget {
   }
 }
 
-// ─── Quick tip ───────────────────────────────────────────────────────────────
+// ─── Section label ───────────────────────────────────────────────────────────
 
-class _QuickTip extends StatelessWidget {
-  const _QuickTip({required this.text, required this.palette});
-
-  final String text;
-  final HomePalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: palette.accentSoft,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.lightbulb_outline_rounded,
-            color: palette.accent,
-            size: 22,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(fontSize: 14, height: 1.4, color: palette.ink),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── Section title ───────────────────────────────────────────────────────────
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title, this.accent);
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.title);
 
   final String title;
-  final Color accent;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 4,
-          height: 18,
-          decoration: BoxDecoration(
-            color: accent,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            color: HomePalette.of(context).ink,
-          ),
-        ),
-      ],
+    return Text(
+      title,
+      style: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: HomePalette.of(context).ink,
+      ),
     );
   }
 }
 
-// ─── Do / Don't checklist item ───────────────────────────────────────────────
+// ─── Do / avoid list ─────────────────────────────────────────────────────────
 
-class _CheckItem extends StatelessWidget {
-  const _CheckItem({
-    required this.text,
-    required this.isDo,
-    required this.palette,
+class _ChecklistCard extends StatelessWidget {
+  const _ChecklistCard({
+    required this.items,
+    required this.icon,
+    required this.ink,
+    required this.bg,
   });
 
-  final String text;
-  final bool isDo;
-  final HomePalette palette;
+  final List<String> items;
+  final IconData icon;
+  final Color ink;
+  final Color bg;
 
   @override
   Widget build(BuildContext context) {
-    final accent = isDo ? palette.accent : AppColors.urgencyRed;
+    final palette = HomePalette.of(context);
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: palette.border),
+        borderRadius: BorderRadius.circular(20),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
         children: [
-          Icon(
-            isDo ? Icons.check_circle_rounded : Icons.cancel_rounded,
-            size: 20,
-            color: accent,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(fontSize: 14, height: 1.3, color: palette.ink),
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                indent: 54,
+                endIndent: 16,
+                color: palette.border,
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: bg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(icon, size: 16, color: ink),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        items[i],
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.4,
+                          color: palette.ink,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -306,45 +406,41 @@ class _CheckItem extends StatelessWidget {
 // ─── Supplies ────────────────────────────────────────────────────────────────
 
 class _SuppliesCard extends StatelessWidget {
-  const _SuppliesCard({required this.supplies, required this.palette});
+  const _SuppliesCard({required this.supplies});
 
   final List<String> supplies;
-  final HomePalette palette;
 
   @override
   Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: palette.border),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Wrap(
         spacing: 8,
         runSpacing: 8,
-        children: supplies
-            .map(
-              (supply) => Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: palette.accentSoft,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  supply,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: palette.ink,
-                  ),
+        children: [
+          for (final supply in supplies)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: palette.disc,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                supply,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: palette.discIcon,
                 ),
               ),
-            )
-            .toList(),
+            ),
+        ],
       ),
     );
   }

@@ -29,8 +29,9 @@ class SkeletonBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: palette.accentSoft,
         shape: shape,
-        borderRadius:
-            shape == BoxShape.circle ? null : BorderRadius.circular(radius),
+        borderRadius: shape == BoxShape.circle
+            ? null
+            : BorderRadius.circular(radius),
       ),
     );
   }
@@ -70,10 +71,8 @@ class _SkeletonShimmerState extends State<SkeletonShimmer>
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _controller,
-      builder: (context, child) => Opacity(
-        opacity: 0.35 + (_controller.value * 0.4),
-        child: child,
-      ),
+      builder: (context, child) =>
+          Opacity(opacity: 0.35 + (_controller.value * 0.4), child: child),
       child: widget.child,
     );
   }

@@ -147,9 +147,7 @@ class _TimelineNode extends StatelessWidget {
                     event.label,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: isLatest ? FontWeight.w700 : FontWeight.w600,
-                      color: isLatest
-                          ? color
-                          : theme.colorScheme.onSurface,
+                      color: isLatest ? color : theme.colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 2),

@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// The home screen hero: a prominent, calm-but-urgent SOS card.
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
+
+/// The home screen hero: a deep navy card with the red SOS button.
 ///
-/// A tap nudges the user to hold (prevents accidental activation); a long-press
-/// activates the emergency flow via [onActivate]. Concentric rings pulse gently
-/// around the button so it reads as "live" without being alarming.
+/// Navy is the brand's deepest tone, so the only red on the screen (the SOS
+/// button) stands out instantly. A tap nudges the user to hold (prevents
+/// accidental activation); a long-press activates the emergency flow via
+/// [onActivate]. Rings pulse gently around the button so it reads as "live".
 class SosHeroCard extends StatefulWidget {
   const SosHeroCard({super.key, required this.onActivate});
 
@@ -37,12 +41,7 @@ class _SosHeroCardState extends State<SosHeroCard>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardBg = isDark ? const Color(0xFF1E2430) : Colors.white;
-    final borderColor = isDark ? const Color(0xFF4A2020) : const Color(0xFFFFE4E6);
-    final titleColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final subtitleColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-
+    final palette = HomePalette.of(context);
     return Semantics(
       label: 'Emergency SOS',
       hint: 'Press and hold to alert your contacts and get help',
@@ -50,108 +49,113 @@ class _SosHeroCardState extends State<SosHeroCard>
       child: Container(
         width: double.infinity,
         decoration: BoxDecoration(
-          color: cardBg,
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: borderColor, width: 1.5),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFFE11D48).withValues(alpha: isDark ? 0.08 : 0.06),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-          ],
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: palette.hero,
+          ),
         ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(24),
-            onTap: () {
-              HapticFeedback.selectionClick();
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  const SnackBar(
-                    behavior: SnackBarBehavior.floating,
-                    content: Text('Press and hold the SOS button to activate emergency broadcast.'),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          children: [
+            // Quiet range rings behind the button: the card's one graphic.
+            Positioned(
+              right: -46,
+              top: -40,
+              child: IgnorePointer(
+                child: Container(
+                  width: 220,
+                  height: 220,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.06),
+                      width: 26,
+                    ),
                   ),
-                );
-            },
-            onLongPress: () {
-              HapticFeedback.heavyImpact();
-              widget.onActivate();
-            },
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 16, 20),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+                ),
+              ),
+            ),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      const SnackBar(
+                        behavior: SnackBarBehavior.floating,
+                        content: Text(
+                          'Press and hold the SOS button to activate emergency broadcast.',
+                        ),
+                      ),
+                    );
+                },
+                onLongPress: () {
+                  HapticFeedback.heavyImpact();
+                  widget.onActivate();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 14, 20),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFFF1F2),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: const Color(0xFFFECDD3)),
+                            Row(
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: const BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: AppColors.urgencyRedLight,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Emergency SOS',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.75),
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Need help fast?',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 22,
+                                height: 1.15,
+                                fontWeight: FontWeight.w800,
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: const BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: Color(0xFFE11D48),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  const Text(
-                                    'EMERGENCY SOS',
-                                    style: TextStyle(
-                                      color: Color(0xFFBE123C),
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 0.5,
-                                    ),
-                                  ),
-                                ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Hold the SOS button to alert your contacts and responders.',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.72),
+                                fontSize: 13,
+                                height: 1.4,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Need Help Fast?',
-                          style: TextStyle(
-                            color: titleColor,
-                            fontSize: 20,
-                            height: 1.15,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Hold the button to alert emergency contacts & dispatch responders.',
-                          style: TextStyle(
-                            color: subtitleColor,
-                            fontSize: 12.5,
-                            height: 1.35,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 10),
+                      _PulsingSosButton(controller: _controller),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  _PulsingSosButton(controller: _controller),
-                ],
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -166,7 +170,7 @@ class _PulsingSosButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const size = 96.0;
+    const size = 100.0;
     return SizedBox(
       width: size,
       height: size,
@@ -183,23 +187,20 @@ class _PulsingSosButton extends StatelessWidget {
           );
         },
         child: Container(
-          width: 66,
-          height: 66,
+          width: 70,
+          height: 70,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFFF43F5E), Color(0xFFBE123C)],
+              colors: [AppColors.urgencyRedLight, AppColors.urgencyRed],
             ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFFE11D48).withValues(alpha: 0.35),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.9),
+              width: 3,
+            ),
           ),
           child: const Text(
             'SOS',
@@ -217,17 +218,17 @@ class _PulsingSosButton extends StatelessWidget {
 
   Widget _ring(double t) {
     // t in [0,1): ring grows from the button edge outward and fades away.
-    final scale = 0.68 + t * 0.32;
-    final opacity = (1.0 - t) * 0.6;
+    final scale = 0.70 + t * 0.30;
+    final opacity = (1.0 - t) * 0.55;
     return Opacity(
       opacity: opacity.clamp(0.0, 1.0),
       child: Container(
-        width: 96 * scale,
-        height: 96 * scale,
+        width: 100 * scale,
+        height: 100 * scale,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           border: Border.all(
-            color: const Color(0xFFE11D48).withValues(alpha: 0.5),
+            color: AppColors.urgencyRedLight.withValues(alpha: 0.7),
             width: 2,
           ),
         ),

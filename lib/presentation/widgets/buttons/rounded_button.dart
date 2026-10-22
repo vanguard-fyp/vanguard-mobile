@@ -25,11 +25,7 @@ class RoundedButton extends StatelessWidget {
           // color: Theme.of(context).colorScheme.secondary,
           borderRadius: BorderRadius.circular(50),
         ),
-        child: IconButton(
-          onPressed: onPressed,
-          icon: Icon(icon),
-          iconSize: 30,
-        ),
+        child: IconButton(onPressed: onPressed, icon: Icon(icon), iconSize: 30),
       ),
     ));
   }

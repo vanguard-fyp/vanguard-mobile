@@ -9,7 +9,9 @@ class EmptyContact extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final elderMode = context.select<HomeCubit, bool>((cubit) => cubit.state.elderMode);
+    final elderMode = context.select<HomeCubit, bool>(
+      (cubit) => cubit.state.elderMode,
+    );
 
     return Center(
       child: Padding(
@@ -20,9 +22,8 @@ class EmptyContact extends StatelessWidget {
             Container(
               padding: EdgeInsets.all(elderMode ? 32 : 28),
               decoration: BoxDecoration(
-                color: Theme.of(
-                  context,
-                ).colorScheme.primaryContainer.withValues(alpha: 0.3),
+                color: Theme.of(context).colorScheme.primaryContainer
+                    .withValues(alpha: 0.3),
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -44,9 +45,8 @@ class EmptyContact extends StatelessWidget {
               'Add trusted contacts who can help you in emergencies',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.6),
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: 0.6),
                 fontSize: elderMode ? 16 : 14,
               ),
             ),

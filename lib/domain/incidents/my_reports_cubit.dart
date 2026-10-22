@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
 import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
 
-
 class MyReportsState {
   const MyReportsState({
     this.reports = const [],
@@ -58,7 +57,9 @@ class MyReportsCubit extends Cubit<MyReportsState> {
   );
 
   Future<void> loadMyReports(String reporterContact) async {
-    emit(state.copyWith(isLoading: true, error: null));
+    // Refresh quietly when there is already something to show, so a freshly
+    // submitted report never flickers behind a loading state.
+    emit(state.copyWith(isLoading: state.reports.isEmpty, error: null));
     try {
       final all = await _service.fetchAll();
       final prefs = await SharedPreferences.getInstance();
@@ -75,7 +76,16 @@ class MyReportsCubit extends Cubit<MyReportsState> {
         return false;
       }).toList();
 
-      emit(state.copyWith(reports: mine, isLoading: false));
+      // Keep reports this device just submitted that the server list does
+      // not include yet (e.g. still being processed), newest first.
+      final fetchedIds = {for (final r in mine) r.id};
+      final pending = state.reports.where(
+        (r) => myReportIds.contains(r.id) && !fetchedIds.contains(r.id),
+      );
+      final merged = [...pending, ...mine]
+        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+      emit(state.copyWith(reports: merged, isLoading: false));
     } catch (e) {
       emit(state.copyWith(isLoading: false, error: e.toString()));
     }
@@ -89,8 +99,6 @@ class MyReportsCubit extends Cubit<MyReportsState> {
     ];
     emit(state.copyWith(reports: updated));
   }
-
-
 
   /// Begins polling [incidentId] every 30 seconds.
   /// Stops automatically when this cubit is closed.

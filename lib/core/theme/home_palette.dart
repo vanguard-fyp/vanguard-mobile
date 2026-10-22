@@ -56,6 +56,41 @@ class HomePalette {
 
   bool get _isDark => background == AppColors.backgroundDark;
 
+  // ── Navy + light-blue home system (light and dark variants) ──────────────
+
+  /// Icon disc behind navy icons (quick access, incident cards, avatar).
+  Color get disc => _isDark ? const Color(0xFF26385A) : AppColors.skyDisc;
+
+  /// Icon colour on [disc].
+  Color get discIcon => _isDark ? const Color(0xFFB7CBF2) : AppColors.navyIcon;
+
+  /// Solid primary action colour (filled buttons, selected chips/tabs): the
+  /// hero navy in light mode, a brighter cobalt in dark so it still reads as
+  /// a button on the navy page. Pair with white text.
+  Color get primary => _isDark ? AppColors.primaryDeep : AppColors.heroNavy;
+
+  /// Deep hero gradient (SOS card, active nav pill). Lifted a little in dark
+  /// mode so it still separates from the navy page.
+  List<Color> get hero => _isDark
+      ? const [Color(0xFF203459), Color(0xFF2D4A80)]
+      : const [AppColors.heroNavy, AppColors.heroNavyLift];
+
+  /// Header illustration layers, far to near: sky, far skyline, near
+  /// skyline, flood water.
+  List<Color> get scene => _isDark
+      ? const [
+          Color(0xFF16223D),
+          Color(0xFF1E2E4F),
+          Color(0xFF263A63),
+          Color(0xFF2E4778),
+        ]
+      : const [
+          Color(0xFFE7EEFB),
+          Color(0xFFD3E0F6),
+          Color(0xFFBCD0F1),
+          Color(0xFFA8C1EC),
+        ];
+
   /// Solid brand color for greeting card (calm, grounded navy/cobalt).
   Color get greetingCardBg =>
       _isDark ? AppColors.greetingBgDark : AppColors.greetingBgLight;

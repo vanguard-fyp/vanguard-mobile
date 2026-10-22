@@ -1,7 +1,14 @@
-import 'package:flutter/material.dart';
-import 'package:lottie/lottie.dart';
+import 'dart:async';
 
-class SearchingView extends StatelessWidget {
+import 'package:flutter/material.dart';
+
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
+import 'package:vanguard_mobile/presentation/layout/user_match_talk/matching_zone.dart';
+
+/// Searching state of "Connect to a responder": the matching zone pulses
+/// around the user, with what is happening, how long it has been, and a way
+/// out.
+class SearchingView extends StatefulWidget {
   final ThemeData theme;
   final String role;
   final VoidCallback onCancel;
@@ -23,71 +30,121 @@ class SearchingView extends StatelessWidget {
   });
 
   @override
+  State<SearchingView> createState() => _SearchingViewState();
+}
+
+class _SearchingViewState extends State<SearchingView> {
+  final _started = DateTime.now();
+  late final Timer _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    // Re-render every second for the elapsed-time label.
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  String get _elapsed {
+    final d = DateTime.now().difference(_started);
+    final m = d.inMinutes;
+    final s = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Lottie.asset(
-            'assets/lottie/loading.json',
-            height: 280,
-          ),
-          const SizedBox(height: 20),
-          Text(
-            role == 'requester'
-                ? 'Searching for nearby responders…'
-                : 'Looking for citizens needing help…',
-            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            role != 'requester'
-                ? 'Please stay on this screen while we route an incoming distress call.'
-                : aiFallback
-                ? 'If no responder connects within 10 seconds, Vanguard AI Assist will answer automatically.'
-                : 'Connecting you to a human responder. Stay on this screen; you can return to AI Assist at any time.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.hintColor,
-              height: 1.4,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 24),
-          OutlinedButton(
-            onPressed: onCancel,
-            style: OutlinedButton.styleFrom(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+    final palette = HomePalette.of(context);
+    final requester = widget.role == 'requester';
+    final title = requester
+        ? 'Finding a responder near you'
+        : 'Waiting for someone who needs help';
+    final detail = !requester
+        ? 'Keep this screen open. You will be connected as soon as someone asks for help.'
+        : widget.aiFallback
+        ? 'If no one answers within 10 seconds, Vanguard AI picks up.'
+        : 'Connecting you to a person. You can go back to AI Assist at any time.';
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Spacer(),
+            Center(
+              child: MatchingZone(
+                active: true,
+                icon: requester
+                    ? Icons.person_rounded
+                    : Icons.volunteer_activism_rounded,
               ),
             ),
-            child: const Text('Cancel Search'),
-          ),
-          if (!aiFallback && onBackToAI != null) ...[
-            const SizedBox(height: 8),
-            TextButton.icon(
-              onPressed: onBackToAI,
-              icon: const Icon(Icons.smart_toy_outlined),
-              label: const Text('Back to AI Assist'),
+            const SizedBox(height: 24),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.w800,
+                color: palette.ink,
+              ),
             ),
+            const SizedBox(height: 6),
+            Text(
+              _elapsed,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: palette.discIcon,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              detail,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.45,
+                color: palette.inkSoft,
+              ),
+            ),
+            const Spacer(),
+            OutlinedButton.icon(
+              onPressed: widget.onCancel,
+              icon: const Icon(Icons.close_rounded),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: palette.discIcon,
+                minimumSize: const Size(double.infinity, 52),
+                side: BorderSide(color: palette.discIcon, width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              label: const Text(
+                'Cancel search',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+            ),
+            if (!widget.aiFallback && widget.onBackToAI != null) ...[
+              const SizedBox(height: 6),
+              TextButton.icon(
+                onPressed: widget.onBackToAI,
+                icon: const Icon(Icons.smart_toy_outlined),
+                label: const Text('Back to AI Assist'),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
-      // child: Column(
-      //   mainAxisSize: MainAxisSize.min,
-      //   children: [
-      //     PulseLoader(color: theme.colorScheme.primary),
-      //     const SizedBox(height: 24),
-      //     Text(
-      //       'Finding a ${role == 'requester' ? 'helper' : 'requester'}...',
-      //       style: theme.textTheme.titleMedium,
-      //       textAlign: TextAlign.center,
-      //     ),
-      //     const SizedBox(height: 24),
-      //     TextButton(onPressed: onCancel, child: const Text('Cancel')),
-      //   ],
-      // ),
     );
   }
 }

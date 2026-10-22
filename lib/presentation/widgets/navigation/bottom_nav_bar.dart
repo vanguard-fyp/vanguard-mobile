@@ -1,7 +1,8 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
 class BottomNavBar extends StatelessWidget {
   final int currentIndex;
@@ -20,23 +21,19 @@ class BottomNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final navTheme = theme.bottomNavigationBarTheme;
     final isDark = theme.brightness == Brightness.dark;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
-    final primaryColor = theme.colorScheme.primary;
-    // In dark mode, brighten the inactive icons so labels read clearly against
-    // the elevated bar surface.
+    final barColor = isDark ? const Color(0xFF243247) : Colors.white;
+    // Selected tab: a navy pill (the brand's deepest tone) with a white
+    // icon + label; the rest show their icon only.
+    // Dark mode: the brighter brand blue, so the pill stands off the bar.
+    final pillColor = isDark
+        ? AppColors.primaryDeep
+        : HomePalette.of(context).hero.first;
     final inactiveColor = isDark
         ? const Color(0xFFAEBED6)
-        : (navTheme.unselectedItemColor ?? const Color(0xFF64748B));
-    // Use a distinctly lighter elevated surface in dark mode (the theme's dark
-    // nav background is nearly the same navy as the scaffold, so the bar was
-    // blending in and hard to see). A lighter slate lifts it off the page.
-    final barBgColor = isDark
-        ? const Color(0xFF243247)
-        : (navTheme.backgroundColor ?? Colors.white);
-    final activeBgColor = primaryColor.withValues(alpha: isDark ? 0.30 : 0.12);
+        : AppColors.inkSoftLight;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -45,102 +42,79 @@ class BottomNavBar extends StatelessWidget {
         16,
         bottomPadding > 0 ? bottomPadding + 8 : 16,
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            height: 70,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            decoration: BoxDecoration(
-              color: barBgColor.withValues(alpha: isDark ? 0.98 : 0.96),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.22)
-                    : primaryColor.withValues(alpha: 0.16),
-                width: 1.2,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+      child: Container(
+        height: 64,
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          color: barColor,
+          borderRadius: BorderRadius.circular(32),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.navy.withValues(alpha: isDark ? 0.4 : 0.08),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: List.generate(iconList.length, (index) {
-                final isSelected = currentIndex == index;
-                final label = index < _labels.length ? _labels[index] : '';
-
-                return Expanded(
-                  child: Semantics(
-                    selected: isSelected,
-                    button: true,
-                    label: label,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(18),
-                      onTap: () {
-                        if (!isSelected) {
-                          HapticFeedback.selectionClick();
-                          onTap(index);
-                        }
-                      },
-                      splashColor: primaryColor.withValues(alpha: 0.12),
-                      highlightColor: Colors.transparent,
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOut,
-                        width: double.infinity,
-                        margin: const EdgeInsets.symmetric(horizontal: 3),
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 6,
-                          horizontal: 4,
+          ],
+        ),
+        child: Row(
+          children: List.generate(iconList.length, (index) {
+            final isSelected = currentIndex == index;
+            final label = index < _labels.length ? _labels[index] : '';
+            return Expanded(
+              flex: isSelected ? 5 : 3,
+              child: Semantics(
+                selected: isSelected,
+                button: true,
+                label: label,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (!isSelected) {
+                      HapticFeedback.selectionClick();
+                      onTap(index);
+                    }
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    // Fills the bar's full inner height: a rounded pill.
+                    height: double.infinity,
+                    margin: const EdgeInsets.symmetric(horizontal: 1),
+                    decoration: BoxDecoration(
+                      color: isSelected ? pillColor : Colors.transparent,
+                      borderRadius: BorderRadius.circular(27),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          iconList[index],
+                          size: 22,
+                          color: isSelected ? Colors.white : inactiveColor,
                         ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? activeBgColor
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              iconList[index],
-                              size: 21,
-                              color: isSelected ? primaryColor : inactiveColor,
-                            ),
-                            const SizedBox(height: 3),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                label,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  color: isSelected
-                                      ? primaryColor
-                                      : inactiveColor,
-                                  fontSize: 10.5,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
-                                  letterSpacing: -0.1,
-                                ),
+                        if (isSelected) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.fade,
+                              softWrap: false,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                );
-              }),
-            ),
-          ),
+                ),
+              ),
+            );
+          }),
         ),
       ),
     );

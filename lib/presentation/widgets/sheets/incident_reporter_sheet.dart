@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:vanguard_mobile/core/theme/app_colors.dart';
+import 'package:vanguard_mobile/core/theme/app_tints.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
@@ -101,6 +103,9 @@ class IncidentReporterSheet extends StatefulWidget {
 }
 
 class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
+  static const _labelGap = 10.0;
+  static const _sectionGap = 22.0;
+
   final _descriptionController = TextEditingController();
   final _locationNameController = TextEditingController();
   bool _submitAttempted = false;
@@ -158,7 +163,11 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
       setState(() => _isLiveGeocoding = true);
       try {
         final nominatim = NominatimSearchService();
-        final suggestions = await nominatim.search(trimmed, limit: 5, countryCodes: 'my');
+        final suggestions = await nominatim.search(
+          trimmed,
+          limit: 5,
+          countryCodes: 'my',
+        );
         if (!mounted) return;
         if (suggestions.isNotEmpty) {
           final results = <Map<String, dynamic>>[];
@@ -211,7 +220,8 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
                       : null;
                   final parts = [
                     if (m.name != null && m.name!.isNotEmpty) m.name!,
-                    if (m.locality != null && m.locality!.isNotEmpty) m.locality!,
+                    if (m.locality != null && m.locality!.isNotEmpty)
+                      m.locality!,
                     ?state,
                   ];
                   if (parts.isNotEmpty) label = parts.toSet().join(', ');
@@ -278,7 +288,6 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
   Future<bool> _confirmDiscard() async {
     final cubit = context.read<IncidentReporterCubit>();
     if (!cubit.state.isDirty) return true;
-    final theme = Theme.of(context);
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -293,7 +302,7 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
           ),
           TextButton(
             style: TextButton.styleFrom(
-              foregroundColor: theme.colorScheme.error,
+              foregroundColor: AppColors.criticalBrick,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Discard'),
@@ -321,7 +330,10 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
       String? state;
 
       try {
-        final nominatim = await NominatimSearchService().reverse(pos.latitude, pos.longitude);
+        final nominatim = await NominatimSearchService().reverse(
+          pos.latitude,
+          pos.longitude,
+        );
         if (nominatim != null) {
           readableName = nominatim.primary;
           if (nominatim.secondary.isNotEmpty) {
@@ -413,28 +425,59 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
 
   Future<void> _pickMedia() async {
     final cubit = context.read<IncidentReporterCubit>();
+    final palette = HomePalette.of(context);
+    Widget option(
+      BuildContext ctx,
+      IconData icon,
+      String label,
+      _MediaChoice c,
+    ) => ListTile(
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(color: palette.disc, shape: BoxShape.circle),
+        child: Icon(icon, size: 20, color: palette.discIcon),
+      ),
+      title: Text(
+        label,
+        style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
+      ),
+      onTap: () => Navigator.pop(ctx, c),
+    );
     final source = await showModalBottomSheet<_MediaChoice>(
       context: context,
+      showDragHandle: true,
+      backgroundColor: palette.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_rounded),
-              title: const Text('Photo from gallery'),
-              onTap: () => Navigator.pop(ctx, _MediaChoice.galleryImage),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_rounded),
-              title: const Text('Take a photo'),
-              onTap: () => Navigator.pop(ctx, _MediaChoice.cameraImage),
-            ),
-            ListTile(
-              leading: const Icon(Icons.videocam_rounded),
-              title: const Text('Video from gallery'),
-              onTap: () => Navigator.pop(ctx, _MediaChoice.galleryVideo),
-            ),
-          ],
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              option(
+                ctx,
+                Icons.photo_library_rounded,
+                'Photo from gallery',
+                _MediaChoice.galleryImage,
+              ),
+              option(
+                ctx,
+                Icons.photo_camera_rounded,
+                'Take a photo',
+                _MediaChoice.cameraImage,
+              ),
+              option(
+                ctx,
+                Icons.videocam_rounded,
+                'Video from gallery',
+                _MediaChoice.galleryVideo,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -482,32 +525,143 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
   /// Informs the citizen that this disaster was already reported. The sheet is
   /// left open so they can review or dismiss it.
   void _showDuplicateDialog(BuildContext context, IncidentReporterState state) {
-    final theme = Theme.of(context);
+    final palette = HomePalette.of(context);
+    final aid = AppTint.of(context, AppTone.aid);
     final ref = state.duplicateReference;
-    showDialog<void>(
+
+    void closeAll(BuildContext ctx) {
+      Navigator.of(ctx).pop();
+      context.read<IncidentReporterCubit>().reset();
+      Navigator.of(context).pop();
+    }
+
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        icon: Icon(
-          Icons.info_outline_rounded,
-          color: theme.colorScheme.primary,
-        ),
-        title: const Text('Already reported'),
-        content: Text(
-          ref != null && ref.isNotEmpty
-              ? 'This disaster has already been reported (Report #$ref). '
-                    'Responders are already aware — no need to submit it again.'
-              : (state.error ?? 'This disaster has already been reported.'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              context.read<IncidentReporterCubit>().reset();
-              Navigator.of(context).pop();
-            },
-            child: const Text('Close'),
+      showDragHandle: true,
+      backgroundColor: palette.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: aid.bg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.how_to_reg_rounded, size: 28, color: aid.ink),
+                  ),
+                  const SizedBox(width: 14),
+                  Text(
+                    'Already reported',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: palette.ink,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Someone has already reported this hazard, thanks for looking out for others.',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.4,
+                  color: palette.inkSoft,
+                ),
+              ),
+              if (ref != null && ref.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: palette.disc,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.tag_rounded,
+                          size: 18,
+                          color: palette.discIcon,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Existing report',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: palette.inkSoft,
+                              ),
+                            ),
+                            Text(
+                              ref,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: palette.ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 15),
+              FilledButton(
+                onPressed: () => closeAll(ctx),
+                style: FilledButton.styleFrom(
+                  backgroundColor: palette.primary,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(double.infinity, 52),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                child: const Text(
+                  'Done',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(height: 2),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                style: TextButton.styleFrom(
+                  foregroundColor: palette.discIcon,
+                  minimumSize: const Size(double.infinity, 46),
+                ),
+                child: const Text(
+                  'Edit my report',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -570,39 +724,46 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
                     bottom: MediaQuery.of(context).padding.bottom,
                   ),
                   decoration: BoxDecoration(
-                    color: palette.surface,
+                    color: palette.background,
                     borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(24),
+                      top: Radius.circular(28),
                     ),
                   ),
                   child: Column(
                     children: [
                       _buildHandle(palette),
                       _buildHeader(context, palette),
-                      Divider(height: 1, color: palette.border),
                       Expanded(
                         child: ListView(
                           controller: scrollController,
-                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                           children: [
-                            _sectionLabel('Disaster type *', palette),
-                            const SizedBox(height: 8),
+                            // One rhythm throughout: 10 under a label, 22
+                            // between sections.
+                            _sectionLabel('What is happening? *', palette),
+                            const SizedBox(height: _labelGap),
                             _buildDisasterTypes(context, state, palette),
-                            const SizedBox(height: 20),
-                            _sectionLabel('Describe the situation *', palette),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: _sectionGap),
+                            _sectionLabel('Describe it *', palette),
+                            const SizedBox(height: _labelGap),
                             _buildDescription(context, state, palette),
-                            const SizedBox(height: 20),
-                            _sectionLabel('Incident Location *', palette),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: _sectionGap),
+                            _sectionLabel('Where? *', palette),
+                            const SizedBox(height: _labelGap),
                             _buildLocation(context, state, palette),
-                            const SizedBox(height: 20),
-                            _sectionLabel('Estimated People Affected', palette),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: _sectionGap),
+                            _sectionLabel(
+                              'People affected (estimate)',
+                              palette,
+                            ),
+                            const SizedBox(height: _labelGap),
                             _buildAffectedRangeChips(context, state, palette),
-                            const SizedBox(height: 20),
-                            _sectionLabel('Photos & Video (Optional)', palette),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: _sectionGap),
+                            _sectionLabel(
+                              'Photos or video (optional)',
+                              palette,
+                            ),
+                            const SizedBox(height: _labelGap),
                             _buildMediaRow(context, state, palette),
                           ],
                         ),
@@ -635,24 +796,39 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
 
   Widget _buildHeader(BuildContext context, HomePalette palette) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 12, 12),
+      padding: const EdgeInsets.fromLTRB(20, 0, 12, 12),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Text(
-              'Report an Incident',
-              style: TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-                color: palette.ink,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Report a hazard',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: palette.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Help people nearby stay safe.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.35,
+                    color: palette.inkSoft,
+                  ),
+                ),
+              ],
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.close_rounded),
-            tooltip: 'Close',
-            onPressed: _discardAndClose,
-          ),
+          // IconButton(
+          //   icon: Icon(Icons.close_rounded, color: palette.inkSoft),
+          //   tooltip: 'Close',
+          //   onPressed: _discardAndClose,
+          // ),
         ],
       ),
     );
@@ -662,11 +838,11 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
     // Render trailing ' *' in danger red to mark required fields.
     if (text.endsWith(' *')) {
       final base = text.substring(0, text.length - 2);
-      return RichText(
-        text: TextSpan(
+      return Text.rich(
+        TextSpan(
           text: base,
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14.5,
             fontWeight: FontWeight.w700,
             color: palette.ink,
           ),
@@ -685,12 +861,24 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
     return Text(
       text,
       style: TextStyle(
-        fontSize: 13.5,
+        fontSize: 14.5,
         fontWeight: FontWeight.w700,
         color: palette.ink,
       ),
     );
   }
+
+  static IconData _typeIcon(String type) => switch (type) {
+    'Flood' => Icons.water_rounded,
+    'Flash Flood' => Icons.flood_rounded,
+    'Landslide' => Icons.terrain_rounded,
+    'Severe Storm' => Icons.thunderstorm_rounded,
+    'Forest Fire' => Icons.local_fire_department_rounded,
+    'Haze' => Icons.blur_on_rounded,
+    'Earthquake' => Icons.public_rounded,
+    'Drought' => Icons.wb_sunny_rounded,
+    _ => Icons.more_horiz_rounded,
+  };
 
   Widget _buildDisasterTypes(
     BuildContext context,
@@ -698,24 +886,24 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
     HomePalette palette,
   ) {
     final cubit = context.read<IncidentReporterCubit>();
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    return GridView.count(
+      padding: EdgeInsets.zero,
+      crossAxisCount: 3,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 10,
+      crossAxisSpacing: 10,
+      childAspectRatio: 1.45,
       children: [
         for (final type in IncidentReporterSheet._disasterTypes)
-          ChoiceChip(
-            label: Text(type),
+          _TypeTile(
+            label: type,
+            icon: _typeIcon(type),
             selected: state.disasterType == type,
-            onSelected: (_) => cubit.setDisasterType(type),
-            labelStyle: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: state.disasterType == type ? Colors.white : palette.ink,
-            ),
-            selectedColor: palette.accent,
-            backgroundColor: palette.surfaceAlt,
-            side: BorderSide(color: palette.border),
-            showCheckmark: false,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              cubit.setDisasterType(type);
+            },
           ),
       ],
     );
@@ -739,17 +927,25 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
           onChanged: cubit.setDescription,
           style: TextStyle(color: palette.ink),
           decoration: InputDecoration(
-            hintText: 'What is happening? Describe road condition, water level, or urgency.',
+            hintText:
+                'e.g. Water is knee-deep on the main road and still rising.',
+            hintStyle: TextStyle(color: palette.inkSoft.withValues(alpha: 0.8)),
             filled: true,
-            fillColor: palette.surfaceAlt,
-            counterText: '${state.description.length}/500',
+            fillColor: palette.surface,
+            // No counter row under the field (it broke the spacing rhythm);
+            // the 500-char limit is still enforced.
+            counterText: '',
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: palette.border),
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide.none,
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: palette.border),
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(color: palette.discIcon, width: 1.5),
             ),
             errorText: showError ? 'Please add at least 10 characters.' : null,
           ),
@@ -777,11 +973,16 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
           style: TextStyle(color: palette.ink),
           onChanged: (v) => _onLocationQueryChanged(v, cubit, state),
           decoration: InputDecoration(
-            hintText: 'Search address / place (e.g. Klang, Shah Alam)',
+            hintText: 'Search a place, or use my location',
+            hintStyle: TextStyle(color: palette.inkSoft.withValues(alpha: 0.8)),
             filled: true,
-            fillColor: palette.surfaceAlt,
+            fillColor: palette.surface,
             counterText: '',
-            prefixIcon: const Icon(Icons.search_rounded, size: 20),
+            prefixIcon: Icon(
+              Icons.place_rounded,
+              size: 20,
+              color: hasCoords ? palette.discIcon : palette.inkSoft,
+            ),
             // "Use my current location" is now a compact icon beside the field.
             suffixIcon: _isLiveGeocoding
                 ? const Padding(
@@ -821,9 +1022,7 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
                             : Icon(
                                 Icons.my_location_rounded,
                                 size: 20,
-                                color: hasCoords
-                                    ? palette.accent
-                                    : palette.inkSoft,
+                                color: palette.discIcon,
                               ),
                         tooltip: 'Use my current location',
                         onPressed: _fetchingLocation ? null : _useMyLocation,
@@ -831,12 +1030,20 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
                     ],
                   ),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: palette.border),
+              borderRadius: BorderRadius.circular(16),
+              borderSide: showError
+                  ? const BorderSide(color: AppColors.criticalBrick)
+                  : BorderSide.none,
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: palette.border),
+              borderRadius: BorderRadius.circular(16),
+              borderSide: showError
+                  ? const BorderSide(color: AppColors.criticalBrick)
+                  : BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(color: palette.discIcon, width: 1.5),
             ),
           ),
         ),
@@ -847,9 +1054,8 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: palette.surfaceAlt,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: palette.border),
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -859,7 +1065,7 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
                     Icon(
                       Icons.travel_explore_rounded,
                       size: 14,
-                      color: palette.accent,
+                      color: palette.discIcon,
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -902,7 +1108,7 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
                           Icon(
                             Icons.location_on_outlined,
                             size: 16,
-                            color: palette.accent,
+                            color: palette.discIcon,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -962,13 +1168,14 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
             cubit.setAffectedCount(r.count);
           },
           labelStyle: TextStyle(
-            fontSize: 12,
+            fontSize: 12.5,
             fontWeight: FontWeight.w700,
             color: selected ? Colors.white : palette.ink,
           ),
-          selectedColor: palette.accent,
-          backgroundColor: palette.surfaceAlt,
-          side: BorderSide(color: palette.border),
+          selectedColor: palette.primary,
+          backgroundColor: palette.surface,
+          side: BorderSide.none,
+          shape: const StadiumBorder(),
           showCheckmark: false,
         );
       }),
@@ -1036,26 +1243,24 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
         20,
         12 + MediaQuery.of(context).viewInsets.bottom,
       ),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        border: Border(top: BorderSide(color: palette.border)),
-      ),
+      color: palette.background,
       child: SizedBox(
         width: double.infinity,
-        height: 50,
+        height: 52,
         child: FilledButton(
           onPressed: busy ? null : _submit,
           style: FilledButton.styleFrom(
-            backgroundColor: palette.accent,
+            backgroundColor: palette.primary,
+            foregroundColor: Colors.white,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(16),
             ),
           ),
           child: busy
-              ? const Row(
+              ? Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    SizedBox(
+                    const SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
@@ -1063,15 +1268,17 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
                         color: Colors.white,
                       ),
                     ),
-                    SizedBox(width: 12),
+                    const SizedBox(width: 12),
                     Text(
-                      'Submitting Report…',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                      state.isUploading
+                          ? 'Uploading photos…'
+                          : 'Sending report…',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ],
                 )
               : const Text(
-                  'Submit Citizen Report',
+                  'Send report',
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                 ),
         ),
@@ -1097,17 +1304,16 @@ class _AddMediaTile extends StatelessWidget {
         width: 84,
         height: 84,
         decoration: BoxDecoration(
-          color: palette.surfaceAlt,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: palette.border),
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.add_a_photo_rounded, color: palette.accent, size: 22),
+            Icon(Icons.add_a_photo_rounded, color: palette.discIcon, size: 22),
             const SizedBox(height: 4),
             Text(
-              'Add Media',
+              'Add',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -1151,11 +1357,11 @@ class _MediaThumb extends StatelessWidget {
           width: 84,
           height: 84,
           decoration: BoxDecoration(
-            color: palette.surfaceAlt,
-            borderRadius: BorderRadius.circular(14),
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(16),
             border: failed
                 ? Border.all(color: AppColors.criticalBrick, width: 2)
-                : Border.all(color: palette.border),
+                : null,
           ),
           clipBehavior: Clip.antiAlias,
           child: _isVideo
@@ -1215,6 +1421,69 @@ class _InlineError extends StatelessWidget {
           child: Text(message, style: TextStyle(fontSize: 12, color: color)),
         ),
       ],
+    );
+  }
+}
+
+/// One disaster-type choice: navy with a white icon when picked, white with
+/// a light-blue icon disc otherwise.
+class _TypeTile extends StatelessWidget {
+  const _TypeTile({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    return Material(
+      color: selected ? palette.primary : palette.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? Colors.white.withValues(alpha: 0.18)
+                      : palette.disc,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  icon,
+                  size: 18,
+                  color: selected ? Colors.white : palette.discIcon,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? Colors.white : palette.ink,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -11,8 +11,9 @@ import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/domain/location/location_cubit.dart';
 import 'package:vanguard_mobile/domain/theme/theme_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/qr/profile_qr.dart';
-import 'package:vanguard_mobile/presentation/widgets/tiles/section_tile.dart';
-import 'package:vanguard_mobile/presentation/widgets/tiles/settings_tile.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
+import 'package:vanguard_mobile/presentation/views/user_home/medical_info_page.dart';
 import 'package:vanguard_mobile/presentation/widgets/utils/snackbar_utility.dart';
 
 class UserProfileScreen extends StatefulWidget {
@@ -228,220 +229,563 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final userState = context.watch<AuthCubit>().state;
-    final themeMode = context.watch<ThemeCubit>().state;
-    final theme = Theme.of(context).colorScheme;
+    context.watch<ThemeCubit>();
+    final palette = HomePalette.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    Widget body;
+    if (userState.isLoading ||
+        (userState.user == null && userState.error == null)) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (userState.error != null) {
+      body = Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Text(
+            'Could not load your profile. ${userState.error}',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: palette.inkSoft),
+          ),
+        ),
+      );
+    } else {
+      final user = userState.user!;
+      body = ListView(
+        // Room at the bottom for the floating nav bar.
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+        children: [
+          TweenAnimationBuilder<double>(
+            duration: const Duration(milliseconds: 500),
+            tween: Tween(begin: 0, end: 1),
+            curve: Curves.easeOutCubic,
+            builder: (context, value, child) => Opacity(
+              opacity: value,
+              child: Transform.translate(
+                offset: Offset(0, 16 * (1 - value)),
+                child: child,
+              ),
+            ),
+            child: _ProfileHeader(
+              name: user.displayNameOrEmail,
+              email: user.email,
+              photoUrl: user.profileLink,
+              place: _placeName,
+              onQr: () => showProfileQR(context, user),
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Shortcuts people actually need in an emergency (equal heights).
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Shortcut(
+                  icon: Icons.contact_phone_rounded,
+                  label: 'Emergency\ncontacts',
+                  onTap: () => context.push('/emergency-contact'),
+                ),
+                const SizedBox(width: 10),
+                _Shortcut(
+                  icon: Icons.medical_information_rounded,
+                  label: 'Medical\nID',
+                  onTap: () => Navigator.of(context, rootNavigator: true).push(
+                    MaterialPageRoute(builder: (_) => const MedicalInfoPage()),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                _Shortcut(
+                  icon: Icons.menu_book_rounded,
+                  label: 'Safety\ntips',
+                  onTap: () => context.push('/guide'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+
+          const _GroupLabel('Account'),
+          _Group(
+            children: [
+              _Row(
+                icon: Icons.person_rounded,
+                title: 'Edit profile',
+                subtitle: 'Name, photo and phone number',
+                onTap: () => context.push('/edit-profile'),
+              ),
+              _Row(
+                icon: Icons.lock_rounded,
+                title: 'Change password',
+                onTap: () => context.push('/change-password'),
+              ),
+              _Row(
+                icon: Icons.verified_user_rounded,
+                title: 'Two-factor authentication',
+                subtitle: 'An extra step when you sign in',
+                onTap: () => context.push('/two-fa'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+
+          const _GroupLabel('Preferences'),
+          _Group(
+            children: [
+              _Row(
+                icon: Icons.notifications_rounded,
+                title: 'Notifications',
+                subtitle: 'Alerts for hazards near you',
+                trailing: Switch(
+                  value: _notificationsEnabled,
+                  onChanged: _handleNotificationToggle,
+                ),
+              ),
+              _Row(
+                icon: Icons.place_rounded,
+                title: _placeName != null && _placeName!.isNotEmpty
+                    ? _placeName!
+                    : 'Set my location',
+                subtitle: 'Used for nearby alerts. Tap to refresh.',
+                onTap: _updatingLocation ? null : _updateMyLocation,
+                trailing: _updatingLocation
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: palette.discIcon,
+                        ),
+                      )
+                    : Icon(Icons.refresh_rounded, color: palette.discIcon),
+              ),
+            ],
+          ),
+          const SizedBox(height: 26),
+
+          FilledButton.icon(
+            onPressed: logout,
+            icon: const Icon(Icons.logout_rounded, size: 20),
+            label: const Text(
+              'Log out',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.criticalBrick.withValues(alpha: 0.12),
+              foregroundColor: AppColors.criticalBrick,
+              minimumSize: const Size(double.infinity, 52),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
+      backgroundColor: palette.background,
       appBar: AppBar(
-        title: const Text(
-          "Profile",
-          style: TextStyle(fontWeight: FontWeight.bold),
+        backgroundColor: palette.background,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        automaticallyImplyLeading: false,
+        title: Text(
+          'Profile',
+          style: TextStyle(
+            color: palette.ink,
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+          ),
         ),
         actions: [
-          IconButton(
-            icon: Icon(
-              themeMode == ThemeMode.dark ? Icons.light_mode : Icons.dark_mode,
+          // Light / dark switch, visible at a glance.
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: _ThemeSwitch(
+              dark: isDark,
+              onChanged: (dark) => context.read<ThemeCubit>().setThemeMode(
+                dark ? ThemeMode.dark : ThemeMode.light,
+              ),
             ),
-            onPressed: () => context.read<ThemeCubit>().toggle(),
           ),
         ],
       ),
-      body: userState.isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : userState.error != null
-          ? Center(child: Text('Error: ${userState.error}'))
-          : SafeArea(
-            child: Builder(
-                builder: (context) {
-                  final user = userState.user;
-                  if (user == null) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-            
-                  return SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      10,
-                      20,
-                      10,
+      body: body,
+    );
+  }
+}
+
+/// Navy identity card: photo, name, email, current area and the QR button.
+class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader({
+    required this.name,
+    required this.email,
+    required this.photoUrl,
+    required this.place,
+    required this.onQr,
+  });
+
+  final String name;
+  final String email;
+  final String? photoUrl;
+  final String? place;
+  final VoidCallback onQr;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: palette.hero,
+        ),
+      ),
+      child: Row(
+        children: [
+          Hero(
+            tag: 'profile-qr',
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withValues(alpha: 0.25),
+              ),
+              child: CircleAvatar(
+                key: ValueKey(photoUrl),
+                radius: 34,
+                backgroundColor: palette.disc,
+                backgroundImage: photoUrl != null
+                    ? NetworkImage(
+                        '$photoUrl?t=${DateTime.now().millisecondsSinceEpoch}',
+                      )
+                    : null,
+                child: photoUrl == null
+                    ? Icon(
+                        Icons.person_rounded,
+                        size: 36,
+                        color: palette.discIcon,
+                      )
+                    : null,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  email,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.78),
+                    fontSize: 13,
+                  ),
+                ),
+                if (place != null && place!.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
                     ),
-                    child: Column(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        TweenAnimationBuilder<double>(
-                          duration: const Duration(milliseconds: 600),
-                          tween: Tween(begin: 0, end: 1),
-                          curve: Curves.easeOutCubic,
-                          builder: (context, value, child) {
-                            return Opacity(
-                              opacity: value,
-                              child: Transform.translate(
-                                offset: Offset(0, 20 * (1 - value)),
-                                child: child,
-                              ),
-                            );
-                          },
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Hero(
-                                tag: 'profile-qr',
-                                child: CircleAvatar(
-                                  key: ValueKey(user.profileLink),
-                                  radius: 40,
-                                  backgroundImage: user.profileLink != null
-                                      ? NetworkImage(
-                                          '${user.profileLink}?t=${DateTime.now().millisecondsSinceEpoch}',
-                                        )
-                                      // ? NetworkImage(user.profileLink ?? '')
-                                      : null,
-                                  child: user.profileLink == null
-                                      ? const Icon(Icons.person, size: 40)
-                                      : null,
-                                ),
-                              ),
-                              const SizedBox(width: 18),
-            
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      user.displayNameOrEmail,
-                                      style: const TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      user.email,
-                                      style: TextStyle(
-                                        color: theme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-            
-                                    // Status badge
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: theme.surfaceContainerHighest,
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Text(
-                                        "Active",
-                                        style: TextStyle(
-                                          color: theme.onSurfaceVariant,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-            
-                              // QR Button
-                              IconButton(
-                                tooltip: "Show QR",
-                                icon: const Icon(Icons.qr_code_rounded, size: 28),
-                                onPressed: () => showProfileQR(context, user),
-                              ),
-                            ],
-                          ),
+                        const Icon(
+                          Icons.place_rounded,
+                          size: 13,
+                          color: Colors.white,
                         ),
-                        const SizedBox(height: 30),
-            
-                        SectionTile(title: "Account"),
-                        SettingsTile(
-                          title: "Edit Profile",
-                          icon: Icons.edit,
-                          onTap: () => context.push('/edit-profile'),
-                        ),
-            
-                        SettingsTile(
-                          title: "Change Password",
-                          icon: Icons.lock_outline,
-                          onTap: () => context.push('/change-password'),
-                        ),
-            
-                        SectionTile(title: "Security"),
-                        SettingsTile(
-                          title: "Two-Factor Authentication",
-                          icon: Icons.security,
-                          onTap: () => context.push('/two-fa'),
-                        ),
-                        SettingsTile(
-                          title: "Emergency Contact",
-                          icon: Icons.contact_phone,
-                          onTap: () => context.push('/emergency-contact'),
-                        ),
-            
-                        SectionTile(title: "Preferences"),
-                        SettingsTile(
-                          title: "Enable Notifications",
-                          icon: Icons.notifications_none,
-                          trailing: Switch(
-                            value: _notificationsEnabled,
-                            onChanged: _handleNotificationToggle,
-                          ),
-                        ),
-            
-                        SectionTile(title: "Location"),
-                        SettingsTile(
-                          //   // The tile label now reflects the resolved place name,
-                          //   // falling back to a prompt when the location is unknown.
-                          title: _placeName != null && _placeName!.isNotEmpty
-                              ? _placeName!
-                              : "Update your location",
-                          icon: Icons.place_outlined,
-                          onTap: _updatingLocation ? null : _updateMyLocation,
-                          trailing: _updatingLocation
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.refresh),
-                        ),
-            
-                        // SectionTile(title: "Support & Help"),
-                        // SettingsTile(
-                        //   title: "Feedback & Support",
-                        //   icon: Icons.support_agent_rounded,
-                        //   onTap: () => context.push('/feedback-support'),
-                        // ),
-                        const SizedBox(height: 30),
-            
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: logout,
-                            icon: Icon(Icons.logout, color: theme.error),
-                            label: Text(
-                              'Logout',
-                              style: TextStyle(color: theme.error, fontSize: 15),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              side: BorderSide(
-                                color: theme.error.withValues(alpha: 0.6),
-                              ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            place!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
                       ],
                     ),
-                  );
-                },
-              ),
+                  ),
+                ],
+              ],
+            ),
           ),
+          const SizedBox(width: 8),
+          Material(
+            color: Colors.white.withValues(alpha: 0.15),
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onQr,
+              child: const SizedBox.square(
+                dimension: 44,
+                child: Icon(
+                  Icons.qr_code_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Shortcut extends StatelessWidget {
+  const _Shortcut({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    return Expanded(
+      child: Material(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: palette.disc,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, size: 21, color: palette.discIcon),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.25,
+                    fontWeight: FontWeight.w600,
+                    color: palette.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupLabel extends StatelessWidget {
+  const _GroupLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: HomePalette.of(context).ink,
+        ),
+      ),
+    );
+  }
+}
+
+/// A white card holding rows, separated by inset dividers.
+class _Group extends StatelessWidget {
+  const _Group({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    return Material(
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                indent: 68,
+                endIndent: 16,
+                color: palette.border,
+              ),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: palette.disc,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 20, color: palette.discIcon),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: palette.ink,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: palette.inkSoft),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            trailing ??
+                Icon(Icons.chevron_right_rounded, color: palette.inkSoft),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Sun / moon pill in the app bar: the active side is navy.
+class _ThemeSwitch extends StatelessWidget {
+  const _ThemeSwitch({required this.dark, required this.onChanged});
+
+  final bool dark;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    Widget side(bool isDarkSide, IconData icon, String label) {
+      final active = dark == isDarkSide;
+      return Semantics(
+        button: true,
+        selected: active,
+        label: label,
+        child: GestureDetector(
+          onTap: () => onChanged(isDarkSide),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            width: 40,
+            height: 32,
+            decoration: BoxDecoration(
+              color: active ? palette.primary : Colors.transparent,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(
+              icon,
+              size: 18,
+              color: active ? Colors.white : palette.inkSoft,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(19),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          side(false, Icons.light_mode_rounded, 'Light mode'),
+          side(true, Icons.dark_mode_rounded, 'Dark mode'),
+        ],
+      ),
     );
   }
 }

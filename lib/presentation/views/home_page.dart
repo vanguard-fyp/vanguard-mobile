@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+
+import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
 
 import '../widgets/navigation/bottom_nav_bar.dart';
 
@@ -39,10 +42,12 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final currIndex = _calculateSelectedIndex(context);
     final isMap = currIndex == 2;
+    // The SOS screen owns the whole display: no tab switching mid-emergency.
+    final panic = context.select<HomeCubit, bool>((c) => c.state.panicMode);
     return Scaffold(
       extendBody: true,
       body: widget.child,
-      bottomNavigationBar: isMap
+      bottomNavigationBar: isMap || panic
           ? null
           : BottomNavBar(
               currentIndex: currIndex,

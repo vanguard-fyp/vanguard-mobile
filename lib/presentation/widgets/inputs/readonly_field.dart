@@ -19,10 +19,7 @@ class ReadonlyField extends StatelessWidget {
           ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(8),
-            borderSide: BorderSide(
-              color: Colors.grey.shade600, 
-              width: 2, 
-            ),
+            borderSide: BorderSide(color: Colors.grey.shade600, width: 2),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(8),

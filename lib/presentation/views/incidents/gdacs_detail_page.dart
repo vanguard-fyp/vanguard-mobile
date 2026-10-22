@@ -1,11 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:vanguard_mobile/core/theme/severity_colors.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
+import 'package:vanguard_mobile/core/theme/app_tints.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
+import 'package:vanguard_mobile/data/service/weather/weather_service.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/hazard_art.dart';
+import 'package:vanguard_mobile/presentation/widgets/utils/snackbar_utility.dart';
 
-/// Read-only detail view for a global GDACS disaster [event].
+/// Read-only detail view for a global GDACS disaster [event], laid out like
+/// the local incident detail: artwork hero, key facts, about, location and
+/// the GDACS source link.
 class GdacsDetailPage extends StatelessWidget {
   const GdacsDetailPage({super.key, required this.event});
 
@@ -13,10 +21,29 @@ class GdacsDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
     final hasLink = (event.link ?? '').isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Global Alert')),
+      backgroundColor: palette.background,
+      appBar: AppBar(
+        backgroundColor: palette.background,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: Icon(Icons.chevron_left, color: palette.ink),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        title: Text(
+          'Worldwide alert',
+          style: TextStyle(
+            color: palette.ink,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
       body: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
         duration: const Duration(milliseconds: 350),
@@ -29,119 +56,476 @@ class GdacsDetailPage extends StatelessWidget {
           ),
         ),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
           children: [
-            _Header(event: event),
-            const SizedBox(height: 20),
-            _DetailCard(event: event),
-            const SizedBox(height: 16),
-            _DescriptionCard(description: event.description),
+            _Hero(event: event),
+            const SizedBox(height: 14),
+            _FactsRow(event: event),
+            const SizedBox(height: 22),
+            const _SectionLabel('About this alert'),
+            const SizedBox(height: 10),
+            _WhiteCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // GDACS strength line, e.g. "Magnitude 5.4M, Depth 10km".
+                  if ((event.severity ?? '').trim().isNotEmpty) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: palette.disc,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.speed_rounded,
+                            size: 18,
+                            color: palette.discIcon,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              event.severity!.trim(),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: palette.ink,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  Text(
+                    event.description.trim().isEmpty
+                        ? 'No further details are available for this alert.'
+                        : event.description.trim(),
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      height: 1.55,
+                      color: palette.ink,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (event.lat != 0 || event.lon != 0) ...[
+              const SizedBox(height: 22),
+              const _SectionLabel('Location'),
+              const SizedBox(height: 10),
+              _LocationCard(event: event),
+            ],
+            const SizedBox(height: 22),
+            const _SectionLabel('Timeline'),
+            const SizedBox(height: 10),
+            _WhiteCard(child: _Timeline(steps: _timelineFor(event))),
+            if (hasLink) ...[
+              const SizedBox(height: 22),
+              _SourceCard(onOpen: () => _openGdacs(context)),
+            ],
           ],
         ),
       ),
-      bottomNavigationBar: hasLink
-          ? SafeArea(
-              minimum: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: FilledButton.icon(
-                onPressed: () => _openGdacs(context),
-                icon: const Icon(Icons.open_in_new_rounded),
-                label: const Text('Open GDACS Page'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                ),
-              ),
-            )
-          : null,
     );
+  }
+
+  List<_Step> _timelineFor(GdacsEvent e) {
+    final issued = e.dateAdded ?? e.date;
+    final ongoing = e.isCurrent ?? e.toDate == null;
+    final updated = e.dateModified;
+    return [
+      _Step('Alert issued by GDACS', issued, Icons.campaign_rounded),
+      if (e.fromDate != null && e.fromDate != issued)
+        _Step('Event started', e.fromDate, Icons.play_arrow_rounded),
+      if (updated != null && updated != issued)
+        _Step('Latest update', updated, Icons.update_rounded),
+      if (ongoing)
+        const _Step('Event ended', null, Icons.flag_rounded)
+      else
+        _Step('Event ended', e.toDate ?? updated ?? issued, Icons.flag_rounded),
+    ];
   }
 
   Future<void> _openGdacs(BuildContext context) async {
     final link = event.link;
     if (link == null || link.isEmpty) return;
-    final uri = Uri.parse(link);
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    HapticFeedback.selectionClick();
+    final ok = await launchUrl(
+      Uri.parse(link),
+      mode: LaunchMode.externalApplication,
+    );
     if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the GDACS page.')),
+      showCustomSnackbar(
+        context,
+        'Could not open the GDACS page.',
+        isError: true,
       );
     }
   }
 }
 
-// ── Header ─────────────────────────────────────────────────────────────────
+// ── Shared look ──────────────────────────────────────────────────────────────
 
-class _Header extends StatelessWidget {
-  const _Header({required this.event});
+/// GDACS colours mapped onto the app's tones.
+AppTint _alertTint(BuildContext context, String? level) => switch (level
+    ?.toLowerCase()
+    .trim()) {
+  'red' => AppTint(
+    AppColors.criticalBrick.withValues(alpha: 0.12),
+    AppColors.criticalBrick,
+  ),
+  'orange' => AppTint.of(context, AppTone.caution),
+  'green' => AppTint.of(context, AppTone.aid),
+  _ => AppTint(HomePalette.of(context).disc, HomePalette.of(context).discIcon),
+};
+
+String _alertLabel(String? level) {
+  if (level == null || level.trim().isEmpty) return 'Advisory';
+  final l = level.trim();
+  return '${l[0].toUpperCase()}${l.substring(1).toLowerCase()} alert';
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.label, required this.ink, required this.bg});
+
+  final String label;
+  final Color ink;
+  final Color bg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: ink),
+      ),
+    );
+  }
+}
+
+// ── Hero ─────────────────────────────────────────────────────────────────────
+
+class _Hero extends StatelessWidget {
+  const _Hero({required this.event});
 
   final GdacsEvent event;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = alertLevelColor(context, event.alertLevel);
+    final palette = HomePalette.of(context);
+    final tint = _alertTint(context, event.alertLevel);
+    final countries = event.affectedCountries?.trim() ?? '';
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 60,
-          height: 60,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Icon(event.eventIcon, size: 30, color: color),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                event.title,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  height: 1.25,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: SizedBox(
+        height: 210,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            HazardArt(
+              hazard: event.hazardName,
+              icon: event.eventIcon,
+              iconSize: 44,
+              iconAlignment: Alignment.topRight,
+              iconPadding: const EdgeInsets.all(18),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.35, 1],
+                  colors: [
+                    Colors.transparent,
+                    AppColors.heroNavy.withValues(alpha: 0.88),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              _AlertBadge(alertLevel: event.alertLevel, color: color),
-            ],
-          ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Wrap, not Row, so long labels never overflow the hero.
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      _Pill(
+                        label: _alertLabel(event.alertLevel),
+                        ink: tint.ink,
+                        bg: palette.surface,
+                      ),
+                      if (event.isCurrent ?? false)
+                        _Pill(
+                          label: 'Ongoing',
+                          ink: palette.discIcon,
+                          bg: palette.surface,
+                        ),
+                    ],
+                  ),
+                  const Spacer(),
+                  Text(
+                    event.hazardName.toUpperCase(),
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.75),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    event.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      height: 1.2,
+                    ),
+                  ),
+                  if (countries.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.flag_rounded,
+                          size: 14,
+                          color: Colors.white.withValues(alpha: 0.8),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            countries,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.8),
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
 
-class _AlertBadge extends StatelessWidget {
-  const _AlertBadge({required this.alertLevel, required this.color});
+// ── Key facts ────────────────────────────────────────────────────────────────
 
-  final String? alertLevel;
-  final Color color;
+class _FactsRow extends StatelessWidget {
+  const _FactsRow({required this.event});
+
+  final GdacsEvent event;
+
+  String _duration() {
+    final from = event.fromDate;
+    // Ongoing events count up to today.
+    final to =
+        event.toDate ?? ((event.isCurrent ?? false) ? DateTime.now() : null);
+    if (from != null && to != null) {
+      final days = to.difference(from).inDays + 1;
+      return days <= 1 ? '1 day' : '$days days';
+    }
+    final weeks = event.durationInWeek;
+    if (weeks != null && weeks > 0) {
+      return weeks == 1 ? '1 week' : '$weeks weeks';
+    }
+    return '—';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final label = (alertLevel == null || alertLevel!.isEmpty)
-        ? 'Advisory'
-        : '${alertLevel![0].toUpperCase()}${alertLevel!.substring(1)} alert';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+    final palette = HomePalette.of(context);
+    final updated = event.dateModified ?? event.date;
+
+    Widget fact(IconData icon, String value, String label) => Expanded(
+      child: Column(
         children: [
-          Icon(Icons.public_rounded, size: 14, color: color),
-          const SizedBox(width: 6),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: palette.disc,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 20, color: palette.discIcon),
+          ),
+          const SizedBox(height: 8),
           Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: palette.ink,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(fontSize: 11.5, color: palette.inkSoft)),
+        ],
+      ),
+    );
+    Widget divider() => Container(width: 1, height: 52, color: palette.border);
+
+    return _WhiteCard(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+      child: Row(
+        children: [
+          fact(
+            Icons.event_rounded,
+            DateFormat('d MMM').format(event.fromDate ?? event.date),
+            'Started',
+          ),
+          divider(),
+          fact(Icons.timelapse_rounded, _duration(), 'Duration'),
+          divider(),
+          fact(
+            Icons.update_rounded,
+            DateFormat('d MMM').format(updated),
+            'Last update',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Location ─────────────────────────────────────────────────────────────────
+
+class _LocationCard extends StatelessWidget {
+  const _LocationCard({required this.event});
+
+  final GdacsEvent event;
+
+  /// Reverse-geocoded place name; empty when the lookup fails (offshore
+  /// quakes and cyclones often have no nearby town).
+  Future<String> _nearestPlace() async {
+    try {
+      final name = await WeatherService().getCityName(event.lat, event.lon);
+      return name == 'Unknown' ? '' : name;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    final countries = event.affectedCountries?.trim() ?? '';
+    return _WhiteCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: palette.disc,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.public_rounded,
+                  size: 20,
+                  color: palette.discIcon,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      countries.isEmpty ? 'Affected area' : countries,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.ink,
+                      ),
+                    ),
+                    FutureBuilder<String>(
+                      future: _nearestPlace(),
+                      builder: (context, snap) {
+                        final near = snap.data ?? '';
+                        if (near.isEmpty) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: Text(
+                            'Near $near',
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.35,
+                              color: palette.ink,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${event.lat.toStringAsFixed(4)}, '
+                      '${event.lon.toStringAsFixed(4)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: palette.inkSoft,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              launchUrl(
+                Uri.https('www.google.com', '/maps/search/', {
+                  'api': '1',
+                  'query': '${event.lat},${event.lon}',
+                }),
+                mode: LaunchMode.externalApplication,
+              );
+            },
+            icon: const Icon(Icons.map_rounded, size: 18),
+            label: const Text(
+              'Open in Maps',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: palette.discIcon,
+              side: BorderSide(color: palette.discIcon),
+              minimumSize: const Size(double.infinity, 46),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
           ),
         ],
@@ -150,134 +534,225 @@ class _AlertBadge extends StatelessWidget {
   }
 }
 
-// ── Detail rows card ─────────────────────────────────────────────────────────
+// ── Source ───────────────────────────────────────────────────────────────────
 
-class _DetailCard extends StatelessWidget {
-  const _DetailCard({required this.event});
+class _SourceCard extends StatelessWidget {
+  const _SourceCard({required this.onOpen});
 
-  final GdacsEvent event;
-
-  @override
-  Widget build(BuildContext context) {
-    final dateFmt = DateFormat('d MMM yyyy · h:mm a');
-    final rows = <(IconData, String, String)>[
-      if ((event.eventType ?? '').isNotEmpty)
-        (Icons.category_rounded, 'Event type', event.eventType!),
-      if ((event.affectedCountries ?? '').isNotEmpty)
-        (Icons.flag_rounded, 'Affected countries', event.affectedCountries!),
-      (Icons.event_rounded, 'Reported', dateFmt.format(event.date)),
-      (
-        Icons.my_location_rounded,
-        'Coordinates',
-        '${event.lat.toStringAsFixed(3)}, ${event.lon.toStringAsFixed(3)}',
-      ),
-    ];
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            for (var i = 0; i < rows.length; i++) ...[
-              _DetailRow(
-                icon: rows[i].$1,
-                label: rows[i].$2,
-                value: rows[i].$3,
-              ),
-              if (i != rows.length - 1) const Divider(height: 24),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 20, color: theme.colorScheme.primary),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final palette = HomePalette.of(context);
+    return Material(
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
             children: [
-              Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: palette.disc,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.verified_rounded,
+                  size: 20,
+                  color: palette.discIcon,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Source: GDACS',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: palette.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Global Disaster Alert and Coordination System. '
+                      'Open the full report.',
+                      style: TextStyle(fontSize: 12.5, color: palette.inkSoft),
+                    ),
+                  ],
                 ),
+              ),
+              Icon(
+                Icons.open_in_new_rounded,
+                size: 20,
+                color: palette.discIcon,
               ),
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
 
-// ── Description card ─────────────────────────────────────────────────────────
+// ── Timeline ─────────────────────────────────────────────────────────────────
 
-class _DescriptionCard extends StatelessWidget {
-  const _DescriptionCard({required this.description});
+class _Step {
+  const _Step(this.label, this.time, this.icon);
 
-  final String description;
+  final String label;
+
+  /// Null for a step that has not happened yet.
+  final DateTime? time;
+  final IconData icon;
+}
+
+/// Same vertical stepper as the local incident detail's "Progress".
+class _Timeline extends StatelessWidget {
+  const _Timeline({required this.steps});
+
+  final List<_Step> steps;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    final palette = HomePalette.of(context);
+    final lastDone = steps.lastIndexWhere((s) => s.time != null);
+
+    return Column(
+      children: [
+        for (var i = 0; i < steps.length; i++)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(
-                  Icons.description_rounded,
-                  size: 18,
-                  color: theme.colorScheme.primary,
+                SizedBox(
+                  width: 32,
+                  child: Column(
+                    children: [
+                      _dot(palette, steps[i], current: i == lastDone),
+                      if (i < steps.length - 1)
+                        Expanded(
+                          child: Container(
+                            width: 2,
+                            margin: const EdgeInsets.symmetric(vertical: 4),
+                            color: i < lastDone
+                                ? AppColors.successGreen
+                                : palette.border,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  'Details',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: 5,
+                      bottom: i < steps.length - 1 ? 18 : 0,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          steps[i].label,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: i == lastDone
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                            color: steps[i].time == null
+                                ? palette.inkSoft
+                                : palette.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          steps[i].time == null
+                              ? 'Still ongoing'
+                              : DateFormat('d MMM yyyy · h:mm a')
+                                    .format(steps[i].time!.toLocal()),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: palette.inkSoft,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Text(
-              description.isEmpty
-                  ? 'No further details are available for this alert.'
-                  : description,
-              style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
-            ),
-          ],
-        ),
+          ),
+      ],
+    );
+  }
+
+  Widget _dot(HomePalette palette, _Step step, {required bool current}) {
+    final done = step.time != null;
+    final bg = !done
+        ? palette.background
+        : current
+        ? palette.primary
+        : AppColors.successGreen;
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: bg,
+        shape: BoxShape.circle,
+        border: done ? null : Border.all(color: palette.border, width: 1.5),
+      ),
+      child: Icon(
+        done && !current ? Icons.check_rounded : step.icon,
+        size: 16,
+        color: done ? Colors.white : palette.inkSoft,
+      ),
+    );
+  }
+}
+
+// ── Building blocks ──────────────────────────────────────────────────────────
+
+class _WhiteCard extends StatelessWidget {
+  const _WhiteCard({required this.child, this.padding});
+
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: padding ?? const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: HomePalette.of(context).surface,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: HomePalette.of(context).ink,
       ),
     );
   }

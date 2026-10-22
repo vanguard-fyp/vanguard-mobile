@@ -16,7 +16,7 @@ void showCustomSnackbar(
   } else if (isError) {
     effectiveColor = defaultErrorColor ?? theme.error;
   } else {
-    effectiveColor = defaultSuccessColor ?? theme.primary;
+    effectiveColor = defaultSuccessColor ?? theme.secondary;
   }
 
   ScaffoldMessenger.of(context).showSnackBar(
@@ -31,9 +31,7 @@ void showCustomSnackbar(
       ),
       backgroundColor: effectiveColor,
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     ),
   );
 }

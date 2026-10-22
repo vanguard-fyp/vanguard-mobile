@@ -173,6 +173,27 @@ class IncidentService {
         .toString();
   }
 
+  /// `PATCH {base}/incidents/assistance-requests/{id}/status` — moves a request
+  /// to a new status (e.g. `Cancelled` when the citizen marks themselves
+  /// safe). [requestId] may be the internal id or the SOS-YYYY-NNN display id.
+  Future<void> updateAssistanceStatus(String requestId, String status) async {
+    if (_base.isEmpty) {
+      throw Exception('API_BASE_URL is not configured.');
+    }
+    final response = await _client
+        .patch(
+          _uri('/incidents/assistance-requests/$requestId/status'),
+          headers: _headers,
+          body: jsonEncode({'status': status}),
+        )
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(
+        'Failed to update request: HTTP ${response.statusCode} — ${response.body}',
+      );
+    }
+  }
+
   DuplicateReportException _duplicateFromResponse(String rawBody) {
     const fallback = 'This disaster has already been reported.';
     try {

@@ -116,11 +116,11 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Profile Settings'),
-        centerTitle: true,
-        leading: GestureDetector(
-          onTap: () => context.pop(),
-          child: const Icon(Icons.chevron_left),
+        title: const Text('Edit profile'),
+        leading: IconButton(
+          tooltip: 'Back',
+          onPressed: () => context.pop(),
+          icon: const Icon(Icons.chevron_left),
         ),
       ),
       body: SafeArea(
@@ -134,20 +134,27 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
                 children: [
                   CircleAvatar(
                     radius: 55,
-                    backgroundColor: theme.colorScheme.primary.withValues(
-                      alpha: 0.25,
-                    ),
+                    backgroundColor: theme.colorScheme.primaryContainer,
                     child: _avatar(state),
                   ),
                   IconButton.filled(
+                    tooltip: 'Change photo',
                     onPressed: cubit.pickImage,
-                    icon: const Icon(Icons.camera_alt),
+                    style: IconButton.styleFrom(
+                      backgroundColor: theme.colorScheme.primary,
+                      foregroundColor: Colors.white,
+                      side: BorderSide(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        width: 3,
+                      ),
+                    ),
+                    icon: const Icon(Icons.camera_alt_rounded, size: 20),
                   ),
                 ],
               ),
-        
+
               const SizedBox(height: 16),
-        
+
               Text(
                 (state.originalUser?.displayName?.trim().isEmpty ?? true)
                     ? user.email.split('@').first
@@ -163,12 +170,12 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
                   color: theme.hintColor,
                 ),
               ),
-        
+
               const SizedBox(height: 24),
-        
+
               // ACCOUNT INFO
               InfoCard(
-                title: 'Account Information',
+                title: 'Account',
                 children: [
                   _infoRow(
                     theme,
@@ -176,7 +183,8 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
                     'Member Since',
                     '${user.createdAt.day}/${user.createdAt.month}/${user.createdAt.year}',
                   ),
-                  Divider(color: Colors.grey.shade500),
+                  const Divider(height: 1),
+                  const SizedBox(height: 12),
                   _infoRow(
                     theme,
                     Icons.verified_user_outlined,
@@ -185,12 +193,12 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
                   ),
                 ],
               ),
-        
+
               const SizedBox(height: 24),
-        
+
               // FORM
               InfoCard(
-                title: 'Personal Information',
+                title: 'Personal details',
                 children: [
                   ProfileTextField(
                     controller: _nameController,
@@ -232,26 +240,26 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
                       if (value == null || value.trim().isEmpty) {
                         return null;
                       }
-        
+
                       final cleaned = value.replaceAll(RegExp(r'[()\s\-]'), '');
-        
+
                       final phoneRegex = RegExp(
                         r'^(?:\+?6?0)(?:1[0-46-9]\d{7,8}|1[1]\d{8,9}|[2-9]\d{7,8})$',
                       );
-        
+
                       if (!phoneRegex.hasMatch(cleaned)) {
                         return 'Please enter a valid phone number';
                       }
-        
+
                       return null;
                     },
                     onChanged: cubit.updatePhone,
                   ),
                 ],
               ),
-        
+
               const SizedBox(height: 32),
-        
+
               // SAVE BUTTON
               SizedBox(
                 width: double.infinity,
@@ -260,7 +268,7 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
                   onPressed: state.hasUnsavedChanges ? cubit.saveProfile : null,
                   icon: const Icon(Icons.save_outlined),
                   label: Text(
-                    state.hasUnsavedChanges ? 'Save Changes' : 'No Changes',
+                    state.hasUnsavedChanges ? 'Save changes' : 'No changes yet',
                   ),
                 ),
               ),
@@ -319,7 +327,19 @@ Widget _infoRow(ThemeData theme, IconData icon, String label, String value) {
     padding: const EdgeInsets.only(bottom: 12),
     child: Row(
       children: [
-        Icon(icon, size: 20, color: theme.colorScheme.primary),
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: theme.colorScheme.primaryContainer,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            icon,
+            size: 18,
+            color: theme.colorScheme.onPrimaryContainer,
+          ),
+        ),
         const SizedBox(width: 12),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,

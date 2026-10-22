@@ -82,6 +82,40 @@ class GdacsEvent {
     }
   }
 
+  /// Readable hazard name from the GDACS code (EQ, TC, FL, ...), falling
+  /// back to the title. Used for labels and the hazard artwork.
+  String get hazardName {
+    switch ((eventType ?? '').toUpperCase()) {
+      case 'EQ':
+        return 'Earthquake';
+      case 'TC':
+        return 'Tropical Cyclone';
+      case 'FL':
+        return 'Flood';
+      case 'VO':
+        return 'Volcano';
+      case 'DR':
+        return 'Drought';
+      case 'WF':
+        return 'Wildfire';
+      case 'TS':
+        return 'Tsunami';
+    }
+    final t = title.toLowerCase();
+    for (final name in const [
+      'Earthquake',
+      'Cyclone',
+      'Flood',
+      'Volcano',
+      'Drought',
+      'Wildfire',
+      'Tsunami',
+    ]) {
+      if (t.contains(name.toLowerCase())) return name;
+    }
+    return (eventType ?? '').isEmpty ? 'Global alert' : eventType!;
+  }
+
   // Helper to get icon based on event type
   IconData get eventIcon {
     final titleLower = title.toLowerCase();

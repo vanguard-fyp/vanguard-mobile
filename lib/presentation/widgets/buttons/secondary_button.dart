@@ -42,7 +42,10 @@ class SecondaryButton extends StatelessWidget {
                 if (iconBeforeText)
                   Icon(icon, color: actualIconColor, size: iconSize),
                 if (iconBeforeText) SizedBox(width: gap),
-                Text(text, style: TextStyle(color: onPrimaryColor, fontSize: 15)),
+                Text(
+                  text,
+                  style: TextStyle(color: onPrimaryColor, fontSize: 15),
+                ),
                 if (!iconBeforeText) SizedBox(width: gap),
                 if (!iconBeforeText)
                   Icon(icon, color: actualIconColor, size: iconSize),

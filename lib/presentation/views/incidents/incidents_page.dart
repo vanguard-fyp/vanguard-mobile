@@ -13,13 +13,17 @@ import 'package:vanguard_mobile/domain/incidents/insight_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/incident_feed_card.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/insight_card.dart';
+import 'package:vanguard_mobile/presentation/widgets/cards/insight_mascot.dart';
+import 'package:vanguard_mobile/data/model/incidents/incident_insight.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/my_report_card.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
+import 'package:vanguard_mobile/core/theme/app_tints.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/presentation/widgets/sheets/incident_reporter_sheet.dart';
 import 'package:vanguard_mobile/presentation/widgets/skeleton/incident_card_skeleton.dart';
 
-/// Clean, unified Incidents hub with a 3-way segmented scope:
-/// [ Local (Malaysia) ] | [ Global (GDACS) ] | [ My Reports ].
+/// Incidents hub: a two-way scope [ Malaysia | Worldwide ], with the user's
+/// own reports one tap away in the app bar.
 class IncidentsPage extends StatefulWidget {
   const IncidentsPage({super.key});
 
@@ -37,7 +41,7 @@ class _IncidentsPageState extends State<IncidentsPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(_onTabChanged);
     _startFabTimer();
     WidgetsBinding.instance.addPostFrameCallback((_) => _initialLoad());
@@ -148,6 +152,17 @@ class _IncidentsPageState extends State<IncidentsPage>
     context.read<InsightCubit>().loadGlobal();
   }
 
+  void _openMyReports() {
+    HapticFeedback.selectionClick();
+    Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute(
+        builder: (_) => _MyReportsPage(
+          onOpen: (report) => context.push('/incidents/${report.id}'),
+        ),
+      ),
+    );
+  }
+
   void _openItem(IncidentFeedItem item) {
     HapticFeedback.selectionClick();
     switch (item) {
@@ -167,40 +182,68 @@ class _IncidentsPageState extends State<IncidentsPage>
       backgroundColor: palette.background,
       appBar: AppBar(
         backgroundColor: palette.background,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         title: Text(
-          'Incident Operations',
-          style: TextStyle(fontWeight: FontWeight.w800, color: palette.ink),
+          'Incidents',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: palette.ink,
+          ),
         ),
+        actions: [
+          BlocBuilder<MyReportsCubit, MyReportsState>(
+            buildWhen: (a, b) => a.reports.length != b.reports.length,
+            builder: (context, state) => Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: TextButton.icon(
+                onPressed: _openMyReports,
+                icon: const Icon(Icons.assignment_rounded, size: 18),
+                label: Text(
+                  state.reports.isEmpty
+                      ? 'My reports'
+                      : 'My reports (${state.reports.length})',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: palette.discIcon,
+                  backgroundColor: palette.disc,
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+              ),
+            ),
+          ),
+        ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(48),
+          preferredSize: const Size.fromHeight(50),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
             child: Container(
-              height: 40,
+              height: 42,
+              padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
                 color: palette.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: palette.border),
+                borderRadius: BorderRadius.circular(21),
               ),
               child: TabBar(
                 controller: _tabController,
                 indicatorSize: TabBarIndicatorSize.tab,
                 dividerColor: Colors.transparent,
                 indicator: BoxDecoration(
-                  color: palette.accent,
-                  borderRadius: BorderRadius.circular(10),
+                  color: palette.primary,
+                  borderRadius: BorderRadius.circular(17),
                 ),
                 labelColor: Colors.white,
                 unselectedLabelColor: palette.inkSoft,
                 labelStyle: const TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
                 tabs: const [
-                  Tab(text: 'Local'),
-                  Tab(text: 'Global GDACS'),
-                  Tab(text: 'My Reports'),
+                  Tab(text: 'Malaysia'),
+                  Tab(text: 'Worldwide'),
                 ],
               ),
             ),
@@ -221,9 +264,6 @@ class _IncidentsPageState extends State<IncidentsPage>
               onRefresh: _refreshGlobal,
               onOpen: _openItem,
             ),
-            _MyReportsTab(
-              onOpen: (report) => context.push('/incidents/${report.id}'),
-            ),
           ],
         ),
       ),
@@ -232,18 +272,9 @@ class _IncidentsPageState extends State<IncidentsPage>
           padding: const EdgeInsets.only(bottom: 106),
           // Report a disaster hazard — writes to the incidents table. Emergency
           // rescue/medical requests live in the SOS long-press sheet on Home.
-          child: FloatingActionButton.extended(
-            heroTag: 'incidents_report_fab',
+          child: _ReportButton(
+            extended: _fabExtended,
             onPressed: () => IncidentReporterSheet.show(context),
-            backgroundColor: palette.accent,
-            foregroundColor: Colors.white,
-            isExtended: _fabExtended,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text(
-              'Report Hazard',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            tooltip: 'Report a disaster hazard',
           ),
         ),
       ),
@@ -271,6 +302,7 @@ class _ScopeView extends StatefulWidget {
 class _ScopeViewState extends State<_ScopeView>
     with AutomaticKeepAliveClientMixin {
   final _controller = TextEditingController();
+  final _focus = FocusNode();
   final _scrollController = ScrollController();
   String _query = '';
   String? _severity;
@@ -283,10 +315,6 @@ class _ScopeViewState extends State<_ScopeView>
   static const _pageSize = 10;
   int _visibleCount = _pageSize;
 
-  /// Collapses the trending chips + filter dropdowns behind a toggle so the
-  /// top of the page stays light; only the search bar shows by default.
-  bool _filtersExpanded = false;
-
   bool get _isLocal => widget.scope == 'Local';
 
   int get _activeFilterCount {
@@ -296,26 +324,12 @@ class _ScopeViewState extends State<_ScopeView>
     return n;
   }
 
-  /// Display label for a local severity filter
-  static String _severityLevelLabel(String severity) {
-    switch (severity) {
-      case 'Critical':
-        return 'Critical';
-      case 'High':
-        return 'High';
-      case 'Medium':
-        return 'Medium';
-      case 'Low':
-        return 'Low';
-      default:
-        return severity;
-    }
-  }
-
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    // Trending suggestions show while the search box is focused.
+    _focus.addListener(() => setState(() {}));
   }
 
   void _onScroll() {
@@ -366,6 +380,8 @@ class _ScopeViewState extends State<_ScopeView>
     'Tropical Cyclone',
     'Wildfire',
     'Drought',
+    'Volcano',
+    'Tsunami',
   ];
 
   @override
@@ -376,8 +392,284 @@ class _ScopeViewState extends State<_ScopeView>
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _controller.dispose();
+    _focus.dispose();
     super.dispose();
   }
+
+  void _setQuery(String q) => setState(() {
+    _query = q;
+    _resetWindow();
+  });
+
+  void _clearFilters() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _region = null;
+      _disasterType = null;
+      _severity = null;
+      _resetWindow();
+    });
+  }
+
+  /// A single-choice list in a bottom sheet. The first option is the "All"
+  /// entry (picks null). Returns the chosen label, or null if dismissed.
+  Future<String?> _showPicker({
+    required String title,
+    required List<String> options,
+    required String? current,
+    Color? Function(String option)? dotFor,
+    String Function(String option)? labelFor,
+  }) {
+    HapticFeedback.selectionClick();
+    final palette = HomePalette.of(context);
+    return showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: palette.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(ctx).height * 0.7,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: palette.ink,
+                  ),
+                ),
+              ),
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: Material(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: options.length,
+                      separatorBuilder: (_, _) => Divider(
+                        height: 1,
+                        indent: 16,
+                        endIndent: 16,
+                        color: palette.border,
+                      ),
+                      itemBuilder: (_, i) {
+                        final value = options[i];
+                        final selected = i == 0
+                            ? current == null
+                            : current == value;
+                        final dot = dotFor?.call(value);
+                        return ListTile(
+                          leading: dot == null
+                              ? null
+                              : Container(
+                                  width: 10,
+                                  height: 10,
+                                  decoration: BoxDecoration(
+                                    color: dot,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                          minLeadingWidth: 10,
+                          title: Text(
+                            labelFor?.call(value) ?? value,
+                            style: TextStyle(
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: palette.ink,
+                            ),
+                          ),
+                          trailing: selected
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  color: palette.discIcon,
+                                )
+                              : null,
+                          onTap: () => Navigator.pop(ctx, value),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The Filters sheet: one row per filter, each opening its picker.
+  Future<void> _openFilters() async {
+    HapticFeedback.selectionClick();
+    final palette = HomePalette.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: palette.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          Widget row({
+            required IconData icon,
+            required String title,
+            required String value,
+            required bool active,
+            required Future<bool> Function() onTap,
+          }) => ListTile(
+            // Picking a value applies it straight away and closes Filters.
+            onTap: () async {
+              final changed = await onTap();
+              if (changed && ctx.mounted) Navigator.pop(ctx);
+            },
+            leading: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: palette.disc,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 20, color: palette.discIcon),
+            ),
+            title: Text(
+              title,
+              style: TextStyle(fontSize: 12.5, color: palette.inkSoft),
+            ),
+            subtitle: Text(
+              value,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: active ? palette.discIcon : palette.ink,
+              ),
+            ),
+            trailing: Icon(Icons.chevron_right_rounded, color: palette.inkSoft),
+          );
+          return SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Filters',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: palette.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Material(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        row(
+                          icon: _isLocal
+                              ? Icons.place_rounded
+                              : Icons.category_rounded,
+                          title: _isLocal ? 'Region' : 'Disaster type',
+                          value:
+                              (_isLocal ? _region : _disasterType) ??
+                              (_isLocal ? 'All regions' : 'All types'),
+                          active: (_isLocal ? _region : _disasterType) != null,
+                          onTap: _pickScopeFilter,
+                        ),
+                        Divider(
+                          height: 1,
+                          indent: 72,
+                          endIndent: 16,
+                          color: palette.border,
+                        ),
+                        row(
+                          icon: Icons.tune_rounded,
+                          title: _isLocal ? 'Severity' : 'Alert level',
+                          value: _severity == null
+                              ? (_isLocal ? 'All levels' : 'All alerts')
+                              : (_isLocal ? _severity! : '$_severity alert'),
+                          active: _severity != null,
+                          onTap: _pickLevel,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Region (Malaysia) or event type (worldwide). True when one was picked.
+  Future<bool> _pickScopeFilter() async {
+    final picked = await _showPicker(
+      title: _isLocal ? 'Choose a region' : 'Choose a disaster type',
+      options: _isLocal ? _malaysiaRegions : _globalDisasterTypes,
+      current: _isLocal ? _region : _disasterType,
+    );
+    if (picked == null || !mounted) return false;
+    setState(() {
+      final value = picked.startsWith('All') ? null : picked;
+      if (_isLocal) {
+        _region = value;
+      } else {
+        _disasterType = value;
+      }
+      _resetWindow();
+    });
+    return true;
+  }
+
+  /// Severity (Malaysia) or GDACS alert level (worldwide). True when picked.
+  Future<bool> _pickLevel() async {
+    final all = _isLocal ? 'All levels' : 'All alerts';
+    final picked = await _showPicker(
+      title: _isLocal ? 'Choose a severity' : 'Choose an alert level',
+      options: [all, ...(_isLocal ? _severities : _alertLevels)],
+      current: _severity,
+      dotFor: (o) => o == all ? null : _levelDot(o),
+      labelFor: (o) => o == all || _isLocal ? o : '$o alert',
+    );
+    if (picked == null || !mounted) return false;
+    setState(() {
+      _severity = picked == all ? null : picked;
+      _resetWindow();
+    });
+    return true;
+  }
+
+  /// Dot colour for a severity / alert-level chip.
+  Color _levelDot(String level) => switch (level) {
+    'Critical' || 'Red' => AppColors.criticalBrick,
+    'High' => AppColors.urgencyRedLight,
+    'Medium' || 'Orange' => AppTint.of(context, AppTone.caution).ink,
+    'Green' => AppTint.of(context, AppTone.aid).ink,
+    _ => HomePalette.of(context).discIcon,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -386,294 +678,196 @@ class _ScopeViewState extends State<_ScopeView>
 
     return Column(
       children: [
-        // Search row: the field + a filter toggle. Everything else (trending
-        // chips + filter dropdowns) collapses behind the toggle so the top
-        // stays uncluttered and only the essentials show first.
+        // Search: plain field; trending suggestions appear while focused.
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
           child: Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _controller,
-                  onChanged: (v) => setState(() {
-                    _query = v;
-                    _resetWindow();
-                  }),
+                  focusNode: _focus,
+                  textInputAction: TextInputAction.search,
+                  onChanged: _setQuery,
+                  onTapOutside: (_) => _focus.unfocus(),
                   style: TextStyle(color: palette.ink),
                   decoration: InputDecoration(
                     hintText: _isLocal
-                        ? 'Search incidents, flood, state…'
-                        : 'Search global disasters…',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        ? 'Search a place or hazard'
+                        : 'Search a country or disaster',
+                    hintStyle: TextStyle(color: palette.inkSoft),
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 20,
+                      color: palette.discIcon,
+                    ),
                     suffixIcon: _query.isEmpty
                         ? null
                         : IconButton(
-                            icon: const Icon(Icons.close_rounded, size: 18),
+                            tooltip: 'Clear search',
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: palette.inkSoft,
+                            ),
                             onPressed: () {
                               _controller.clear();
-                              setState(() {
-                                _query = '';
-                                _resetWindow();
-                              });
+                              _setQuery('');
                             },
                           ),
                     filled: true,
                     fillColor: palette.surface,
                     contentPadding: const EdgeInsets.symmetric(
-                      vertical: 10,
+                      vertical: 12,
                       horizontal: 14,
                     ),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: palette.border),
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: palette.border),
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(
+                        color: palette.discIcon,
+                        width: 1.5,
+                      ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              _buildFilterToggle(palette),
+              _FilterButton(count: _activeFilterCount, onTap: _openFilters),
             ],
           ),
         ),
-
-        // Collapsible section: trending chips + filter dropdowns.
-        if (_filtersExpanded)
-          Column(
-            children: [
-              // Trending Search Hints (Interactive)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.local_fire_department_rounded,
-                            color: Theme.of(context).colorScheme.error,
-                            size: 16,
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          alignment: Alignment.topCenter,
+          child: _focus.hasFocus && _query.isEmpty
+              ? TextFieldTapRegion(
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Trending',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.inkSoft,
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Trending:',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                              color: palette.inkSoft,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(width: 8),
-                      if (_isLocal) ...[
-                        ..._buildLocalTrendingChips(context, palette),
-                      ] else ...[
-                        _buildTrendingHintChip(
-                          'Monsoon Floods',
-                          'Flood',
-                          palette,
                         ),
-                        const SizedBox(width: 6),
-                        _buildTrendingHintChip(
-                          'Tropical Cyclones',
-                          'Cyclone',
-                          palette,
-                        ),
-                        const SizedBox(width: 6),
-                        _buildTrendingHintChip(
-                          'Earthquakes',
-                          'Earthquake',
-                          palette,
-                        ),
-                        const SizedBox(width: 6),
-                        _buildTrendingHintChip(
-                          'Wildfires',
-                          'Wildfire',
-                          palette,
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: _isLocal
+                              ? _buildLocalTrendingChips(context, palette)
+                              : [
+                                  _buildTrendingHintChip(
+                                    'Floods',
+                                    'Flood',
+                                    palette,
+                                  ),
+                                  _buildTrendingHintChip(
+                                    'Cyclones',
+                                    'Cyclone',
+                                    palette,
+                                  ),
+                                  _buildTrendingHintChip(
+                                    'Earthquakes',
+                                    'Earthquake',
+                                    palette,
+                                  ),
+                                  _buildTrendingHintChip(
+                                    'Wildfires',
+                                    'Wildfire',
+                                    palette,
+                                  ),
+                                ],
                         ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+        const SizedBox(height: 10),
 
-              // Dropdown Filters Row (Clean Dual Selectors)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                child: Row(
-                  children: [
-                    // Region / Disaster Type Dropdown
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          color: palette.surface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color:
-                                (_isLocal
-                                    ? _region != null
-                                    : _disasterType != null)
-                                ? palette.accent
-                                : palette.border,
-                          ),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: _isLocal
-                                ? (_region ?? 'All Regions')
-                                : (_disasterType ?? 'All Types'),
-                            isExpanded: true,
-                            menuMaxHeight: 280,
-                            borderRadius: BorderRadius.circular(14),
-                            icon: Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              color: palette.inkSoft,
-                              size: 20,
-                            ),
-                            style: TextStyle(
-                              color: palette.ink,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                            dropdownColor: palette.surface,
-                            items:
-                                (_isLocal
-                                        ? _malaysiaRegions
-                                        : _globalDisasterTypes)
-                                    .map(
-                                      (val) => DropdownMenuItem(
-                                        value: val,
-                                        child: Text(
-                                          val,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    )
-                                    .toList(),
-                            onChanged: (val) {
-                              setState(() {
-                                if (_isLocal) {
-                                  _region =
-                                      (val == null || val == 'All Regions')
-                                      ? null
-                                      : val;
-                                } else {
-                                  _disasterType =
-                                      (val == null || val == 'All Types')
-                                      ? null
-                                      : val;
-                                }
-                                _resetWindow();
-                              });
-                            },
-                          ),
-                        ),
-                      ),
+        // Active filters: tap a chip to change it, its own ✕ removes it.
+        // "Clear all" only appears when there is more than one to clear.
+        if (_activeFilterCount > 0) ...[
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 36,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              children: [
+                if ((_isLocal ? _region : _disasterType) != null) ...[
+                  _ActiveFilterChip(
+                    icon: _isLocal
+                        ? Icons.place_rounded
+                        : Icons.category_rounded,
+                    label:
+                        '${_isLocal ? 'Region' : 'Type'}: '
+                        '${(_isLocal ? _region : _disasterType)!}',
+                    onEdit: _pickScopeFilter,
+                    onRemove: () => setState(() {
+                      if (_isLocal) {
+                        _region = null;
+                      } else {
+                        _disasterType = null;
+                      }
+                      _resetWindow();
+                    }),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                if (_severity != null) ...[
+                  _ActiveFilterChip(
+                    dot: _levelDot(_severity!),
+                    label: _isLocal
+                        ? 'Severity: $_severity'
+                        : 'Alert: $_severity',
+                    onEdit: _pickLevel,
+                    onRemove: () => setState(() {
+                      _severity = null;
+                      _resetWindow();
+                    }),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                if (_activeFilterCount > 1)
+                  ActionChip(
+                    onPressed: _clearFilters,
+                    avatar: Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: palette.discIcon,
                     ),
-                    const SizedBox(width: 8),
-
-                    // Severity / Alert Level Dropdown
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          color: palette.surface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: _severity != null
-                                ? palette.accent
-                                : palette.border,
-                          ),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value:
-                                _severity ??
-                                (_isLocal ? 'All Severities' : 'All Alerts'),
-                            isExpanded: true,
-                            menuMaxHeight: 280,
-                            borderRadius: BorderRadius.circular(14),
-                            icon: Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              color: palette.inkSoft,
-                              size: 20,
-                            ),
-                            style: TextStyle(
-                              color: palette.ink,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                            dropdownColor: palette.surface,
-                            items: [
-                              DropdownMenuItem(
-                                value: _isLocal
-                                    ? 'All Severities'
-                                    : 'All Alerts',
-                                child: Text(
-                                  _isLocal ? 'All Severities' : 'All Alerts',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              ...(_isLocal ? _severities : _alertLevels).map(
-                                (s) => DropdownMenuItem(
-                                  value: s,
-                                  child: Text(
-                                    _isLocal ? _severityLevelLabel(s) : s,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            onChanged: (val) {
-                              setState(() {
-                                _severity =
-                                    (val == null || val.startsWith('All'))
-                                    ? null
-                                    : val;
-                                _resetWindow();
-                              });
-                            },
-                          ),
-                        ),
-                      ),
+                    label: const Text('Clear all'),
+                    labelStyle: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: palette.discIcon,
                     ),
-
-                    if (_region != null ||
-                        _disasterType != null ||
-                        _severity != null) ...[
-                      const SizedBox(width: 6),
-                      IconButton(
-                        tooltip: 'Reset Filters',
-                        icon: const Icon(
-                          Icons.filter_alt_off_rounded,
-                          size: 20,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _region = null;
-                            _disasterType = null;
-                            _severity = null;
-                            _resetWindow();
-                          });
-                        },
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
+                    backgroundColor: palette.surface,
+                    side: BorderSide(color: palette.border),
+                    shape: const StadiumBorder(),
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ],
+            ),
           ),
-
+        ],
+        const SizedBox(height: 6),
         const SizedBox(height: 2),
         Expanded(
           child: RefreshIndicator(
@@ -684,61 +878,6 @@ class _ScopeViewState extends State<_ScopeView>
           ),
         ),
       ],
-    );
-  }
-
-  /// Filter toggle button with an active-filter count badge.
-  Widget _buildFilterToggle(HomePalette palette) {
-    final active = _activeFilterCount;
-    final highlighted = _filtersExpanded || active > 0;
-    return Material(
-      color: highlighted ? palette.accent : palette.surface,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => setState(() => _filtersExpanded = !_filtersExpanded),
-        child: Container(
-          height: 46,
-          width: 52,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: highlighted ? palette.accent : palette.border,
-            ),
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Icon(
-                Icons.tune_rounded,
-                size: 22,
-                color: highlighted ? Colors.white : palette.inkSoft,
-              ),
-              if (active > 0)
-                Positioned(
-                  right: -8,
-                  top: -6,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.error,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Text(
-                      '$active',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 
@@ -767,7 +906,6 @@ class _ScopeViewState extends State<_ScopeView>
           ? inc.state!.trim()
           : inc.location.split(',').first.trim();
       if (term.isEmpty || !seen.add(term.toLowerCase())) continue;
-      if (chips.isNotEmpty) chips.add(const SizedBox(width: 6));
       chips.add(_buildTrendingHintChip('$term ${inc.type}', term, palette));
     }
     return chips;
@@ -778,28 +916,37 @@ class _ScopeViewState extends State<_ScopeView>
     String queryTerm,
     HomePalette palette,
   ) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () {
-        _controller.text = queryTerm;
-        setState(() {
-          _query = queryTerm;
-          _resetWindow();
-        });
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: palette.border),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: palette.ink,
+    return Material(
+      color: palette.disc,
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          _controller.text = queryTerm;
+          _setQuery(queryTerm);
+          _focus.unfocus();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.trending_up_rounded,
+                size: 14,
+                color: palette.discIcon,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: palette.discIcon,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -815,7 +962,7 @@ class _ScopeViewState extends State<_ScopeView>
         state.localIncidents.isEmpty &&
         state.globalIncidents.isEmpty) {
       return const IncidentListSkeleton(
-        padding: EdgeInsets.fromLTRB(16, 8, 16, 96),
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 120),
       );
     }
 
@@ -854,7 +1001,7 @@ class _ScopeViewState extends State<_ScopeView>
     if (error != null) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
         children: [
           _ErrorBanner(
             message: _isLocal
@@ -868,7 +1015,7 @@ class _ScopeViewState extends State<_ScopeView>
     if (items.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
         children: [
           if (_query.trim().isEmpty)
             _InsightSection(scope: widget.scope.toLowerCase()),
@@ -876,8 +1023,8 @@ class _ScopeViewState extends State<_ScopeView>
             icon: Icons.inbox_rounded,
             message: _query.trim().isEmpty
                 ? (_isLocal
-                    ? 'No local incidents found in ${_region ?? 'selected filters'}.'
-                    : 'No global hazards detected matching criteria.')
+                      ? 'No local incidents found in ${_region ?? 'selected filters'}.'
+                      : 'No global hazards detected matching criteria.')
                 : 'No results found matching "$_query".',
           ),
         ],
@@ -885,12 +1032,15 @@ class _ScopeViewState extends State<_ScopeView>
     }
 
     // If query/filters are active, display matching results in a paginated list
-    final hasActiveFilter = _query.trim().isNotEmpty || _severity != null || (_isLocal ? _region != null : _disasterType != null);
+    final hasActiveFilter =
+        _query.trim().isNotEmpty ||
+        _severity != null ||
+        (_isLocal ? _region != null : _disasterType != null);
     if (hasActiveFilter) {
       return ListView.separated(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
         itemCount: items.take(_visibleCount).length + 1,
         separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
@@ -910,10 +1060,7 @@ class _ScopeViewState extends State<_ScopeView>
                 : _EndOfListMarker(palette: palette);
           }
           final item = visibleItems[index];
-          return IncidentFeedCard(
-            item: item,
-            onTap: () => widget.onOpen(item),
-          );
+          return IncidentFeedCard(item: item, onTap: () => widget.onOpen(item));
         },
       );
     }
@@ -922,14 +1069,14 @@ class _ScopeViewState extends State<_ScopeView>
     return ListView(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
       children: [
         if (_query.trim().isEmpty)
           _InsightSection(scope: widget.scope.toLowerCase()),
 
         if (activeItems.isNotEmpty) ...[
           _buildSectionHeader(
-            title: 'Active & Critical',
+            title: 'Needs attention',
             icon: Icons.priority_high_rounded,
             count: activeItems.length,
             palette: palette,
@@ -948,7 +1095,7 @@ class _ScopeViewState extends State<_ScopeView>
 
         if (monitoredItems.isNotEmpty) ...[
           _buildSectionHeader(
-            title: 'Monitored',
+            title: 'Being monitored',
             icon: Icons.shield_outlined,
             count: monitoredItems.length,
             palette: palette,
@@ -992,30 +1139,27 @@ class _ScopeViewState extends State<_ScopeView>
       padding: const EdgeInsets.only(top: 6, bottom: 4),
       child: Row(
         children: [
-          Icon(icon, size: 16, color: palette.ink),
-          const SizedBox(width: 6),
           Text(
             title,
             style: TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              fontSize: 16,
               color: palette.ink,
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
-              color: palette.surfaceAlt,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: palette.border),
+              color: palette.disc,
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
               '$count',
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: palette.inkSoft,
+                color: palette.discIcon,
               ),
             ),
           ),
@@ -1024,8 +1168,6 @@ class _ScopeViewState extends State<_ScopeView>
     );
   }
 }
-
-
 
 /// The `____ * ____` end-of-list marker shown once every card is revealed.
 class _EndOfListMarker extends StatelessWidget {
@@ -1070,23 +1212,65 @@ class _EndOfListMarker extends StatelessWidget {
 
 // ─── AI Insight Section ──────────────────────────────────────────────────────
 
-class _InsightSection extends StatelessWidget {
+class _InsightSection extends StatefulWidget {
   const _InsightSection({required this.scope});
 
   final String scope;
 
   @override
-  Widget build(BuildContext context) {
-    return BlocBuilder<InsightCubit, InsightState>(
-      builder: (context, state) {
-        final isLocal = scope == 'local';
-        final insight = isLocal ? state.localInsight : state.globalInsight;
-        final loading = isLocal ? state.isLoadingLocal : state.isLoadingGlobal;
+  State<_InsightSection> createState() => _InsightSectionState();
+}
 
+class _InsightSectionState extends State<_InsightSection> {
+  /// Scopes whose mascot already spoke this app session.
+  static final _introduced = <String>{};
+
+  bool get _isLocal => widget.scope == 'local';
+
+  IncidentInsight? _insightOf(InsightState s) =>
+      _isLocal ? s.localInsight : s.globalInsight;
+
+  @override
+  void initState() {
+    super.initState();
+    // Insight may already be loaded when this tab is first shown.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _maybeIntroduce(_insightOf(context.read<InsightCubit>().state)),
+    );
+  }
+
+  /// Lets the mascot tell the insight once per scope per session, only while
+  /// this page is the one on screen.
+  void _maybeIntroduce(IncidentInsight? insight) {
+    if (!mounted || insight == null || insight.summary.trim().isEmpty) return;
+    if (_introduced.contains(widget.scope)) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    _introduced.add(widget.scope);
+    showInsightMascot(context, insight);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<InsightCubit, InsightState>(
+      listenWhen: (a, b) => _insightOf(a) != _insightOf(b),
+      listener: (context, state) => _maybeIntroduce(_insightOf(state)),
+      builder: (context, state) {
+        final insight = _insightOf(state);
+        final loading = _isLocal ? state.isLoadingLocal : state.isLoadingGlobal;
         if (insight == null && !loading) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: InsightCard(insight: insight, isLoading: loading),
+        // Eases in so the strip "lands" after the mascot tucks away.
+        return TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 400),
+          curve: Curves.easeOutBack,
+          builder: (context, t, child) => Opacity(
+            opacity: t.clamp(0.0, 1.0),
+            child: Transform.scale(scale: 0.95 + 0.05 * t, child: child),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: InsightCard(insight: insight, isLoading: loading),
+          ),
         );
       },
     );
@@ -1095,31 +1279,53 @@ class _InsightSection extends StatelessWidget {
 
 // ─── My Reports Tab ──────────────────────────────────────────────────────────
 
-class _MyReportsTab extends StatelessWidget {
-  const _MyReportsTab({required this.onOpen});
+class _MyReportsPage extends StatelessWidget {
+  const _MyReportsPage({required this.onOpen});
 
   final void Function(dynamic report) onOpen;
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<MyReportsCubit, MyReportsState>(
-      builder: (context, state) {
-        if (state.isLoading && state.reports.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (state.reports.isEmpty) {
-          return _EmptyReports();
-        }
-        return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-          itemCount: state.reports.length,
-          separatorBuilder: (context, index) => const SizedBox(height: 12),
-          itemBuilder: (context, index) {
-            final report = state.reports[index];
-            return MyReportCard(report: report, onTap: () => onOpen(report));
-          },
-        );
-      },
+    final palette = HomePalette.of(context);
+    return Scaffold(
+      backgroundColor: palette.background,
+      appBar: AppBar(
+        backgroundColor: palette.background,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: Icon(Icons.chevron_left, color: palette.ink),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          'My reports',
+          style: TextStyle(
+            color: palette.ink,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      body: BlocBuilder<MyReportsCubit, MyReportsState>(
+        builder: (context, state) {
+          if (state.isLoading && state.reports.isEmpty) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (state.reports.isEmpty) {
+            return _EmptyReports();
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            itemCount: state.reports.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 12),
+            itemBuilder: (context, index) {
+              final report = state.reports[index];
+              return MyReportCard(report: report, onTap: () => onOpen(report));
+            },
+          );
+        },
+      ),
     );
   }
 }
@@ -1134,10 +1340,22 @@ class _EmptyReports extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.assignment_outlined, size: 56, color: palette.inkSoft),
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: palette.disc,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.assignment_outlined,
+                size: 32,
+                color: palette.discIcon,
+              ),
+            ),
             const SizedBox(height: 16),
             Text(
-              'No Reports Submitted',
+              'No reports yet',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 16,
@@ -1147,7 +1365,7 @@ class _EmptyReports extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Your citizen hazard submissions and status updates will appear here in real-time.',
+              'Hazards you report appear here, with live status updates.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,
@@ -1171,14 +1389,13 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final critical = Theme.of(context).colorScheme.error;
+    const critical = AppColors.criticalBrick;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: critical.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: critical.withValues(alpha: 0.22)),
       ),
       child: Row(
         children: [
@@ -1213,7 +1430,15 @@ class _EmptyState extends StatelessWidget {
       padding: const EdgeInsets.only(top: 60),
       child: Column(
         children: [
-          Icon(icon, size: 48, color: palette.inkSoft),
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: palette.disc,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 32, color: palette.discIcon),
+          ),
           const SizedBox(height: 12),
           Text(
             message,
@@ -1222,6 +1447,218 @@ class _EmptyState extends StatelessWidget {
               fontSize: 13.5,
               fontWeight: FontWeight.w500,
               color: palette.inkSoft,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Report hazard" button that shrinks to a perfect circle: a custom pill so
+/// the collapsed state has equal space on both sides of the icon (the stock
+/// extended FAB keeps its label padding when collapsed).
+class _ReportButton extends StatelessWidget {
+  const _ReportButton({required this.extended, required this.onPressed});
+
+  final bool extended;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    return Tooltip(
+      message: 'Report a disaster hazard',
+      child: Material(
+        color: palette.primary,
+        elevation: 4,
+        shadowColor: palette.primary.withValues(alpha: 0.4),
+        shape: const StadiumBorder(),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onPressed,
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            child: SizedBox(
+              height: 56,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: extended ? 20 : 16),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.add_rounded,
+                      color: Colors.white,
+                      size: 24,
+                    ),
+                    if (extended) ...[
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Report hazard',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Filter button beside the search box, with an active-filter count badge.
+class _FilterButton extends StatelessWidget {
+  const _FilterButton({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    final active = count > 0;
+    return Material(
+      color: active ? palette.primary : palette.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: SizedBox(
+          width: 50,
+          height: 48,
+          child: Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.none,
+            children: [
+              Icon(
+                Icons.tune_rounded,
+                size: 22,
+                color: active ? Colors.white : palette.discIcon,
+              ),
+              if (active)
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: Container(
+                    width: 16,
+                    height: 16,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.urgencyRed,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: palette.primary, width: 1.5),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A filter that is on. Tapping the label opens its picker to change it;
+/// the separate ✕ circle removes just this filter.
+class _ActiveFilterChip extends StatelessWidget {
+  const _ActiveFilterChip({
+    required this.label,
+    required this.onEdit,
+    required this.onRemove,
+    this.icon,
+    this.dot,
+  });
+
+  final String label;
+  final Future<bool> Function() onEdit;
+  final VoidCallback onRemove;
+  final IconData? icon;
+  final Color? dot;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    return Material(
+      color: palette.disc,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: onEdit,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
+              child: Row(
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 15, color: palette.discIcon),
+                    const SizedBox(width: 6),
+                  ],
+                  if (dot != null) ...[
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: dot,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: palette.discIcon,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Semantics(
+            button: true,
+            label: 'Remove $label',
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onRemove();
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(2, 6, 8, 6),
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    color: palette.discIcon.withValues(alpha: 0.15),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 13,
+                    color: palette.discIcon,
+                  ),
+                ),
+              ),
             ),
           ),
         ],

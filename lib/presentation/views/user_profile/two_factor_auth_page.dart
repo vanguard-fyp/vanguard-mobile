@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
+import 'package:vanguard_mobile/core/theme/app_tints.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lottie/lottie.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/buttons/primary_button.dart';
 import 'package:vanguard_mobile/presentation/widgets/utils/snackbar_utility.dart';
+import 'package:vanguard_mobile/presentation/widgets/paint/security_hero.dart';
 
 class TwoFactorPage extends StatefulWidget {
   const TwoFactorPage({super.key});
@@ -148,34 +150,51 @@ class _TwoFactorPageState extends State<TwoFactorPage> {
     return SizedBox(
       height: 350,
       child: Card(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        elevation: 2,
-        shadowColor: theme.colorScheme.primary,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        elevation: 0,
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
             children: [
-              const Icon(Icons.verified_user, size: 48, color: Colors.green),
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: AppTint.of(context, AppTone.aid).bg,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.verified_user_rounded,
+                  size: 30,
+                  color: AppTint.of(context, AppTone.aid).ink,
+                ),
+              ),
               const SizedBox(height: 12),
               const Text(
-                "Two-Factor Authentication Enabled",
+                "Two-factor authentication is on",
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
               Text(
                 "Your account is protected using an authenticator app.",
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey.shade600),
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 20),
 
               ListTile(
-                leading: const Icon(Icons.security),
-                title: const Text("Authenticator App (TOTP)"),
+                leading: Icon(
+                  Icons.phonelink_lock_rounded,
+                  color: theme.colorScheme.onPrimaryContainer,
+                ),
+                title: const Text("Authenticator app"),
                 trailing: Chip(
                   label: const Text("Active"),
-                  backgroundColor: Colors.green.shade100,
-                  labelStyle: TextStyle(color: theme.colorScheme.primary),
+                  backgroundColor: AppTint.of(context, AppTone.aid).bg,
+                  labelStyle: TextStyle(
+                    color: AppTint.of(context, AppTone.aid).ink,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
 
@@ -185,13 +204,15 @@ class _TwoFactorPageState extends State<TwoFactorPage> {
                 width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: theme.colorScheme.error,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    backgroundColor: AppColors.criticalBrick.withValues(
+                      alpha: 0.12,
+                    ),
+                    foregroundColor: AppColors.criticalBrick,
                   ),
                   onPressed: disabling ? null : () => disableMfa(factor.id),
                   child: disabling
                       ? const CircularProgressIndicator(color: Colors.white)
-                      : const Text("Disable MFA"),
+                      : const Text("Turn off two-factor"),
                 ),
               ),
             ],
@@ -208,8 +229,8 @@ class _TwoFactorPageState extends State<TwoFactorPage> {
     return SizedBox(
       height: 550,
       child: Card(
-        elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -222,7 +243,7 @@ class _TwoFactorPageState extends State<TwoFactorPage> {
               Text(
                 "Use Google Authenticator, Microsoft Authenticator, or Authy",
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey.shade600),
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 20),
 
@@ -254,10 +275,7 @@ class _TwoFactorPageState extends State<TwoFactorPage> {
                 decoration: InputDecoration(
                   labelText: "6-digit verification code",
                   counterText: "",
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: theme.colorScheme.onSurface),
-                  ),
+                  fillColor: theme.colorScheme.surfaceContainerHighest,
                 ),
               ),
 
@@ -299,10 +317,18 @@ class _TwoFactorPageState extends State<TwoFactorPage> {
     return Center(
       child: Column(
         children: [
-          enrolling
-              ? Lottie.asset('assets/lottie/loading_paperplane.json')
-              : Image.asset('assets/images/2fa.png'),
-          const SizedBox(height: 25),
+          const SizedBox(height: 12),
+          SecurityHero(
+            icon: Icons.phonelink_lock_rounded,
+            badges: const [Icons.pin_rounded, Icons.verified_user_rounded],
+            busy: enrolling,
+            title: enrolling ? 'Setting up…' : 'Add a second step to sign in',
+            subtitle: enrolling
+                ? 'Preparing your authenticator QR code.'
+                : 'Even if someone learns your password, they will also '
+                      'need a code from your authenticator app.',
+          ),
+          const SizedBox(height: 28),
           enrolling
               ? const SizedBox.shrink()
               : PrimaryButton(
@@ -323,7 +349,7 @@ class _TwoFactorPageState extends State<TwoFactorPage> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Two-Factor Authentication"),
+        title: const Text("Two-factor authentication"),
         leading: IconButton(
           icon: const Icon(Icons.chevron_left),
           onPressed: () => context.pop(),

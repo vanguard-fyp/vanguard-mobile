@@ -24,9 +24,10 @@ class IconTextButton extends StatelessWidget {
       label: Text(
         txtIcon,
         style: TextStyle(
-            fontSize: 12, color: Theme.of(context).colorScheme.onSurface),
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurface,
+        ),
       ),
-      
     );
   }
 }

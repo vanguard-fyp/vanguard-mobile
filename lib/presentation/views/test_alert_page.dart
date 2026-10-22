@@ -12,7 +12,7 @@ class _TestAlertPageState extends State<TestAlertPage> {
   final _alertService = DisasterAlertService();
   final _titleController = TextEditingController();
   final _messageController = TextEditingController();
-  
+
   String _selectedSeverity = 'high';
   String _selectedAlertType = 'earthquake';
   bool _isLoading = false;
@@ -74,9 +74,7 @@ class _TestAlertPageState extends State<TestAlertPage> {
     final theme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Test Disaster Alert'),
-      ),
+      appBar: AppBar(title: const Text('Test Disaster Alert')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -219,12 +217,7 @@ class _TestAlertPageState extends State<TestAlertPage> {
                   'critical',
                   Icons.terrain,
                 ),
-                _buildQuickTestButton(
-                  'Flood',
-                  'flood',
-                  'high',
-                  Icons.water,
-                ),
+                _buildQuickTestButton('Flood', 'flood', 'high', Icons.water),
                 _buildQuickTestButton(
                   'Fire',
                   'fire',

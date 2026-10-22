@@ -36,9 +36,7 @@ class SettingsTile extends StatelessWidget {
         margin: const EdgeInsets.symmetric(vertical: 6),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: theme.outlineVariant.withValues(alpha: 0.3),
-          ),
+          side: BorderSide(color: theme.outlineVariant.withValues(alpha: 0.3)),
         ),
         child: ListTile(
           leading: Icon(icon),

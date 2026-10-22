@@ -8,6 +8,7 @@ import 'package:vanguard_mobile/domain/location/location_cubit.dart';
 import 'package:vanguard_mobile/domain/weather/weather_cubit.dart';
 import 'package:vanguard_mobile/presentation/layout/user_home/panic_overlay.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/home_greeting_header.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/home_header_scene.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/proximity_warning_banner.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/quick_actions_row.dart';
@@ -24,7 +25,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const double _pagePadding = 16;
+  static const double _pagePadding = 20;
 
   /// Last known device position, reused for the proximity warning banner.
   Position? _userPosition;
@@ -67,83 +68,60 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final panicMode = context.select<HomeCubit, bool>((c) => c.state.panicMode);
     final palette = HomePalette.of(context);
+    final topInset = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
       backgroundColor: palette.background,
       body: Stack(
         children: [
-          SafeArea(
-            bottom: false,
-            child: RefreshIndicator(
-              onRefresh: _refresh,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.only(top: 12, bottom: 110),
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      _pagePadding,
-                      0,
-                      _pagePadding,
-                      0,
+          RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 110),
+              children: [
+                // Illustrated flood-town band behind the header; the SOS
+                // card overlaps its curved lower edge.
+                Stack(
+                  children: [
+                    HomeHeaderScene(height: topInset + 155),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        _pagePadding,
+                        topInset + 14,
+                        _pagePadding,
+                        0,
+                      ),
+                      child: Column(
+                        children: [
+                          const HomeGreetingHeader(),
+                          const SizedBox(height: 45),
+                          SosHeroCard(
+                            onActivate: () => showSosActionSheet(context),
+                          ),
+                        ],
+                      ),
                     ),
-                    child: HomeGreetingHeader(),
-                  ),
-                  // Temporary cartoon "be careful" nudge when near an incident.
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: ProximityWarningBanner(position: _userPosition),
-                  ),
-                  const SizedBox(height: 20),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: _pagePadding,
-                    ),
-                    child: SosHeroCard(
-                      onActivate: () => showSosActionSheet(context),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: _pagePadding),
-                    child: _SectionTitle('Quick Actions'),
-                  ),
-                  const SizedBox(height: 12),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: _pagePadding),
-                    child: QuickActionsRow(),
-                  ),
-                  const SizedBox(height: 26),
-                  const SafetyTipsCarousel(pagePadding: _pagePadding),
-                  const SizedBox(height: 26),
-                  TrendingIncidentsSection(
-                    pagePadding: _pagePadding,
-                    userPosition: _userPosition,
-                  ),
-                ],
-              ),
+                  ],
+                ),
+                ProximityWarningBanner(position: _userPosition),
+                const SizedBox(height: 16),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: _pagePadding),
+                  child: QuickActionsRow(),
+                ),
+                const SizedBox(height: 16),
+                const SafetyTipsCarousel(pagePadding: _pagePadding),
+                const SizedBox(height: 24),
+                TrendingIncidentsSection(
+                  pagePadding: _pagePadding,
+                  userPosition: _userPosition,
+                ),
+              ],
             ),
           ),
           if (panicMode) const PanicOverlay(),
         ],
-      ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w800,
-        color: HomePalette.of(context).ink,
       ),
     );
   }

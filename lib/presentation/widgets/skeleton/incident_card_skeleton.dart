@@ -75,12 +75,11 @@ class TrendingCardSkeleton extends StatelessWidget {
 
     return SkeletonShimmer(
       child: Container(
-        width: 240,
+        width: 232,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: palette.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: palette.border),
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

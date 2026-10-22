@@ -1,18 +1,14 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-import 'package:vanguard_mobile/core/theme/severity_colors.dart';
+import 'package:vanguard_mobile/core/theme/app_colors.dart';
+import 'package:vanguard_mobile/core/theme/app_tints.dart';
+import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
-import 'package:vanguard_mobile/presentation/widgets/cards/status_timeline.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/hazard_art.dart';
 
-/// A compact card summarising one of the user's own submitted reports.
-///
-/// Surfaces the display id, title, severity badge and a status chip whose
-/// colour is driven by [statusColor] (Active → warning, Pending →
-/// onSurfaceVariant, Responding → primary, Resolved → success, Rejected →
-/// error). The submission time is shown as an elapsed-time label.
+/// A compact card summarising one of the user's own submitted reports:
+/// photo (or hazard artwork), reference + status, title, severity and age.
+/// White card in the app palette; status and severity use the shared tints.
 class MyReportCard extends StatelessWidget {
   const MyReportCard({super.key, required this.report, this.onTap});
 
@@ -21,40 +17,41 @@ class MyReportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final accent = severityColor(context, report.severity);
+    final palette = HomePalette.of(context);
     final status = report.status.isEmpty ? 'Pending' : report.status;
-    final imageUrl = report.mediaUrls.isNotEmpty ? report.mediaUrls.first : null;
+    final imageUrl = report.mediaUrls.isNotEmpty
+        ? report.mediaUrls.first.trim()
+        : '';
+    final art = HazardArt(
+      hazard: report.type,
+      icon: _icon(report.type),
+      iconSize: 24,
+    );
 
     return Material(
-      color: cs.surface,
-      borderRadius: BorderRadius.circular(18),
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Ink(
-          decoration: BoxDecoration(
-            color: cs.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: cs.outlineVariant.withValues(alpha: 0.25),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: cs.onSurface.withValues(alpha: 0.04),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          padding: const EdgeInsets.all(14),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 6, 10),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (imageUrl != null && imageUrl.trim().isNotEmpty) ...[
-                _ReportThumbnail(imageUrl: imageUrl.trim(), accent: accent),
-                const SizedBox(width: 12),
-              ],
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox.square(
+                  dimension: 64,
+                  child: imageUrl.startsWith('http')
+                      ? Image.network(
+                          imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => art,
+                        )
+                      : art,
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -65,50 +62,53 @@ class MyReportCard extends StatelessWidget {
                           child: Text(
                             report.displayId.isEmpty
                                 ? 'Report'
-                                : '#${report.displayId}',
-                            style: GoogleFonts.inter(
+                                : report.displayId,
+                            style: TextStyle(
                               fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.3,
-                              color: cs.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                              color: palette.inkSoft,
                             ),
                           ),
                         ),
-                        _StatusChip(status: status),
+                        _Pill(
+                          label: status,
+                          tint: _statusTint(context, status),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Text(
                       report.title.isEmpty ? 'Untitled report' : report.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(
+                      style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                         height: 1.25,
-                        color: cs.onSurface,
+                        color: palette.ink,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
-                        _SeverityBadge(
-                          label: report.severity.isEmpty ? 'Info' : report.severity,
-                          accent: accent,
+                        _Pill(
+                          label: report.severity.isEmpty
+                              ? 'Info'
+                              : report.severity,
+                          tint: _severityTint(context, report.severity),
                         ),
                         const Spacer(),
                         Icon(
                           Icons.schedule_rounded,
                           size: 13,
-                          color: cs.onSurfaceVariant,
+                          color: palette.inkSoft,
                         ),
                         const SizedBox(width: 4),
                         Text(
                           _timeAgo(report.timestamp),
-                          style: GoogleFonts.inter(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurfaceVariant,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: palette.inkSoft,
                           ),
                         ),
                       ],
@@ -116,6 +116,7 @@ class MyReportCard extends StatelessWidget {
                   ],
                 ),
               ),
+              Icon(Icons.chevron_right_rounded, color: palette.inkSoft),
             ],
           ),
         ),
@@ -124,112 +125,58 @@ class MyReportCard extends StatelessWidget {
   }
 }
 
-class _ReportThumbnail extends StatelessWidget {
-  const _ReportThumbnail({required this.imageUrl, required this.accent});
-
-  final String imageUrl;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    const size = 64.0;
-    final radius = BorderRadius.circular(12);
-    final isNetwork = imageUrl.startsWith('http://') || imageUrl.startsWith('https://');
-
-    return ClipRRect(
-      borderRadius: radius,
-      child: isNetwork
-          ? Image.network(
-              imageUrl,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: radius,
-                ),
-                child: Icon(Icons.broken_image_rounded, color: accent, size: 24),
-              ),
-            )
-          : Image.file(
-              File(imageUrl),
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: radius,
-                ),
-                child: Icon(Icons.broken_image_rounded, color: accent, size: 24),
-              ),
-            ),
-    );
-  }
+AppTint _statusTint(BuildContext context, String status) {
+  final palette = HomePalette.of(context);
+  return switch (status.toLowerCase().trim()) {
+    'resolved' => AppTint.of(context, AppTone.aid),
+    'responding' => AppTint(palette.primary, Colors.white),
+    'rejected' => AppTint(palette.surfaceAlt, palette.inkSoft),
+    _ => AppTint(palette.disc, palette.discIcon),
+  };
 }
 
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.status});
-
-  final String status;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = statusColor(context, status);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            status,
-            style: GoogleFonts.inter(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
-        ],
-      ),
+AppTint _severityTint(BuildContext context, String severity) {
+  final s = severity.toLowerCase().trim();
+  if (s == 'critical' || s == 'high') {
+    return AppTint(
+      AppColors.criticalBrick.withValues(alpha: 0.12),
+      AppColors.criticalBrick,
     );
   }
+  final palette = HomePalette.of(context);
+  return AppTint(palette.disc, palette.discIcon);
 }
 
-class _SeverityBadge extends StatelessWidget {
-  const _SeverityBadge({required this.label, required this.accent});
+IconData _icon(String type) => switch (type.toLowerCase().trim()) {
+  'flood' => Icons.water_rounded,
+  'flash flood' => Icons.flood_rounded,
+  'landslide' => Icons.terrain_rounded,
+  'severe storm' => Icons.thunderstorm_rounded,
+  'forest fire' => Icons.local_fire_department_rounded,
+  'haze' => Icons.blur_on_rounded,
+  _ => Icons.report_problem_rounded,
+};
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.label, required this.tint});
 
   final String label;
-  final Color accent;
+  final AppTint tint;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.14),
+        color: tint.bg,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         label,
-        style: GoogleFonts.inter(
+        style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
-          color: accent,
+          color: tint.ink,
         ),
       ),
     );

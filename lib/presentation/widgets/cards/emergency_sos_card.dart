@@ -10,7 +10,9 @@ class EmergencySosCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final elderMode = context.select<HomeCubit, bool>((cubit) => cubit.state.elderMode);
+    final elderMode = context.select<HomeCubit, bool>(
+      (cubit) => cubit.state.elderMode,
+    );
     return Semantics(
       label: 'Emergency SOS Button',
       hint: 'Long press to activate emergency alert',

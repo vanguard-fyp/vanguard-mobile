@@ -49,12 +49,17 @@ class LocalIncident {
 
   factory LocalIncident.fromJson(Map<String, dynamic> json) {
     final statusStr = (json['status'] ?? '').toString();
-    final verifiedVal = json['verified'] == true ||
+    final verifiedVal =
+        json['verified'] == true ||
         statusStr.toLowerCase() == 'verified' ||
         statusStr.toLowerCase() == 'active' ||
         statusStr.toLowerCase() == 'responding' ||
         statusStr.toLowerCase() == 'resolved' ||
         json['verified_at'] != null;
+    // The API sends position as `coordinates: [lat, lng]`; older payloads
+    // used flat lat/lng fields.
+    final coords = json['coordinates'];
+    final pair = coords is List && coords.length >= 2 ? coords : null;
 
     return LocalIncident(
       id: (json['id'] ?? '').toString(),
@@ -65,19 +70,25 @@ class LocalIncident {
       state: json['state'] as String?,
       district: json['district'] as String?,
       postcode: json['postcode'] as String?,
-      lat: _toDouble(json['lat'] ?? json['latitude']),
-      lng: _toDouble(json['lng'] ?? json['longitude']),
+      lat: _toDouble(json['lat'] ?? json['latitude'] ?? pair?[0]),
+      lng: _toDouble(json['lng'] ?? json['longitude'] ?? pair?[1]),
       severity: (json['severity'] ?? '').toString(),
       status: statusStr,
       affectedPopulation: _toInt(json['affected_population']),
       description: json['description'] as String?,
       aiPriorityScore: _toInt(json['ai_priority_score']),
-      timestamp: _toDateTime(json['timestamp'] ?? json['created_at'] ?? json['occurred_at']),
+      timestamp: _toDateTime(
+        json['timestamp'] ?? json['created_at'] ?? json['occurred_at'],
+      ),
       reporterContact: json['reporter_contact'] as String?,
       mediaUrls: _toStringList(json['media_urls']),
       verified: verifiedVal,
-      verifiedAt: json['verified_at'] != null ? _toDateTime(json['verified_at']) : null,
-      resolvedAt: json['resolved_at'] != null ? _toDateTime(json['resolved_at']) : null,
+      verifiedAt: json['verified_at'] != null
+          ? _toDateTime(json['verified_at'])
+          : null,
+      resolvedAt: json['resolved_at'] != null
+          ? _toDateTime(json['resolved_at'])
+          : null,
       verifiedBy: json['verified_by'] as String?,
     );
   }

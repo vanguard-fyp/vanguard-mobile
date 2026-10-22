@@ -47,7 +47,7 @@ class TrendingIncidentsSection extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            SizedBox(height: 156, child: _body(context, state, localItems)),
+            SizedBox(height: 176, child: _body(context, state, localItems)),
             const SizedBox(height: 12),
           ],
         );
@@ -136,6 +136,8 @@ class _LocalCard extends StatelessWidget {
       subtitle: incident.location,
       trailing: trendingTimeAgo(incident.timestamp),
       isNearby: isNearby,
+      hazard: incident.type,
+      photoUrl: incident.mediaUrls.isEmpty ? null : incident.mediaUrls.first,
     );
   }
 
