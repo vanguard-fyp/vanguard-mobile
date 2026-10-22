@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vanguard_mobile/data/model/announcement/announcement.dart';
@@ -48,15 +50,57 @@ class AnnouncementState {
 }
 
 class AnnouncementCubit extends Cubit<AnnouncementState> {
-  AnnouncementCubit(this._service) : super(const AnnouncementState());
+  /// [deviceToken] gives this device's push token, used to also list the AI
+  /// early warnings sent to its area. [pushes] fires when a push arrives
+  /// while the app is open.
+  AnnouncementCubit(
+    this._service, {
+    String? Function()? deviceToken,
+    Stream<void>? pushes,
+  }) : _tokenOf = deviceToken,
+       super(const AnnouncementState()) {
+    _subscriptions.add(_service.watchChanges().listen((_) => _refreshSoon()));
+    if (pushes != null) {
+      _subscriptions.add(pushes.listen((_) => _refreshSoon()));
+    }
+  }
 
   final IAnnouncementService _service;
+  final String? Function()? _tokenOf;
+  final List<StreamSubscription<void>> _subscriptions = [];
+  Timer? _debounce;
 
   static const _readKey = 'announcements_read_ids';
   static const _dismissedKey = 'announcements_dismissed_ids';
 
-  Future<void> loadAnnouncements() async {
-    emit(state.copyWith(isLoading: true, error: null));
+  /// Several changes in a row (e.g. an edit then a re-send) reload once.
+  void _refreshSoon() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 800), () {
+      if (!isClosed) loadAnnouncements(silent: true);
+    });
+  }
+
+  Future<List<Announcement>> _warnings() async {
+    try {
+      return await _service.fetchWarnings(_tokenOf?.call());
+    } catch (_) {
+      return const []; // Warnings are extra; announcements still show.
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    _debounce?.cancel();
+    for (final s in _subscriptions) {
+      await s.cancel();
+    }
+    return super.close();
+  }
+
+  /// [silent] reloads without the loading spinner (live updates).
+  Future<void> loadAnnouncements({bool silent = false}) async {
+    if (!silent) emit(state.copyWith(isLoading: true, error: null));
     Set<String> read = state.readIds, dismissed = state.dismissedIds;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -66,16 +110,18 @@ class AnnouncementCubit extends Cubit<AnnouncementState> {
       // Preferences unavailable: everything simply shows as unread.
     }
     try {
-      final list = await _service.fetchActive();
+      final results = await Future.wait([_service.fetchActive(), _warnings()]);
+      if (isClosed) return;
       emit(
         state.copyWith(
-          announcements: list,
+          announcements: [...results[0], ...results[1]],
           isLoading: false,
           readIds: read,
           dismissedIds: dismissed,
         ),
       );
     } catch (e) {
+      if (isClosed) return;
       emit(
         state.copyWith(
           isLoading: false,

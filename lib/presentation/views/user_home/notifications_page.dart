@@ -16,14 +16,28 @@ enum _Filter { all, unread, alerts, advisories }
 /// and two lines of detail. Tap to read (and expand); swipe left to delete
 /// with undo; the double-tick button marks everything as read.
 class NotificationsPage extends StatefulWidget {
-  const NotificationsPage({super.key});
+  const NotificationsPage({super.key, this.focusId});
+
+  /// Opened from a push: show everything with this item expanded and read.
+  final String? focusId;
 
   @override
   State<NotificationsPage> createState() => _NotificationsPageState();
 }
 
 class _NotificationsPageState extends State<NotificationsPage> {
-  _Filter _filter = _Filter.unread;
+  late _Filter _filter = widget.focusId == null ? _Filter.unread : _Filter.all;
+
+  @override
+  void initState() {
+    super.initState();
+    final id = widget.focusId;
+    if (id != null) {
+      // The pushed item may be newer than the list on screen.
+      final cubit = context.read<AnnouncementCubit>();
+      cubit.loadAnnouncements(silent: true).then((_) => cubit.markRead(id));
+    }
+  }
 
   static bool _urgent(Announcement a) {
     final s = a.severity.toLowerCase();
@@ -139,6 +153,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           announcement: entry.value[i],
                           read: state.isRead(entry.value[i]),
                           urgent: _urgent(entry.value[i]),
+                          initiallyExpanded:
+                              entry.value[i].id == widget.focusId,
                         ),
                       ),
                     ],
@@ -274,18 +290,20 @@ class _NotificationRow extends StatefulWidget {
     required this.announcement,
     required this.read,
     required this.urgent,
+    this.initiallyExpanded = false,
   });
 
   final Announcement announcement;
   final bool read;
   final bool urgent;
+  final bool initiallyExpanded;
 
   @override
   State<_NotificationRow> createState() => _NotificationRowState();
 }
 
 class _NotificationRowState extends State<_NotificationRow> {
-  bool _expanded = false;
+  late bool _expanded = widget.initiallyExpanded;
 
   // Agency names and codes that stay upper case when a shouted (ALL CAPS)
   // title is shown in title case.
@@ -351,6 +369,8 @@ class _NotificationRowState extends State<_NotificationRow> {
   }
 
   IconData get _icon {
+    // AI prediction (advisory), distinct from official alerts.
+    if (widget.announcement.isAdvisory) return Icons.auto_awesome_outlined;
     final c = widget.announcement.category.toLowerCase();
     if (c.contains('evacuat')) return Icons.directions_run_rounded;
     if (c.contains('warning') || c.contains('alert')) {
@@ -454,7 +474,9 @@ class _NotificationRowState extends State<_NotificationRow> {
                   if (a.category.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
-                      a.category,
+                      a.isAdvisory
+                          ? '${a.category} · AI advisory, not an official order'
+                          : a.category,
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,

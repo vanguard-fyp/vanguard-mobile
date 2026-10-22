@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:vanguard_mobile/core/config/app_config.dart';
 import 'package:vanguard_mobile/data/model/announcement/announcement.dart';
 import 'package:vanguard_mobile/data/service/interface/announcement/i_announcement_service.dart';
@@ -38,7 +40,58 @@ class AnnouncementService implements IAnnouncementService {
       );
     }
 
-    final decoded = jsonDecode(response.body);
+    return _parse(jsonDecode(response.body));
+  }
+
+  /// `POST {base}/notifications/warnings` — the token goes in the body.
+  @override
+  Future<List<Announcement>> fetchWarnings(String? deviceToken) async {
+    if (deviceToken == null || deviceToken.isEmpty) return const [];
+    final response = await _client
+        .post(
+          Uri.parse('$_base/notifications/warnings'),
+          headers: _jsonHeaders,
+          body: jsonEncode({'token': deviceToken}),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      return const []; // Warnings are extra; announcements still show.
+    }
+    return _parse(jsonDecode(response.body));
+  }
+
+  /// One event per change to the `announcements` table (insert, edit,
+  /// withdraw). Nothing is emitted when Supabase is not configured.
+  @override
+  Stream<void> watchChanges() {
+    late final StreamController<void> controller;
+    RealtimeChannel? channel;
+    controller = StreamController<void>(
+      onListen: () {
+        try {
+          channel = Supabase.instance.client
+              .channel('announcements_feed')
+              .onPostgresChanges(
+                event: PostgresChangeEvent.all,
+                schema: 'public',
+                table: 'announcements',
+                callback: (_) {
+                  if (!controller.isClosed) controller.add(null);
+                },
+              )
+              .subscribe();
+        } catch (_) {
+          // Supabase not initialised: pull-to-refresh still works.
+        }
+      },
+      onCancel: () async {
+        await channel?.unsubscribe();
+      },
+    );
+    return controller.stream;
+  }
+
+  List<Announcement> _parse(dynamic decoded) {
     return _extractList(decoded)
         .whereType<Map>()
         .map((e) => Announcement.fromJson(Map<String, dynamic>.from(e)))

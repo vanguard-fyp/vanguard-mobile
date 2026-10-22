@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:vanguard_mobile/core/config/app_config.dart';
@@ -26,6 +29,27 @@ class FirebaseMessagingService {
 
   String? _fcmToken;
   String? get fcmToken => _fcmToken;
+
+  /// Opens the screen for a tapped notification (set by main.dart once the
+  /// router exists). A tap that arrives earlier is kept until then.
+  void Function(Map<String, dynamic> data)? _onOpen;
+  Map<String, dynamic>? _pendingOpen;
+
+  set onOpen(void Function(Map<String, dynamic> data) handler) {
+    _onOpen = handler;
+    final pending = _pendingOpen;
+    _pendingOpen = null;
+    if (pending != null) handler(pending);
+  }
+
+  void _open(Map<String, dynamic> data) {
+    final handler = _onOpen;
+    if (handler == null) {
+      _pendingOpen = data;
+    } else {
+      handler(data);
+    }
+  }
 
   /// Initializes notification permission and foreground presentation only.
   /// Token persistence belongs to the Vanguard API integration and is omitted
@@ -59,7 +83,22 @@ class FirebaseMessagingService {
         // Listen for token refresh
         _firebaseMessaging.onTokenRefresh.listen((newToken) {
           _fcmToken = newToken;
+          registerTokenWithBackend();
         });
+
+        // Sign-in / sign-out: re-register so the token follows the account
+        // (a signed-out device still gets area alerts).
+        try {
+          Supabase.instance.client.auth.onAuthStateChange.listen((event) {
+            final e = event.event;
+            if (e == AuthChangeEvent.signedIn ||
+                e == AuthChangeEvent.signedOut) {
+              registerTokenWithBackend();
+            }
+          });
+        } catch (_) {
+          // Supabase not configured — the launch registration still runs.
+        }
 
         // Handle foreground messages
         FirebaseMessaging.onMessage.listen((RemoteMessage message) {
@@ -129,7 +168,13 @@ class FirebaseMessagingService {
   void _handleForegroundMessage(RemoteMessage message) {
     // Show local notification when app is in foreground
     _showLocalNotification(message);
+    _arrivals.add(null);
   }
+
+  final StreamController<void> _arrivals = StreamController<void>.broadcast();
+
+  /// Fires when a push arrives while the app is open (lists refresh on it).
+  Stream<void> get arrivals => _arrivals.stream;
 
   /// Show local notification
   Future<void> _showLocalNotification(RemoteMessage message) async {
@@ -166,23 +211,44 @@ class FirebaseMessagingService {
         notificationDetails: notificationDetails,
         payload: jsonEncode(message.data),
       );
-    } catch (e) {}
+    } catch (e) {
+      // Logged, not swallowed: a failure here means a foreground alert was lost.
+      debugPrint('[Push] could not show foreground notification: $e');
+    }
   }
 
   /// Handle notification tap when app is in background
   void _handleNotificationTap(RemoteMessage message) {
-    // Navigate to appropriate screen based on notification data
-    // You can use a navigation service or global key to navigate
-    // Example: navigatorKey.currentState?.pushNamed('/alert-details', arguments: message.data);
+    _open(Map<String, dynamic>.from(message.data));
   }
 
   /// Handle local notification tap
   void _handleLocalNotificationTap(String payload) {
     try {
-      jsonDecode(payload);
-      // Handle navigation based on data
-      // ignore: empty_catches
-    } catch (e) {}
+      final data = jsonDecode(payload);
+      if (data is Map) _open(Map<String, dynamic>.from(data));
+    } catch (_) {}
+  }
+
+  /// The device's position, only when the citizen already allowed location
+  /// (never prompts here). The backend uses it to target area alerts.
+  Future<Position?> _consentedPosition() async {
+    try {
+      final permission = await Geolocator.checkPermission();
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) {
+        return null;
+      }
+      return await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.medium,
+              timeLimit: Duration(seconds: 8),
+            ),
+          );
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Persists the current FCM token to the Vanguard API so the disaster-alert
@@ -208,6 +274,9 @@ class FirebaseMessagingService {
       userId = null;
     }
 
+    // Without a position the backend keeps the device's last known area.
+    final position = await _consentedPosition();
+
     try {
       await http
           .post(
@@ -220,6 +289,8 @@ class FirebaseMessagingService {
               'token': token,
               'platform': platform,
               'user_id': ?userId,
+              'lat': ?position?.latitude,
+              'lng': ?position?.longitude,
             }),
           )
           .timeout(const Duration(seconds: 5));

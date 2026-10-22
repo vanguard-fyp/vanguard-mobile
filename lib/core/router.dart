@@ -174,7 +174,8 @@ GoRouter createRouter(AuthCubit authCubit) {
       ),
       GoRoute(
         path: '/notifications',
-        builder: (_, _) => const NotificationsPage(),
+        builder: (_, state) =>
+            NotificationsPage(focusId: state.uri.queryParameters['focus']),
       ),
       GoRoute(
         path: '/search-disaster',

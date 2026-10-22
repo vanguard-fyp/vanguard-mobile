@@ -73,13 +73,33 @@ void main() async {
   }
 
   final authCubit = AuthCubit(dataMode);
+  final router = createRouter(authCubit);
+  FirebaseMessagingService().onOpen = (data) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => openPushTarget(router, data))
+      ..scheduleFrame();
+  };
   runApp(
     MyApp(
       preferences: prefs,
       dataMode: dataMode,
       authCubit: authCubit,
-      router: createRouter(authCubit),
+      router: router,
     ),
+  );
+}
+
+/// Announcements and AI warnings both open in Notifications, expanded.
+void openPushTarget(GoRouter router, Map<String, dynamic> data) {
+  final id = switch (data['type']) {
+    'announcement' => data['id']?.toString(),
+    'prediction' => data['job_id'] == null ? null : 'push:${data['job_id']}',
+    _ => null,
+  };
+  router.push(
+    id == null
+        ? '/notifications'
+        : Uri(path: '/notifications', queryParameters: {'focus': id}).toString(),
   );
 }
 
@@ -125,7 +145,11 @@ class MyApp extends StatelessWidget {
         ),
         BlocProvider(
           create: (_) =>
-              AnnouncementCubit(AnnouncementService())..loadAnnouncements(),
+              AnnouncementCubit(
+                AnnouncementService(),
+                deviceToken: () => FirebaseMessagingService().fcmToken,
+                pushes: FirebaseMessagingService().arrivals,
+              )..loadAnnouncements(),
         ),
         BlocProvider(
           create: (_) => IncidentFeedCubit(IncidentService(), GdacsService()),
