@@ -283,13 +283,13 @@ class _MedicalInfoPageState extends State<MedicalInfoPage> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                _Field(
-                  palette: palette,
-                  label: 'Full name',
-                  controller: _name,
-                  hint: 'e.g. Olivia Smith',
-                ),
-                const SizedBox(height: 16),
+                // _Field(
+                //   palette: palette,
+                //   label: 'Full name',
+                //   controller: _name,
+                //   hint: 'e.g. Olivia Smith',
+                // ),
+                // const SizedBox(height: 16),
                 _BloodTypeField(
                   palette: palette,
                   value: _bloodType,

@@ -647,18 +647,18 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                 ),
               ),
-              const SizedBox(height: 2),
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                style: TextButton.styleFrom(
-                  foregroundColor: palette.discIcon,
-                  minimumSize: const Size(double.infinity, 46),
-                ),
-                child: const Text(
-                  'Edit my report',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
+              // const SizedBox(height: 2),
+              // TextButton(
+              //   onPressed: () => Navigator.of(ctx).pop(),
+              //   style: TextButton.styleFrom(
+              //     foregroundColor: palette.discIcon,
+              //     minimumSize: const Size(double.infinity, 46),
+              //   ),
+              //   child: const Text(
+              //     'Edit my report',
+              //     style: TextStyle(fontWeight: FontWeight.w700),
+              //   ),
+              // ),
             ],
           ),
         ),

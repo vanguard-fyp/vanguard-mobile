@@ -155,6 +155,10 @@ class _NewRequestTab extends StatefulWidget {
     'Landslide',
     'Severe Storm',
     'Forest Fire',
+    'Haze',
+    'Earthquake',
+    'Drought',
+    'Other',
   ];
 
   static const _affectedRanges = <({String label, int count})>[
