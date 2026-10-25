@@ -9,6 +9,7 @@ import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
 import 'package:vanguard_mobile/data/service/weather/weather_service.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/hazard_art.dart';
+import 'package:vanguard_mobile/presentation/widgets/map/location_map_actions.dart';
 import 'package:vanguard_mobile/presentation/widgets/utils/snackbar_utility.dart';
 import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
@@ -504,30 +505,10 @@ class _LocationCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          OutlinedButton.icon(
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              launchUrl(
-                Uri.https('www.google.com', '/maps/search/', {
-                  'api': '1',
-                  'query': '${event.lat},${event.lon}',
-                }),
-                mode: LaunchMode.externalApplication,
-              );
-            },
-            icon: const Icon(Icons.map_rounded, size: 18),
-            label: const Text(
-              'Open in Maps',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: palette.discIcon,
-              side: BorderSide(color: palette.discIcon),
-              minimumSize: const Size(double.infinity, 46),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
+          LocationMapActions(
+            lat: event.lat,
+            lng: event.lon,
+            name: event.title,
           ),
         ],
       ),

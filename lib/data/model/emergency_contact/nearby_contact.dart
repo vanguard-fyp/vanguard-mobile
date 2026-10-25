@@ -77,6 +77,19 @@ class NearbyContact {
     );
   }
 
+  /// Inverse of [NearbyContact.fromJson] (used by the offline facility cache).
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'phone_number': phoneNumber,
+    'category': category,
+    'place': place,
+    'lat': ?lat,
+    'lng': ?lng,
+    'opening_hours': ?openingHours,
+    'website': ?website,
+  };
+
   NearbyContact copyWith({double? distanceKm}) {
     return NearbyContact(
       id: id,

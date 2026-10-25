@@ -1,12 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/app_tints.dart';
@@ -16,8 +14,11 @@ import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
 import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/hazard_art.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/trending_incident_cards.dart';
+import 'package:vanguard_mobile/presentation/widgets/map/location_map_actions.dart';
 import 'package:vanguard_mobile/presentation/widgets/skeleton/skeleton_box.dart';
 import 'package:vanguard_mobile/core/utils/myr_time.dart';
+
+import '../../widgets/utils/ai_text.dart';
 
 /// Full detail view for a single [LocalIncident].
 ///
@@ -204,7 +205,7 @@ class _IncidentContent extends StatelessWidget {
             const _SectionLabel('What happened'),
             const SizedBox(height: 10),
             _WhiteCard(
-              child: Text(
+              child: AiText(
                 incident.description!,
                 style: TextStyle(
                   fontSize: 14.5,
@@ -634,30 +635,10 @@ class _LocationCard extends StatelessWidget {
           ),
           if (hasCoords) ...[
             const SizedBox(height: 14),
-            OutlinedButton.icon(
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                launchUrl(
-                  Uri.https('www.google.com', '/maps/search/', {
-                    'api': '1',
-                    'query': '${incident.lat},${incident.lng}',
-                  }),
-                  mode: LaunchMode.externalApplication,
-                );
-              },
-              icon: const Icon(Icons.map_rounded, size: 18),
-              label: const Text(
-                'Open in Maps',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: palette.discIcon,
-                side: BorderSide(color: palette.discIcon),
-                minimumSize: const Size(double.infinity, 46),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
+            LocationMapActions(
+              lat: incident.lat!,
+              lng: incident.lng!,
+              name: incident.title,
             ),
           ],
         ],

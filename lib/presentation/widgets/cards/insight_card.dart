@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/app_tints.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
+import 'package:vanguard_mobile/core/utils/ai_markdown.dart';
 import 'package:vanguard_mobile/data/model/incidents/incident_insight.dart';
+import 'package:vanguard_mobile/presentation/widgets/utils/ai_text.dart';
 
 /// A plain-language situation summary ("Around you" / "Around the world").
 ///
@@ -90,7 +92,8 @@ class InsightCard extends StatelessWidget {
                     Text(
                       loading
                           ? 'Summarising what is happening…'
-                          : insight?.summary ?? '',
+                          // One-line teaser: no room for formatting.
+                          : AiMarkdown.plain(insight?.summary ?? ''),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12.5, color: palette.inkSoft),
@@ -181,7 +184,7 @@ class InsightCard extends StatelessWidget {
                   color: palette.surface,
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: Text(
+                child: AiText(
                   insight.summary,
                   style: TextStyle(
                     fontSize: 14.5,
@@ -232,7 +235,7 @@ class InsightCard extends StatelessWidget {
                               ),
                               const SizedBox(width: 10),
                               Expanded(
-                                child: Text(
+                                child: AiText(
                                   h,
                                   style: TextStyle(
                                     fontSize: 14,
@@ -336,7 +339,8 @@ class _AdviceRow extends StatelessWidget {
                       color: palette.discIcon,
                     ),
                   ),
-                  TextSpan(text: text),
+                  // Inline after the label, so markers are dropped, not drawn.
+                  TextSpan(text: AiMarkdown.plain(text)),
                 ],
               ),
               style: TextStyle(

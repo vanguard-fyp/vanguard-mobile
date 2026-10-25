@@ -13,3 +13,12 @@ extension MyrTime on DateTime {
 
 /// Current Malaysian wall-clock time (for display only).
 DateTime myrNow() => DateTime.now().myr;
+
+/// [t] as an ISO-8601 timestamp in Malaysian time with its explicit offset,
+/// e.g. `2026-10-25T14:30:05+08:00` — for timestamps sent to the backend.
+String myrIso(DateTime t) {
+  final m = t.myr;
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${m.year.toString().padLeft(4, '0')}-${two(m.month)}-${two(m.day)}'
+      'T${two(m.hour)}:${two(m.minute)}:${two(m.second)}+08:00';
+}

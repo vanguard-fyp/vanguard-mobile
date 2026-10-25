@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:vanguard_mobile/core/config/app_config.dart';
 
 import 'package:vanguard_mobile/data/model/emergency_contact/nearby_contact.dart';
+import 'package:vanguard_mobile/data/service/emergency_contact/facility_cache.dart';
 import 'package:vanguard_mobile/data/service/interface/emergency_contact/i_nearby_contact_service.dart';
 import 'package:vanguard_mobile/data/service/map/nominatim_search_service.dart';
 
@@ -91,8 +92,13 @@ class OverpassNearbyService implements INearbyContactService {
   Future<List<NearbyContact>> fetchNearby({
     required double lat,
     required double lng,
-  }) {
-    return _queryAround(lat, lng);
+  }) async {
+    final contacts = await _queryAround(lat, lng);
+    // Kept for offline AI Assist ("nearest shelter / hospital number").
+    if (contacts.isNotEmpty) {
+      FacilityCache.save(lat, lng, contacts).ignore();
+    }
+    return contacts;
   }
 
   @override

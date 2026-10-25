@@ -8,6 +8,7 @@ import 'package:vanguard_mobile/core/theme/app_tints.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/data/model/incidents/incident_insight.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/insight_card.dart';
+import 'package:vanguard_mobile/presentation/widgets/utils/ai_text.dart';
 
 /// The mascot pops up from the bottom with a speech bubble that tells the
 /// insight in plain words. "Got it" tucks it away (the slim [InsightCard]
@@ -241,7 +242,7 @@ class _Bubble extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            Text(
+            AiText(
               insight.summary,
               maxLines: 5,
               overflow: TextOverflow.ellipsis,
@@ -266,7 +267,7 @@ class _Bubble extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
+                      child: AiText(
                         insight.advice!,
                         style: TextStyle(
                           fontSize: 13.5,

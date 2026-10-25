@@ -4,15 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/app_tints.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
+import 'package:vanguard_mobile/data/model/map/map_focus.dart';
 import 'package:vanguard_mobile/data/model/matching/ai_chat_message.dart';
 import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
 import 'package:vanguard_mobile/domain/ai_voice/ai_voice_assistant_provider.dart';
 import 'package:vanguard_mobile/domain/ai_voice/ai_voice_assistant_state.dart';
+import 'package:vanguard_mobile/domain/edge_ai/edge_ai_cubit.dart';
+import 'package:vanguard_mobile/presentation/widgets/utils/ai_text.dart';
+import 'package:vanguard_mobile/presentation/widgets/utils/snackbar_utility.dart';
 import 'package:vanguard_mobile/domain/matching/matching_cubit.dart';
+import 'package:vanguard_mobile/presentation/widgets/map/location_map_actions.dart';
 import 'package:vanguard_mobile/presentation/widgets/paint/voice_orb.dart';
 
 /// Emergency AI Voice Call screen designed for high-stress disaster assistance.
@@ -49,6 +55,12 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage> {
     // Talk to a Human chip (after the AI has said it is connecting them).
     _assistantSub = _assistant.stream.listen((s) {
       if (s.handoverRequested && !_handingOver && mounted) _talkToHuman();
+      // Mic / speech failures (e.g. no internet for the phone's recogniser)
+      // would otherwise leave the mic silently doing nothing.
+      final error = s.error;
+      if (error != null && mounted) {
+        showCustomSnackbar(context, error, isError: true);
+      }
     });
 
     _callTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -196,7 +208,10 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage> {
     Color statusColor;
     switch (state.status) {
       case AIAssistantStatus.listening:
-        statusText = 'Listening…';
+        // Offline recording has no auto end-of-speech; the tap ends it.
+        statusText = notifier.isRecordingOffline
+            ? 'Listening… tap the mic when done'
+            : 'Listening…';
         statusColor = AppColors.urgencyRed;
         break;
       case AIAssistantStatus.thinking:
@@ -211,12 +226,15 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage> {
         statusText = 'Connected';
         statusColor = AppColors.successGreen;
     }
+    final edgeAi = context.watch<EdgeAiCubit>().state;
 
     // Get last assistant message for live caption. Guard against the brief
     // first-build window where the cubit is still initialising and has no
     // messages yet (previously this threw "No element" → red error screen).
     String lastAssistantMessage = 'Connecting to Vanguard Emergency AI…';
     List<AICallPlace> lastPlaces = const [];
+    var lastOnDevice = false;
+    List<String> lastSources = const [];
     if (state.messages.isNotEmpty) {
       final assistantMsgs = state.messages
           .where((m) => m.role == 'assistant')
@@ -224,6 +242,14 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage> {
       lastAssistantMessage = assistantMsgs.isNotEmpty
           ? assistantMsgs.last.content
           : state.messages.last.content;
+      if (assistantMsgs.isNotEmpty) {
+        lastOnDevice = assistantMsgs.last.onDevice;
+        lastSources = assistantMsgs.last.sources;
+        // Streaming has started but no token has arrived yet.
+        if (lastAssistantMessage.isEmpty) {
+          lastAssistantMessage = 'Checking the safety guides on your phone…';
+        }
+      }
       // Places belong to the latest reply only (hidden once the caller asks
       // something else).
       if (state.messages.last.role == 'assistant') {
@@ -329,7 +355,9 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    statusText,
+                    lastOnDevice && state.status == AIAssistantStatus.idle
+                        ? 'Offline · answering on your phone'
+                        : statusText,
                     style: TextStyle(
                       color: textMuted,
                       fontSize: 14,
@@ -338,6 +366,13 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage> {
                   ),
                 ],
               ),
+              if (edgeAi.isPreparing) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Preparing offline mode · ${edgeAi.overallProgress}%',
+                  style: TextStyle(color: textMuted, fontSize: 12),
+                ),
+              ],
 
               // The AI's presence: a particle orb that reacts to the call
               // state. It fills the space left over and scales down when the
@@ -361,15 +396,28 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: SingleChildScrollView(
-                  child: Text(
-                    lastAssistantMessage,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: textColor,
-                      fontSize: 14,
-                      height: 1.45,
-                      fontWeight: FontWeight.w500,
-                    ),
+                  child: Column(
+                    children: [
+                      AiText(
+                        lastAssistantMessage,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: textColor,
+                          fontSize: 14,
+                          height: 1.45,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      // On-device replies name the guide sections they used.
+                      if (lastOnDevice && lastSources.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'From Vanguard guides: ${lastSources.join(', ')}',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: textMuted, fontSize: 11.5),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
@@ -477,7 +525,10 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage> {
                             size: 26,
                           ),
                           onPressed: () {
+                            HapticFeedback.selectionClick();
                             setState(() => _speakerOn = !_speakerOn);
+                            // Muted: replies still show, but are not read aloud.
+                            notifier.setVoiceMuted(!_speakerOn);
                           },
                         ),
                         const SizedBox(height: 6),
@@ -579,13 +630,13 @@ class _PlaceCard extends StatelessWidget {
   final AICallPlace place;
   final bool isBest;
 
-  Future<void> _navigate() => launchUrl(
-    Uri.https('www.google.com', '/maps/dir/', {
-      'api': '1',
-      'destination': '${place.lat},${place.lng}',
-      'travelmode': 'driving',
-    }),
-    mode: LaunchMode.externalApplication,
+  /// Routes to the place on our own map (hazard overlays visible).
+  void _showRoute(BuildContext context) => context.go(
+    MapFocus(
+      point: LatLng(place.lat, place.lng),
+      name: place.name,
+      route: true,
+    ).toLocation(),
   );
 
   @override
@@ -655,7 +706,16 @@ class _PlaceCard extends StatelessWidget {
               ],
             ),
           ),
-          action(Icons.directions_rounded, 'Navigate', _navigate),
+          action(
+            Icons.directions_rounded,
+            'Route on map',
+            () => _showRoute(context),
+          ),
+          action(
+            Icons.open_in_new_rounded,
+            'Navigate with Google Maps',
+            () => openExternalDirections(place.lat, place.lng),
+          ),
           if (hasPhone)
             action(
               Icons.call_rounded,

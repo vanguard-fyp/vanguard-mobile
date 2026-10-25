@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
+import 'package:vanguard_mobile/data/model/map/map_focus.dart';
 import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
 import 'package:vanguard_mobile/data/service/matching/agora_service.dart';
 import 'package:vanguard_mobile/domain/agora/agora_provider.dart';
@@ -257,7 +258,12 @@ GoRouter createRouter(AuthCubit authCubit) {
         routes: [
           GoRoute(path: '/home', builder: (_, _) => HomeScreen()),
           GoRoute(path: '/search', builder: (_, _) => const IncidentsPage()),
-          GoRoute(path: '/map', builder: (_, _) => const MapPage()),
+          GoRoute(
+            path: '/map',
+            builder: (_, state) => MapPage(
+              focus: MapFocus.fromQuery(state.uri.queryParameters),
+            ),
+          ),
           GoRoute(path: '/profile', builder: (_, _) => UserProfileScreen()),
         ],
       ),

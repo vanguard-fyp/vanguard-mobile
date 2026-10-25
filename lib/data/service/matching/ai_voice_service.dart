@@ -16,26 +16,18 @@ class AICallTurn {
     this.handoverSuggested = false,
   });
 
-  /// Up to 3 short, actionable guidance steps (older backends).
   final List<String> steps;
 
-  /// The conversational reply (spoken and shown).
   final String? replyText;
 
-  /// Real nearby places found for the caller, best first.
   final List<AICallPlace> places;
 
-  /// The caller asked for a person: start the human handover.
   final bool handoverSuggested;
 
-  /// Details the agent pulled from the conversation so far
-  /// (`location`, `hazard_type`; values may be null).
   final Map<String, dynamic> extracted;
 
-  /// False when the reply came from the on-device keyword fallback.
   final bool fromBackend;
 
-  /// The reply for the chat bubble / TTS.
   String get reply => (replyText != null && replyText!.isNotEmpty)
       ? replyText!
       : steps.length == 1
@@ -44,17 +36,11 @@ class AICallTurn {
           .join('\n');
 }
 
-/// Client for the backend AI Emergency Call Agent
-/// (`POST {API_BASE_URL}/agents/calls/{room_id}/turn|end`).
-///
-/// Falls back to on-device keyword guidance when the backend is unreachable so
-/// the caller always gets a reply.
 class AIVoiceService {
   AIVoiceService({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
 
-  // A place lookup (real places + road routing) can take ~15 s on a cold cache.
   static const Duration _timeout = Duration(seconds: 40);
 
   String get _base => AppConfig.apiBaseUrl;
@@ -196,6 +182,8 @@ class AIVoiceService {
       // Summary logging is non-critical for the caller.
     }
   }
+
+  static bool asksForHuman(String utterance) => _asksForHuman(utterance);
 
   static bool _asksForHuman(String utterance) {
     final t = utterance.toLowerCase();

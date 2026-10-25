@@ -1,15 +1,32 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import 'package:speech_to_text/speech_to_text.dart';
+import 'package:vanguard_mobile/core/utils/ai_markdown.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:vanguard_mobile/data/model/matching/ai_chat_message.dart';
 import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
+import 'package:vanguard_mobile/data/service/edge_ai/edge_ai_service.dart';
+import 'package:vanguard_mobile/data/service/edge_ai/offline_assistant_service.dart';
 import 'package:vanguard_mobile/data/service/matching/ai_voice_service.dart';
 import 'package:vanguard_mobile/data/service/matching/tts_service.dart';
 import 'package:vanguard_mobile/domain/ai_voice/ai_voice_assistant_state.dart';
 
 class AIAssistantCubit extends Cubit<AIAssistantState> {
-  AIAssistantCubit() : super(const AIAssistantState()) {
+  /// [offlineReady] reports whether the on-device models are installed
+  /// ([EdgeAiState.isReady]); when they are, replies fall back to on-device
+  /// guide answers instead of canned keyword tips whenever the server is
+  /// unreachable.
+  AIAssistantCubit({bool Function()? offlineReady, Connectivity? connectivity})
+    : _offlineReady = offlineReady ?? (() => false),
+      _connectivity = connectivity ?? Connectivity(),
+      super(const AIAssistantState()) {
     _init();
   }
 
@@ -19,6 +36,16 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
   final SpeechToText _stt = SpeechToText();
   final AIVoiceService _ai = AIVoiceService();
   final TTSService _tts = TTSService();
+  final OfflineAssistantService _offline = OfflineAssistantService();
+  final bool Function() _offlineReady;
+  final Connectivity _connectivity;
+  final AudioRecorder _recorder = AudioRecorder();
+  bool _recordingOffline = false;
+
+  /// Offline voice is recording (tap again to finish); online voice uses the
+  /// phone's recogniser, which ends by itself.
+  bool get isRecordingOffline => _recordingOffline;
+  Timer? _recordingCap;
 
   bool _isListening = false;
   bool _sttInitialized = false;
@@ -28,6 +55,11 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
   String? _sessionId;
   String? _requesterId;
   Map<String, dynamic> _extracted = const {};
+
+  /// Turns answered on-device while there was no network. The backend never
+  /// saw them, so they ride along with the first message once back online.
+  final List<({String caller, String reply})> _pendingOffline = [];
+  static const _maxCarriedTurns = 6;
 
   /// Backend conversation id. Usually the room id; when the caller comes back
   /// within [_resumeWindow] (e.g. "Back to AI Assist" after asking for a
@@ -41,7 +73,11 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
     try {
       _sttInitialized = await _stt.initialize(
         onError: (err) {
-          emit(state.copyWith(status: AIAssistantStatus.idle));
+          _isListening = false;
+          emit(state.copyWith(
+            status: AIAssistantStatus.idle,
+            error: _speechErrorMessage(err.errorMsg),
+          ));
         },
       );
     } catch (_) {
@@ -71,6 +107,8 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
       _requesterId = room?.requesterId;
     }
     _isListening = false;
+    // Each call starts with the speaker on (matches the page's default).
+    _voiceMuted = false;
 
     final last = _lastSession;
     if (last != null &&
@@ -94,6 +132,8 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
 
     _threadId = _sessionId;
     _extracted = const {};
+    // A fresh call has no offline history (a resumed one keeps it).
+    _pendingOffline.clear();
     emit(AIAssistantState(
       messages: [AIChatMessage(role: 'assistant', content: _welcome)],
     ));
@@ -143,7 +183,9 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
   /// The caller's position for nearby-place questions: a recent last-known fix
   /// straight away, otherwise a fresh fix within a few seconds. Null when
   /// location is off or not allowed (the AI then asks where they are).
-  Future<Position?> _callerPosition() async {
+  /// [allowStale] (offline only) falls back to an older last-known fix rather
+  /// than none; the online backend keeps the original behaviour.
+  Future<Position?> _callerPosition({bool allowStale = false}) async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return null;
       var permission = await Geolocator.checkPermission();
@@ -160,12 +202,18 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
               const Duration(minutes: 5)) {
         return last;
       }
-      return await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 6),
-        ),
-      );
+      try {
+        return await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 6),
+          ),
+        );
+      } catch (_) {
+        // No fresh fix in time (GPS indoors / cold start offline): offline,
+        // an older fix still beats no location for "nearest shelter".
+        return allowStale ? last : null;
+      }
     } catch (_) {
       return null;
     }
@@ -183,10 +231,46 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
     await _respond(trimmed);
   }
 
-  /// Sends the caller's [text] to the call agent, then shows and speaks the reply.
+  /// The AI Assist speaker button: when muted, replies are shown but not
+  /// read aloud, and any reply being read stops at once.
+  bool _voiceMuted = false;
+  bool get isVoiceMuted => _voiceMuted;
+
+  Future<void> setVoiceMuted(bool muted) async {
+    _voiceMuted = muted;
+    if (muted) {
+      try {
+        await _tts.stop();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _speak(String text) async {
+    if (_voiceMuted) return;
+    try {
+      // Never read Markdown markers ("star star") aloud.
+      await _tts.speak(AiMarkdown.plain(text).replaceAll(RegExp(r'\s+'), ' '));
+    } catch (_) {}
+  }
+
+  /// False only when the phone reports no network at all (airplane mode, no
+  /// signal) — then the server is skipped instead of waiting for a timeout.
+  Future<bool> _hasNetwork() async {
+    try {
+      final net = await _connectivity.checkConnectivity();
+      return !(net.length == 1 && net.first == ConnectivityResult.none);
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Sends the caller's [text] to the call agent, then shows and speaks the
+  /// reply. Only when the phone has no network at all (and the offline
+  /// models are installed) does it answer on-device instead.
   Future<void> _respond(String text) async {
+    final history = state.messages;
     final updatedMessages = [
-      ...state.messages,
+      ...history,
       AIChatMessage(role: 'user', content: text),
     ];
 
@@ -195,16 +279,31 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
       messages: updatedMessages,
     ));
 
+    if (_offlineReady() && !await _hasNetwork()) {
+      await _respondOnDevice(text, history, updatedMessages);
+      return;
+    }
+
     try {
       _sessionId ??= 'ai-assist-${DateTime.now().millisecondsSinceEpoch}';
       final position = await _callerPosition();
+      final carried = _pendingOffline.length;
       final turn = await _ai.sendTurn(
         _sessionId!,
-        text,
+        _withOfflineContext(text),
         threadId: _threadId,
         lat: position?.latitude,
         lng: position?.longitude,
       );
+      // Online mode is the original flow, untouched by the on-device AI:
+      // backend reply, its places and its human handover — or, if the
+      // backend fails, the service's own keyword fallback (which still hands
+      // over when the caller asks for a person).
+      // The backend has the offline turns now; keep them if it was not
+      // actually reached, so the next message tries again.
+      if (turn.fromBackend && carried > 0) {
+        _pendingOffline.removeRange(0, carried);
+      }
       if (turn.extracted.isNotEmpty) {
         _extracted = {
           ..._extracted,
@@ -225,9 +324,7 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
         status: AIAssistantStatus.speaking,
       ));
 
-      try {
-        await _tts.speak(turn.reply.replaceAll(RegExp(r'\s+'), ' '));
-      } catch (_) {}
+      await _speak(turn.reply);
 
       emit(state.copyWith(
         status: AIAssistantStatus.idle,
@@ -241,8 +338,218 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
     }
   }
 
+  void _rememberOffline(String caller, String reply) {
+    _pendingOffline.add((caller: caller, reply: reply));
+    if (_pendingOffline.length > _maxCarriedTurns) _pendingOffline.removeAt(0);
+  }
+
+  /// [text] as sent to the backend: on the first message after an offline
+  /// stretch, prefixed with what was said meanwhile so the call agent (and
+  /// the details it extracts for a responder handover) has the full story.
+  /// The chat bubble still shows only what the caller typed or said.
+  String _withOfflineContext(String text) {
+    if (_pendingOffline.isEmpty) return text;
+    String clip(String s) {
+      final flat = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+      return flat.length <= 240 ? flat : '${flat.substring(0, 240)}…';
+    }
+
+    final lines = [
+      for (final t in _pendingOffline) ...[
+        'Caller: ${clip(t.caller)}',
+        'Vanguard AI (offline, on the phone): ${clip(t.reply)}',
+      ],
+    ];
+    return '[Context: the caller had no internet for a while and talked to '
+        'the on-device assistant. That conversation:\n'
+        '${lines.join('\n')}\n'
+        'End of offline conversation.]\n\n'
+        'Caller now says: $text';
+  }
+
+  /// Answers [text] with the on-device model, grounded on the bundled safety
+  /// guides; the reply streams into the caption, then is spoken.
+  Future<void> _respondOnDevice(
+    String text,
+    List<AIChatMessage> history,
+    List<AIChatMessage> updatedMessages,
+  ) async {
+    try {
+      // GPS works without internet; nearest places come from the facility
+      // list saved the last time the phone was online.
+      // Asking for a person with no network: no responder can be reached,
+      // so say so plainly instead of answering something else.
+      if (AIVoiceService.asksForHuman(text)) {
+        const reply =
+            "You're offline, so I can't connect you to a person right now. "
+            'If you are in danger, call 999.';
+        emit(state.copyWith(
+          messages: [
+            ...updatedMessages,
+            AIChatMessage(role: 'assistant', content: reply, onDevice: true),
+          ],
+          status: AIAssistantStatus.speaking,
+        ));
+        _rememberOffline(text, reply);
+        await _speak(reply);
+        emit(state.copyWith(status: AIAssistantStatus.idle));
+        return;
+      }
+      final position = await _callerPosition(allowStale: true);
+      final plan = await _offline.prepare(
+        text,
+        history: history,
+        lat: position?.latitude,
+        lng: position?.longitude,
+      );
+      final seen = <String>{};
+      var reply = AIChatMessage(
+        role: 'assistant',
+        content: '',
+        onDevice: true,
+        places: plan.places,
+        // A places-only answer is not drawn from the guides.
+        sources: plan.placesOnly
+            ? const []
+            : [
+                for (final p in plan.passages)
+                  if (seen.add(p.source.label)) p.source.label,
+              ],
+      );
+      final buffer = StringBuffer();
+      // "Nearest shelter?" is a lookup: answer with the saved places only.
+      if (!plan.placesOnly) {
+        await for (final token in _offline.reply(plan)) {
+          if (isClosed) return;
+          buffer.write(token);
+          reply = reply.copyWith(content: buffer.toString());
+          emit(state.copyWith(messages: [...updatedMessages, reply]));
+        }
+      }
+      // Nearby places are facts from saved data, written by the app — the
+      // model is never trusted to name one.
+      final spoken = [
+        buffer.toString().trim(),
+        ?plan.placesNote,
+      ].where((s) => s.isNotEmpty).join('\n\n');
+      if (spoken.isEmpty) throw StateError('empty on-device reply');
+
+      emit(state.copyWith(
+        messages: [...updatedMessages, reply.copyWith(content: spoken)],
+        status: AIAssistantStatus.speaking,
+      ));
+      _rememberOffline(text, spoken);
+      await _speak(spoken);
+      emit(state.copyWith(status: AIAssistantStatus.idle));
+    } catch (_) {
+      if (isClosed) return;
+      // On-device answer failed: keyword guidance from the voice service.
+      final turn = await _ai.sendTurn(_sessionId ?? 'offline', text);
+      emit(state.copyWith(
+        messages: [
+          ...updatedMessages,
+          AIChatMessage(role: 'assistant', content: turn.reply),
+        ],
+        status: AIAssistantStatus.speaking,
+      ));
+      _rememberOffline(text, turn.reply);
+      await _speak(turn.reply);
+      emit(state.copyWith(status: AIAssistantStatus.idle));
+    }
+  }
+
+  /// Speech-recogniser errors as something the caller can act on. Android's
+  /// recogniser is a network service on most phones.
+  static String _speechErrorMessage(String code) => switch (code) {
+    'error_network' ||
+    'error_network_timeout' ||
+    'error_server' ||
+    'error_server_disconnected' ||
+    'error_language_unavailable' ||
+    'error_language_not_supported' =>
+      'Voice input needs the internet on this phone. Type your message instead.',
+    'error_no_match' || 'error_speech_timeout' =>
+      "I didn't catch that. Tap the mic and try again.",
+    'error_permission' || 'error_insufficient_permissions' =>
+      'Allow microphone access to talk to Vanguard AI.',
+    _ => 'Voice input stopped. Tap the mic to try again, or type instead.',
+  };
+
+  // ── Offline voice: record, then let Gemma 4 transcribe on-device ─────────
+
+  static const _maxRecording = Duration(seconds: 20);
+
+  Future<void> _startOfflineRecording() async {
+    try {
+      if (!await _recorder.hasPermission()) {
+        emit(state.copyWith(
+          status: AIAssistantStatus.idle,
+          error: 'Allow microphone access to talk to Vanguard AI.',
+        ));
+        return;
+      }
+      final dir = await getTemporaryDirectory();
+      await _recorder.start(
+        // Gemma 4 takes a whole 16 kHz mono WAV file.
+        const RecordConfig(
+          encoder: AudioEncoder.wav,
+          sampleRate: 16000,
+          numChannels: 1,
+        ),
+        path: p.join(dir.path, 'ai_assist_question.wav'),
+      );
+      _isListening = true;
+      _recordingOffline = true;
+      _recordingCap?.cancel();
+      _recordingCap = Timer(_maxRecording, () {
+        if (_recordingOffline) _finishOfflineRecording();
+      });
+      emit(state.copyWith(status: AIAssistantStatus.listening));
+    } catch (_) {
+      _isListening = false;
+      _recordingOffline = false;
+      emit(state.copyWith(
+        status: AIAssistantStatus.idle,
+        error: 'Microphone not available. Please type your message.',
+      ));
+    }
+  }
+
+  Future<void> _finishOfflineRecording() async {
+    _recordingCap?.cancel();
+    _isListening = false;
+    _recordingOffline = false;
+    emit(state.copyWith(status: AIAssistantStatus.thinking));
+    try {
+      final path = await _recorder.stop();
+      if (path == null) throw StateError('no recording');
+      final wav = await File(path).readAsBytes();
+      final text = await EdgeAiService.instance.transcribe(wav);
+      if (isClosed) return;
+      if (text.isEmpty) {
+        emit(state.copyWith(
+          status: AIAssistantStatus.idle,
+          error: "I didn't catch that. Tap the mic and try again.",
+        ));
+        return;
+      }
+      await _respond(text);
+    } catch (_) {
+      if (isClosed) return;
+      emit(state.copyWith(
+        status: AIAssistantStatus.idle,
+        error: "Couldn't understand the recording. Please type your message.",
+      ));
+    }
+  }
+
   Future<void> toggleListening() async {
     if (_isListening) {
+      // Offline: the tap ends the question; it is then transcribed.
+      if (_recordingOffline) {
+        await _finishOfflineRecording();
+        return;
+      }
       try {
         await _stt.stop();
       } catch (_) {}
@@ -255,6 +562,14 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
     try {
       await _tts.stop();
     } catch (_) {}
+
+    // No network: the phone's recogniser would fail, so record instead and
+    // let the on-device model listen.
+    final online = await _hasNetwork();
+    if (!online && _offlineReady()) {
+      await _startOfflineRecording();
+      return;
+    }
 
     if (!_sttInitialized) {
       try {
@@ -275,6 +590,10 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
 
     try {
       await _stt.listen(
+        // Online: the phone's normal (Google) recogniser, exactly as before.
+        // Offline without the AI models: try local recognition, which works
+        // on phones with downloaded language packs.
+        listenOptions: online ? null : SpeechListenOptions(onDevice: true),
         onResult: (result) async {
           if (!result.finalResult) return;
 
@@ -307,6 +626,17 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
   }
 
   Future<void> disposeAI() async {
+    try {
+      await _offline.stop();
+    } catch (_) {}
+    if (_recordingOffline) {
+      _recordingCap?.cancel();
+      _recordingOffline = false;
+      _isListening = false;
+      try {
+        await _recorder.cancel();
+      } catch (_) {}
+    }
     try {
       await _stt.stop();
       await _tts.stop();

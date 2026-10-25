@@ -62,7 +62,7 @@ dependencies:
   # Maps (OpenStreetMap via flutter_map — open source, offline-friendly tiles)
   geocoding: ^5.0.0
   geolocator: ^14.0.3
-  flutter_map: ^7.0.2
+  flutter_map: ^8.3.2
   latlong2: ^0.9.1
   flutter_polyline_points: ^3.1.0
 
@@ -84,6 +84,12 @@ dependencies:
   flutter_launcher_icons: ^0.14.4
   flutter_local_notifications: ^22.3.0
   uuid: ^4.6.0
+  flutter_edge_ai: ^2.5.2
+  flutter_edge_ai_litertlm: ^1.17.0
+  flutter_edge_ai_rag: ^1.1.2
+  flutter_edge_ai_sqlite: ^2.1.1
+  path: ^1.9.1
+  connectivity_plus: ^7.3.1
 
 dev_dependencies:
   flutter_test:

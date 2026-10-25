@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -15,9 +16,11 @@ import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
 import 'package:vanguard_mobile/core/theme/severity_colors.dart';
 import 'package:vanguard_mobile/data/model/map/affected_area.dart';
 import 'package:vanguard_mobile/data/model/map/evacuation_route.dart';
+import 'package:vanguard_mobile/data/model/map/map_focus.dart';
 import 'package:vanguard_mobile/data/model/emergency_contact/nearby_contact.dart';
 import 'package:vanguard_mobile/data/model/incidents/local_incident.dart';
 import 'package:vanguard_mobile/data/service/map/nominatim_search_service.dart';
+import 'package:vanguard_mobile/data/service/map/offline_tile_cache.dart';
 import 'package:vanguard_mobile/data/service/map/osrm_routing_service.dart';
 import 'package:vanguard_mobile/domain/map/map_data_cubit.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
@@ -26,6 +29,8 @@ import 'package:vanguard_mobile/presentation/widgets/map/disaster_sheet.dart';
 import 'package:vanguard_mobile/core/theme/app_tints.dart';
 import 'package:vanguard_mobile/presentation/widgets/map/evacuation_route_sheet.dart';
 import 'package:vanguard_mobile/presentation/widgets/map/layer_toggle_panel.dart';
+import 'package:vanguard_mobile/presentation/widgets/utils/ai_text.dart';
+import 'package:vanguard_mobile/core/utils/ai_markdown.dart';
 
 /// Navigation phases for the Waze/Google-style turn-by-turn flow.
 enum NavPhase { none, preview, following }
@@ -35,13 +40,18 @@ enum NavPhase { none, preview, following }
 /// The map is rendered with [FlutterMap] over OpenStreetMap tiles — an open
 /// source, offline-friendly basemap that needs no API key, which suits a
 /// disaster-response app better than a commercial provider.
+///
+/// [focus] (from `/map?lat=..&lng=..&name=..`) pins and centres a point other
+/// screens want to show, instead of opening an external maps app.
 class MapPage extends StatelessWidget {
-  const MapPage({super.key});
+  const MapPage({super.key, this.focus});
+
+  final MapFocus? focus;
 
   @override
   Widget build(BuildContext context) {
     // MapDataCubit is provided globally in main.dart.
-    return Theme(data: mapTheme(context), child: const MapView());
+    return Theme(data: mapTheme(context), child: MapView(focus: focus));
   }
 }
 
@@ -100,7 +110,9 @@ ThemeData mapTheme(BuildContext context) {
 }
 
 class MapView extends StatefulWidget {
-  const MapView({super.key});
+  const MapView({super.key, this.focus});
+
+  final MapFocus? focus;
 
   @override
   State<MapView> createState() => _MapViewState();
@@ -119,6 +131,13 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   bool _fabsCollapsed = false;
   Timer? _fabCollapseTimer;
   bool _mapReady = false;
+
+  /// A focus request waiting for the map to be built (see [_applyPendingFocus]).
+  MapFocus? _pendingFocus;
+
+  /// No network: routing is disabled and AI evacuation routes are hidden.
+  bool _offline = OfflineTileCache.isOffline;
+  StreamSubscription<List<ConnectivityResult>>? _netSub;
   Position? _currentPosition;
 
   /// True once a real GPS fix is known (false while showing the default
@@ -163,6 +182,13 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   @override
   void initState() {
     super.initState();
+    _pendingFocus = widget.focus;
+    _netSub = Connectivity().onConnectivityChanged.listen((net) {
+      final offline =
+          net.isEmpty ||
+          (net.length == 1 && net.first == ConnectivityResult.none);
+      if (mounted && offline != _offline) setState(() => _offline = offline);
+    });
     // Location is resolved first; loadMapData is called inside
     // _initializeLocation once we have real GPS coords so Overpass
     // queries run at the correct position.
@@ -176,7 +202,19 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   }
 
   @override
+  void didUpdateWidget(covariant MapView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The kept-alive map can receive a new focus without being recreated
+    // (e.g. "View on map" from another incident while the tab is alive).
+    if (widget.focus != null && widget.focus != oldWidget.focus) {
+      _pendingFocus = widget.focus;
+      _applyPendingFocus();
+    }
+  }
+
+  @override
   void dispose() {
+    _netSub?.cancel();
     _positionStreamSubscription?.cancel();
     _searchDebounce?.cancel();
     _fabCollapseTimer?.cancel();
@@ -308,6 +346,25 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   void _moveCamera(LatLng target, double zoom) {
     if (!_mapReady) return;
     _mapController.move(target, zoom);
+  }
+
+  /// Pins and centres the requested [MapFocus] once the map exists, reusing
+  /// the search-marker machinery (tap the pin to route; clear via search).
+  /// Only routes from a real GPS fix, never from the placeholder position.
+  void _applyPendingFocus() {
+    final focus = _pendingFocus;
+    if (focus == null || !_mapReady || !mounted) return;
+    _pendingFocus = null;
+    _searchController.text = focus.name;
+    setState(() {
+      _searchMarker = focus.point;
+      _searchMarkerName = focus.name;
+      _suggestions = const [];
+    });
+    _moveCamera(focus.point, 15);
+    if (focus.route && _hasGpsFix) {
+      _drawRoute(focus.point, destinationName: focus.name);
+    }
   }
 
   void _goToCurrentLocation() {
@@ -620,8 +677,9 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   List<Polyline> _buildPolylines(MapDataState state) {
     final lines = <Polyline>[];
 
-    // AI evacuation routes.
-    if (state.visibleLayers.contains('evacRoutes')) {
+    // AI evacuation routes — hidden offline: they were planned on live road
+    // data that may no longer hold.
+    if (!_offline && state.visibleLayers.contains('evacRoutes')) {
       for (final route in state.evacuationRoutes) {
         if (route.points.length < 2) continue;
         lines.add(
@@ -654,7 +712,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   // ── Map tap → hit-test overlays (flutter_map has no per-shape onTap) ────────
 
   void _onMapTap(MapDataState state, LatLng latlng) {
-    if (state.visibleLayers.contains('evacRoutes')) {
+    if (!_offline && state.visibleLayers.contains('evacRoutes')) {
       for (final route in state.evacuationRoutes) {
         if (route.points.length < 2) continue;
         if (_isNearPolyline(
@@ -772,6 +830,8 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
         .map((p) => LatLng(p.lat, p.lng))
         .toList(growable: false);
     if (pts.isEmpty) return;
+    // Its saved geometry may be out of date too: no offline navigation.
+    if (_blockRoutingOffline()) return;
 
     final destination = pts.last;
     final destName = route.destinationName ?? route.name;
@@ -794,8 +854,9 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       durationSeconds: etaSeconds.toDouble(),
       steps: [
         RouteStep(
+          // Shown in the one-line turn banner: plain text only.
           instruction: (route.recommendation?.isNotEmpty ?? false)
-              ? route.recommendation!
+              ? AiMarkdown.plain(route.recommendation!)
               : 'Follow the recommended evacuation route',
           distanceMeters: distanceKm * 1000,
           location: pts.first,
@@ -839,6 +900,8 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   /// loading state instead of blocking the whole screen.
   void _openEvacuationRoutePlanner(MapDataState state) {
     // Ensure the layer is visible so the chosen route is actually drawn.
+    // The planner and its routes need the server and live road data.
+    if (_blockRoutingOffline()) return;
     if (!state.visibleLayers.contains('evacRoutes')) {
       context.read<MapDataCubit>().toggleLayer('evacRoutes');
     }
@@ -1188,8 +1251,31 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   /// Fetches route candidates from the current location to [destination] and
   /// enters the third-person PREVIEW phase (route drawn, distance/ETA card,
   /// alternatives, "Start"). Falls back to a straight guide if routing fails.
+  /// Offline, no road route can be computed, and a straight line or an old
+  /// plan could lead someone through a flooded or closed road. So say so
+  /// plainly instead of drawing anything; saved tiles and places still show.
+  bool _blockRoutingOffline() {
+    if (!_offline) return false;
+    if (_navPhase == NavPhase.preview) _exitNavigation();
+    setState(() => _isRouting = false);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            "You're offline, so directions can't be worked out right now. "
+            'The map still shows saved areas and places — check the way '
+            'yourself, and call 999 if you need help.',
+          ),
+          duration: Duration(seconds: 5),
+        ),
+      );
+    return true;
+  }
+
   Future<void> _drawRoute(LatLng destination, {String? destinationName}) async {
     if (_currentPosition == null) return;
+    if (_blockRoutingOffline()) return;
 
     final origin = LatLng(
       _currentPosition!.latitude,
@@ -1548,7 +1634,12 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
                   initialZoom: 15,
                   minZoom: 3,
                   maxZoom: 18,
-                  onMapReady: () => _mapReady = true,
+                  onMapReady: () {
+                    _mapReady = true;
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => _applyPendingFocus(),
+                    );
+                  },
                   onTap: (_, latlng) => _onMapTap(state, latlng),
                 ),
                 children: [
@@ -1557,6 +1648,12 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
                         'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                     userAgentPackageName: 'com.vanguard.mobile',
                     maxZoom: 19,
+                    // Tiles seen online are kept on the phone and drawn
+                    // offline; unseen areas stay blank instead of erroring.
+                    tileProvider: NetworkTileProvider(
+                      cachingProvider: OfflineTileCache.instance,
+                      silenceExceptions: true,
+                    ),
                   ),
                   PolygonLayer(polygons: _buildAffectedPolygons(state)),
                   CircleLayer(circles: _buildAffectedCircles(state)),
@@ -2788,7 +2885,7 @@ class _EvacRoutePlannerSheetState extends State<_EvacRoutePlannerSheet> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
+                  child: AiText(
                     best.recommendation!,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: cs.onSurface,

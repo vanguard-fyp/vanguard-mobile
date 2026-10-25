@@ -10,6 +10,8 @@ import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/data/model/incidents/incident_feed_item.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/insight_cubit.dart';
+import 'package:vanguard_mobile/domain/incidents/predictions_cubit.dart';
+import 'package:vanguard_mobile/presentation/widgets/incidents/prediction_strip.dart';
 import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/incident_feed_card.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/insight_card.dart';
@@ -110,12 +112,17 @@ class _IncidentsPageState extends State<IncidentsPage>
     final feedLoad = feed.loadFeed(last);
     context.read<MyReportsCubit>().loadMyReports(_reporterContact());
     insights.loadGlobal();
+    final predictions = context.read<PredictionsCubit>()
+      ..load(lat: last?.latitude, lng: last?.longitude);
 
     final fresh = await _bestEffortPosition();
     if (!mounted) return;
     final pos = fresh ?? last;
     _position = pos;
     insights.loadLocal(lat: pos?.latitude, lng: pos?.longitude);
+    if (fresh != null) {
+      predictions.load(lat: fresh.latitude, lng: fresh.longitude);
+    }
     // Re-sort only when the fresh fix is new information (no earlier fix, or
     // the user has moved more than 200 m since it).
     final moved =
@@ -138,6 +145,10 @@ class _IncidentsPageState extends State<IncidentsPage>
     final pos = await _bestEffortPosition() ?? _position;
     if (!mounted) return;
     _position = pos;
+    context.read<PredictionsCubit>().load(
+      lat: pos?.latitude,
+      lng: pos?.longitude,
+    );
     await context.read<IncidentFeedCubit>().loadFeed(pos);
     if (!mounted) return;
     context.read<InsightCubit>().loadLocal(
@@ -1019,6 +1030,8 @@ class _ScopeViewState extends State<_ScopeView>
         children: [
           if (_query.trim().isEmpty)
             _InsightSection(scope: widget.scope.toLowerCase()),
+          // AI early warnings still matter when nothing is reported yet.
+          if (_isLocal && _query.trim().isEmpty) const PredictionStrip(),
           _EmptyState(
             icon: Icons.inbox_rounded,
             message: _query.trim().isEmpty
@@ -1073,6 +1086,9 @@ class _ScopeViewState extends State<_ScopeView>
       children: [
         if (_query.trim().isEmpty)
           _InsightSection(scope: widget.scope.toLowerCase()),
+
+        // Predicted (AI, not confirmed) sits above reported incidents.
+        if (_isLocal && _query.trim().isEmpty) const PredictionStrip(),
 
         if (activeItems.isNotEmpty) ...[
           _buildSectionHeader(

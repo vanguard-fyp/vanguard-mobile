@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
 import 'package:vanguard_mobile/data/model/map/evacuation_route.dart';
 import 'package:vanguard_mobile/core/utils/myr_time.dart';
+import 'package:vanguard_mobile/presentation/widgets/utils/ai_text.dart';
 
 /// Bottom sheet detailing an AI-recommended [EvacuationRoute]: destination,
 /// distance/ETA, safety level, and the AI rationale.
@@ -151,7 +152,7 @@ class EvacuationRouteSheet extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
+                      child: AiText(
                         route.recommendation!,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           height: 1.5,

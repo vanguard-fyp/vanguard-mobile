@@ -5,11 +5,27 @@ class AIChatMessage {
   /// Real nearby places the AI suggested with this reply (best first).
   final List<AICallPlace> places;
 
+  /// True when the reply was generated on the phone (no server reachable).
+  final bool onDevice;
+
+  /// Guide sections an on-device reply was grounded on, e.g. "Flood · During".
+  final List<String> sources;
+
   AIChatMessage({
     required this.role,
     required this.content,
     this.places = const [],
+    this.onDevice = false,
+    this.sources = const [],
   });
+
+  AIChatMessage copyWith({String? content}) => AIChatMessage(
+    role: role,
+    content: content ?? this.content,
+    places: places,
+    onDevice: onDevice,
+    sources: sources,
+  );
 
   Map<String, dynamic> toJson() => {
         'role': role,

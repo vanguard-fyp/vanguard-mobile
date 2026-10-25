@@ -15,6 +15,7 @@ import 'package:vanguard_mobile/data/service/map/nominatim_search_service.dart';
 
 import 'package:vanguard_mobile/data/service/notification/media_upload_service.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
+import 'package:vanguard_mobile/domain/edge_ai/edge_ai_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_reporter_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
@@ -674,9 +675,27 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
       listenWhen: (prev, curr) =>
           prev.submittedId != curr.submittedId ||
           prev.error != curr.error ||
-          prev.isDuplicate != curr.isDuplicate,
+          prev.isDuplicate != curr.isDuplicate ||
+          prev.queued != curr.queued ||
+          prev.triageError != curr.triageError,
       listener: (context, state) {
-        if (state.submittedId != null) {
+        if (state.queued) {
+          // No connection: saved on the phone, sent automatically later.
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                "You're offline, so your report is saved on this phone. "
+                "It will be sent automatically when you're back online.",
+              ),
+              duration: Duration(seconds: 5),
+            ),
+          );
+          context.read<IncidentReporterCubit>().reset();
+          Navigator.of(context).pop();
+        } else if (state.triageError != null) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(state.triageError!)));
+        } else if (state.submittedId != null) {
           final id = state.submittedDisplayId ?? state.submittedId!;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Report submitted successfully — #$id')),
@@ -765,6 +784,7 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
                             ),
                             const SizedBox(height: _labelGap),
                             _buildMediaRow(context, state, palette),
+                            _buildPhotoTriage(context, state, palette),
                           ],
                         ),
                       ),
@@ -1227,6 +1247,166 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
           ),
         ],
       ],
+    );
+  }
+
+  static bool _isImage(XFile f) {
+    final name = f.name.toLowerCase();
+    return const [
+      '.jpg',
+      '.jpeg',
+      '.png',
+      '.heic',
+      '.heif',
+      '.webp',
+    ].any(name.endsWith);
+  }
+
+  /// "Analyse photo": the on-device model suggests the hazard type and a
+  /// description from the latest photo; the citizen applies or dismisses it.
+  /// Shown only when the offline AI is installed (works online or offline).
+  Widget _buildPhotoTriage(
+    BuildContext context,
+    IncidentReporterState state,
+    HomePalette palette,
+  ) {
+    final ready = context.select((EdgeAiCubit c) => c.state.isReady);
+    final photo = state.mediaFiles.where(_isImage).lastOrNull;
+    if (!ready || photo == null) return const SizedBox.shrink();
+    final cubit = context.read<IncidentReporterCubit>();
+
+    Widget card(List<Widget> children) => Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
+      ),
+    );
+
+    if (state.isAnalysing) {
+      return card([
+        Row(
+          children: [
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: palette.discIcon,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Looking at your photo on this phone…',
+                style: TextStyle(fontSize: 13.5, color: palette.ink),
+              ),
+            ),
+          ],
+        ),
+      ]);
+    }
+
+    final t = state.triage;
+    if (t != null) {
+      return card([
+        Row(
+          children: [
+            Icon(Icons.auto_awesome_rounded, size: 16, color: palette.discIcon),
+            const SizedBox(width: 6),
+            Text(
+              'AI suggestion — check before using',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: palette.inkSoft,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          [
+            t.type ?? 'Type unclear — pick it under "What is happening?"',
+            if (t.severity != null) '${t.severity} severity',
+          ].join(' · '),
+          style: TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w700,
+            color: palette.ink,
+          ),
+        ),
+        if (t.description.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            t.description,
+            style: TextStyle(fontSize: 13.5, height: 1.4, color: palette.ink),
+          ),
+        ],
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            TextButton(
+              onPressed: cubit.dismissTriage,
+              child: const Text('Dismiss'),
+            ),
+            const SizedBox(width: 4),
+            FilledButton(
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                cubit.applyTriage();
+                // Keep the text field in step with the filled-in description.
+                _descriptionController.text = cubit.state.description;
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Use this'),
+            ),
+          ],
+        ),
+      ]);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OutlinedButton.icon(
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              cubit.analysePhoto(photo);
+            },
+            icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+            label: const Text(
+              'Analyse photo with AI',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: palette.discIcon,
+              side: BorderSide(color: palette.discIcon),
+              minimumSize: const Size(double.infinity, 46),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Runs on your phone, even offline. Suggests the hazard type and a '
+            'description you can edit.',
+            style: TextStyle(fontSize: 12, height: 1.35, color: palette.inkSoft),
+          ),
+        ],
+      ),
     );
   }
 

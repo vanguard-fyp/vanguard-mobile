@@ -226,7 +226,7 @@ class _SafetyTipCard extends StatelessWidget {
                         Text(
                           'Learn more',
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: palette.discIcon,
                           ),

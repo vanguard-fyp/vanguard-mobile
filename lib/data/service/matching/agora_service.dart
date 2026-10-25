@@ -5,19 +5,19 @@ import 'package:permission_handler/permission_handler.dart';
 class AgoraService {
   RtcEngine? _engine;
   bool _isSpeaking = false;
+
+  /// Speaker vs earpiece as last chosen on the call screen (speaker default).
+  bool _speakerOn = true;
   int? _remoteUid;
-  int? _localUid; // actual UID assigned after join (may differ from requested if 0 was passed)
+  int? _localUid;
 
   void Function(int localUid)? onJoinedChannel;
   void Function(int remoteUid)? onRemoteUserJoined;
   void Function(int remoteUid)? onRemoteUserLeft;
-
-  /// The call cannot connect (bad/expired token, rejected join, wrong app id).
-  /// Without this the screen would sit on "Connecting…" forever.
   void Function(String message)? onFatalError;
 
   Future<void> initialize(String appId) async {
-    // Release any existing engine so re-navigation never hits ERR_INVALID_ARGUMENT (-2).
+    _speakerOn = true;
     if (_engine != null) {
       debugPrint('[Agora] Releasing existing engine before re-init');
       await _engine!.release();
@@ -54,10 +54,7 @@ class AgoraService {
             '[Agora] ✓ JOIN SUCCESS '
             'channel="${connection.channelId}" myUid=${connection.localUid}',
           );
-          // Set speakerphone after join — some Android builds reset routing
-          // during joinChannel so setting it here is the reliable point.
-          _engine?.setEnableSpeakerphone(true);
-          // Boost volume after join — engine is fully ready at this point.
+          _engine?.setEnableSpeakerphone(_speakerOn);
           _engine?.adjustPlaybackSignalVolume(400);
           onJoinedChannel?.call(connection.localUid ?? 0);
         },
@@ -68,9 +65,8 @@ class AgoraService {
             '[Agora] ★ REMOTE JOINED uid=$remoteUid '
             '(my uid=${connection.localUid})',
           );
-          // Explicitly unmute remote stream — belt and suspenders.
           _engine?.muteRemoteAudioStream(uid: remoteUid, mute: false);
-          _engine?.setEnableSpeakerphone(true);
+          _engine?.setEnableSpeakerphone(_speakerOn);
           onRemoteUserJoined?.call(remoteUid);
         },
 
@@ -260,6 +256,7 @@ class AgoraService {
   }
 
   Future<void> setSpeaker(bool enabled) async {
+    _speakerOn = enabled;
     await _engine?.setEnableSpeakerphone(enabled);
     debugPrint('[Agora] Speakerphone → ${enabled ? "ON" : "OFF"}');
   }
