@@ -6,6 +6,7 @@ import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/data/model/announcement/announcement.dart';
 import 'package:vanguard_mobile/domain/announcement/announcement_cubit.dart';
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 enum _Filter { all, unread, alerts, advisories }
 
@@ -55,7 +56,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   static String _dayLabel(DateTime ts) {
-    final now = DateTime.now();
+    // Calendar days in Malaysia time, whatever the phone's timezone.
+    final now = myrNow();
+    ts = ts.myr;
     final diff = DateTime(
       now.year,
       now.month,

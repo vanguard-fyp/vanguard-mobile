@@ -114,7 +114,11 @@ class ContactCard extends StatelessWidget {
                             children: [
                               Row(
                                 children: [
-                                  Icon(Icons.person_rounded, size: 16, color: palette.inkSoft),
+                                  Icon(
+                                    Icons.person_rounded,
+                                    size: 16,
+                                    color: palette.inkSoft,
+                                  ),
                                   const SizedBox(width: 6),
                                   Text(
                                     c.relationship,
@@ -130,7 +134,11 @@ class ContactCard extends StatelessWidget {
                               const SizedBox(height: 6),
                               Row(
                                 children: [
-                                  Icon(Icons.phone_rounded, size: 16, color: palette.inkSoft),
+                                  Icon(
+                                    Icons.phone_rounded,
+                                    size: 16,
+                                    color: palette.inkSoft,
+                                  ),
                                   const SizedBox(width: 6),
                                   Text(
                                     c.phoneNumber,

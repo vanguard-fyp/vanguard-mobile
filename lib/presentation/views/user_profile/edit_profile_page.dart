@@ -9,6 +9,7 @@ import 'package:vanguard_mobile/domain/profile_management/edit_profile_cubit.dar
 import 'package:vanguard_mobile/domain/profile_management/edit_profile_state.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/info_card.dart';
 import 'package:vanguard_mobile/presentation/widgets/inputs/profile_text_field.dart';
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 class EditProfilePage extends StatelessWidget {
   const EditProfilePage({super.key});
@@ -181,7 +182,7 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
                     theme,
                     Icons.calendar_today_outlined,
                     'Member Since',
-                    '${user.createdAt.day}/${user.createdAt.month}/${user.createdAt.year}',
+                    '${user.createdAt.myr.day}/${user.createdAt.myr.month}/${user.createdAt.myr.year}',
                   ),
                   const Divider(height: 1),
                   const SizedBox(height: 12),

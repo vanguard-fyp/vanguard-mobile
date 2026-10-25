@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 /// Record a short emergency voice message and play it back.
 ///
@@ -189,6 +190,7 @@ class _VoiceMessagePageState extends State<VoiceMessagePage>
   }
 
   String _formatDateTime(DateTime dt) {
+    dt = dt.myr;
     final months = [
       'Jan',
       'Feb',
@@ -523,11 +525,9 @@ class _Waveform extends StatelessWidget {
             children: List.generate(28, (i) {
               final base = 0.15 + rng.nextDouble() * 0.65;
               final amplitude = active
-                  ? math
-                            .sin(controller.value * math.pi * 2 + i * 0.4)
-                            .abs() *
-                        0.6 +
-                    0.4
+                  ? math.sin(controller.value * math.pi * 2 + i * 0.4).abs() *
+                            0.6 +
+                        0.4
                   : base;
               final barH = active ? 8 + amplitude * 42 : 4 + base * 24;
               return Container(
@@ -536,9 +536,7 @@ class _Waveform extends StatelessWidget {
                 margin: const EdgeInsets.symmetric(horizontal: 2),
                 decoration: BoxDecoration(
                   color: active
-                      ? (recording
-                            ? AppColors.urgencyRedLight
-                            : Colors.white)
+                      ? (recording ? AppColors.urgencyRedLight : Colors.white)
                       : Colors.white.withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(4),
                 ),

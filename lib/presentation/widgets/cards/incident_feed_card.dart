@@ -9,6 +9,7 @@ import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/data/model/incidents/incident_feed_item.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/hazard_art.dart';
 import 'package:vanguard_mobile/presentation/widgets/skeleton/skeleton_box.dart';
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 /// A single card in the merged incident feed.
 ///
@@ -63,7 +64,7 @@ class IncidentFeedCard extends StatelessWidget {
         final countries = event.affectedCountries?.trim();
         meta = _metaLine(
           location: (countries?.isNotEmpty ?? false) ? countries : null,
-          time: DateFormat('d MMM yyyy').format(event.date),
+          time: DateFormat('d MMM yyyy').format(event.date.myr),
         );
         levelLabel = _alertLabel(event.alertLevel);
         levelTint = _alertTint(context, event.alertLevel);

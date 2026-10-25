@@ -17,6 +17,7 @@ import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/hazard_art.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/trending_incident_cards.dart';
 import 'package:vanguard_mobile/presentation/widgets/skeleton/skeleton_box.dart';
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 /// Full detail view for a single [LocalIncident].
 ///
@@ -164,7 +165,7 @@ String _ago(DateTime t) {
   if (d.inMinutes < 60) return '${d.inMinutes} min ago';
   if (d.inHours < 24) return '${d.inHours} h ago';
   if (d.inDays < 7) return '${d.inDays} d ago';
-  return DateFormat('d MMM').format(t);
+  return DateFormat('d MMM').format(t.myr);
 }
 
 bool _isNetworkUrl(String url) =>
@@ -838,7 +839,7 @@ class _Timeline extends StatelessWidget {
                           steps[i].time == null
                               ? 'Pending'
                               : DateFormat('d MMM · h:mm a')
-                                    .format(steps[i].time!),
+                                    .format(steps[i].time!.myr),
                           style: TextStyle(
                             fontSize: 12,
                             color: palette.inkSoft,

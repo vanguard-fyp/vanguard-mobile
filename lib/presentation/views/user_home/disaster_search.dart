@@ -5,6 +5,7 @@ import 'package:vanguard_mobile/data/service/weather/weather_service.dart';
 import 'package:vanguard_mobile/domain/disaster/gdacs_cubit.dart';
 import 'package:vanguard_mobile/domain/disaster/gdacs_state.dart';
 import 'package:vanguard_mobile/presentation/views/incidents/gdacs_detail_page.dart';
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 class DisasterSearchPage extends StatefulWidget {
   final String initialQuery;
@@ -137,8 +138,7 @@ class _DisasterSearchPageState extends State<DisasterSearchPage> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) =>
-                            GdacsDetailPage(event: alert),
+                        builder: (context) => GdacsDetailPage(event: alert),
                       ),
                     );
                   },
@@ -256,7 +256,7 @@ class _DisasterSearchPageState extends State<DisasterSearchPage> {
                                     ),
                                     const SizedBox(width: 4),
                                     Text(
-                                      '${alert.date.toLocal()}'.split(' ')[0],
+                                      '${alert.date.myr}'.split(' ')[0],
                                       style: const TextStyle(
                                         color: Colors.grey,
                                         fontSize: 11,

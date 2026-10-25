@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import 'package:vanguard_mobile/data/model/map/affected_area.dart';
 import 'package:vanguard_mobile/presentation/widgets/map/disaster_sheet.dart';
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 /// Bottom sheet detailing a disaster-[AffectedArea] (hazard zone): artwork
 /// header, people affected, zone size, last update, what we know and advice.
@@ -15,7 +16,7 @@ class AffectedAreaSheet extends StatelessWidget {
     final d = DateTime.now().difference(t);
     if (d.inMinutes < 60) return '${d.inMinutes.clamp(1, 59)} min ago';
     if (d.inHours < 24) return '${d.inHours} h ago';
-    return DateFormat('d MMM').format(t);
+    return DateFormat('d MMM').format(t.myr);
   }
 
   @override

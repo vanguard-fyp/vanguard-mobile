@@ -95,6 +95,8 @@ class AnnouncementService implements IAnnouncementService {
     return _extractList(decoded)
         .whereType<Map>()
         .map((e) => Announcement.fromJson(Map<String, dynamic>.from(e)))
+        // Retracted in Public Communication: hidden from citizens.
+        .where((a) => a.active)
         .toList();
   }
 

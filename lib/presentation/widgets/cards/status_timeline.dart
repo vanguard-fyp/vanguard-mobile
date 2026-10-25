@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 /// A single event on a [StatusTimeline].
 class TimelineEvent {
@@ -70,7 +71,7 @@ class StatusTimeline extends StatelessWidget {
             isFirst: i == 0,
             isLast: i == sorted.length - 1,
             isLatest: i == sorted.length - 1,
-            formattedTime: dateFmt.format(sorted[i].time),
+            formattedTime: dateFmt.format(sorted[i].time.myr),
           ),
       ],
     );

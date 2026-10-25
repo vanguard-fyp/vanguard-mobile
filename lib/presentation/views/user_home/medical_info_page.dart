@@ -72,11 +72,7 @@ class _MedicalInfoPageState extends State<MedicalInfoPage> {
       _saving = false;
       _isEditing = false;
     });
-    showCustomSnackbar(
-      context,
-      'Medical information updated.',
-      isError: false,
-    );
+    showCustomSnackbar(context, 'Medical information updated.', isError: false);
   }
 
   @override

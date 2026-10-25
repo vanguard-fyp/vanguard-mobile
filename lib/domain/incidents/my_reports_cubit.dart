@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Color;
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -50,6 +51,9 @@ class MyReportsCubit extends Cubit<MyReportsState> {
     channelDescription: 'Status updates for your submitted incident reports.',
     importance: Importance.high,
     priority: Priority.high,
+    icon: '@drawable/ic_stat_vanguard',
+    color: Color(0xFF1565D8),
+    largeIcon: DrawableResourceAndroidBitmap('ic_notification_large'),
   );
 
   static const _notificationDetails = NotificationDetails(

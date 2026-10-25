@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
 import 'package:vanguard_mobile/data/model/map/evacuation_route.dart';
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 /// Bottom sheet detailing an AI-recommended [EvacuationRoute]: destination,
 /// distance/ETA, safety level, and the AI rationale.
@@ -19,7 +20,8 @@ class EvacuationRouteSheet extends StatelessWidget {
     if (diff.inSeconds < 60) return 'just now';
     if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
     if (diff.inHours < 24) return '${diff.inHours} h ago';
-    return '${ts.day}/${ts.month} ${ts.hour.toString().padLeft(2, '0')}:${ts.minute.toString().padLeft(2, '0')}';
+    final t = ts.myr;
+    return '${t.day}/${t.month} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   }
 
   Color _safetyColor(BuildContext context) {

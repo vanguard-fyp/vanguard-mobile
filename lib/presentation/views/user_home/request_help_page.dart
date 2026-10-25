@@ -18,6 +18,7 @@ import 'package:vanguard_mobile/data/service/map/nominatim_search_service.dart';
 import 'package:vanguard_mobile/data/service/notification/media_upload_service.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/emergency_request_cubit.dart';
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 enum _MediaChoice { galleryImage, cameraImage, galleryVideo }
 
@@ -1110,7 +1111,8 @@ String _formatRequestDate(DateTime dt) {
   if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
   if (diff.inHours < 24) return '${diff.inHours} h ago';
   if (diff.inDays < 7) return '${diff.inDays} d ago';
-  return '${dt.day}/${dt.month}/${dt.year}';
+  final t = dt.myr;
+  return '${t.day}/${t.month}/${t.year}';
 }
 
 class _StatusPill extends StatelessWidget {

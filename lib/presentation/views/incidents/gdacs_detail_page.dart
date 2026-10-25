@@ -10,6 +10,7 @@ import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
 import 'package:vanguard_mobile/data/service/weather/weather_service.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/hazard_art.dart';
 import 'package:vanguard_mobile/presentation/widgets/utils/snackbar_utility.dart';
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 /// Read-only detail view for a global GDACS disaster [event], laid out like
 /// the local incident detail: artwork hero, key facts, about, location and
@@ -397,7 +398,7 @@ class _FactsRow extends StatelessWidget {
         children: [
           fact(
             Icons.event_rounded,
-            DateFormat('d MMM').format(event.fromDate ?? event.date),
+            DateFormat('d MMM').format((event.fromDate ?? event.date).myr),
             'Started',
           ),
           divider(),
@@ -405,7 +406,7 @@ class _FactsRow extends StatelessWidget {
           divider(),
           fact(
             Icons.update_rounded,
-            DateFormat('d MMM').format(updated),
+            DateFormat('d MMM').format(updated.myr),
             'Last update',
           ),
         ],
@@ -677,7 +678,7 @@ class _Timeline extends StatelessWidget {
                           steps[i].time == null
                               ? 'Still ongoing'
                               : DateFormat('d MMM yyyy · h:mm a')
-                                    .format(steps[i].time!.toLocal()),
+                                    .format(steps[i].time!.myr),
                           style: TextStyle(
                             fontSize: 12,
                             color: palette.inkSoft,

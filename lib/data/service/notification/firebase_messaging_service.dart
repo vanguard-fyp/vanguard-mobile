@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
+import 'dart:ui' show Color;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -123,7 +124,7 @@ class FirebaseMessagingService {
   /// Initialize local notifications for foreground display
   Future<void> _initializeLocalNotifications() async {
     const AndroidInitializationSettings androidSettings =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings('@drawable/ic_stat_vanguard');
 
     const DarwinInitializationSettings iosSettings =
         DarwinInitializationSettings(
@@ -187,7 +188,11 @@ class FirebaseMessagingService {
           priority: Priority.high,
           playSound: true,
           enableVibration: true,
-          icon: '@mipmap/ic_launcher',
+          // White Vanguard "V" in the status bar, tinted logo blue, with
+          // the full-colour logo in the notification itself.
+          icon: '@drawable/ic_stat_vanguard',
+          color: Color(0xFF1565D8),
+          largeIcon: DrawableResourceAndroidBitmap('ic_notification_large'),
           ticker: 'Disaster Alert',
         );
 

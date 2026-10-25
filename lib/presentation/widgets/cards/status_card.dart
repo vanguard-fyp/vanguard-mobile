@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
 import 'package:vanguard_mobile/domain/location/location_cubit.dart';
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 class StatusCard extends StatelessWidget {
   final EqStatus status;
@@ -31,7 +32,7 @@ class StatusCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Updated At: ${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year} ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')} MYT',
+                      'Updated At: ${myrNow().day}/${myrNow().month}/${myrNow().year} ${myrNow().hour}:${myrNow().minute.toString().padLeft(2, '0')} MYT',
                       style: TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                     const SizedBox(height: 8),

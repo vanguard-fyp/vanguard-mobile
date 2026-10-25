@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 /// A single turn-by-turn manoeuvre along a route.
 class RouteStep {
@@ -52,7 +53,9 @@ class RouteResult {
 
   /// Estimated clock time of arrival (now + duration).
   String get arrivalLabel {
-    final at = DateTime.now().add(Duration(seconds: durationSeconds.round()));
+    final at = DateTime.now()
+        .add(Duration(seconds: durationSeconds.round()))
+        .myr;
     final hh = at.hour.toString().padLeft(2, '0');
     final mm = at.minute.toString().padLeft(2, '0');
     return '$hh:$mm';
