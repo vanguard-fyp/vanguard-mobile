@@ -1,8 +1,12 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'package:vanguard_mobile/core/utils/myr_time.dart';
 import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
+import 'package:vanguard_mobile/data/service/incidents/pending_report_store.dart';
 import 'package:vanguard_mobile/data/service/notification/media_upload_service.dart';
+import 'package:vanguard_mobile/domain/incidents/pending_reports_cubit.dart';
 
 /// State for the citizen emergency assistance request flow (Rescue / Medical).
 class EmergencyRequestState {
@@ -19,6 +23,7 @@ class EmergencyRequestState {
     this.isSubmitting = false,
     this.submittedReference,
     this.submittedUnlinked = false,
+    this.queued = false,
     this.error,
     this.isDirty = false,
   });
@@ -40,6 +45,9 @@ class EmergencyRequestState {
 
   /// Sent, but not linked to the account (sign-in could not be verified).
   final bool submittedUnlinked;
+
+  /// No connection: saved on the phone, sent automatically once back online.
+  final bool queued;
   final String? error;
   final bool isDirty;
 
@@ -67,6 +75,7 @@ class EmergencyRequestState {
     bool? isSubmitting,
     String? submittedReference,
     bool? submittedUnlinked,
+    bool? queued,
     String? error,
     bool? isDirty,
     bool clearCoordinates = false,
@@ -84,6 +93,7 @@ class EmergencyRequestState {
       isSubmitting: isSubmitting ?? this.isSubmitting,
       submittedReference: submittedReference ?? this.submittedReference,
       submittedUnlinked: submittedUnlinked ?? this.submittedUnlinked,
+      queued: queued ?? this.queued,
       error: error,
       isDirty: isDirty ?? this.isDirty,
     );
@@ -94,11 +104,24 @@ class EmergencyRequestState {
 /// `assistance_requests` table via the Vanguard API. Separate from incident
 /// hazard reporting.
 class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
-  EmergencyRequestCubit(this._incidentService, this._mediaService)
-    : super(const EmergencyRequestState());
+  EmergencyRequestCubit(
+    this._incidentService,
+    this._mediaService, {
+    void Function()? onQueued,
+    PendingReportStore? store,
+    Connectivity? connectivity,
+  }) : _onQueued = onQueued,
+       _store = store ?? PendingReportStore(),
+       _connectivity = connectivity ?? Connectivity(),
+       super(const EmergencyRequestState());
 
   final IncidentService _incidentService;
   final MediaUploadService _mediaService;
+
+  /// Tells the app-wide [PendingReportsCubit] a request was queued.
+  final void Function()? _onQueued;
+  final PendingReportStore _store;
+  final Connectivity _connectivity;
 
   static const _maxAttachments = 5;
 
@@ -144,13 +167,21 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
   Future<void> submit(String reporterContact) async {
     if (!state.isValid || state.isUploading || state.isSubmitting) return;
 
+    // Marked busy before any await, so a second tap cannot send it twice.
     emit(state.copyWith(isUploading: true, error: null));
+    // If the send fails for lack of connection (immediate when offline), the
+    // request is kept on the phone and sent automatically later.
+    final payload = _payload(reporterContact);
 
     final urls = <String>[];
     for (final file in state.mediaFiles) {
       try {
         urls.add(await _mediaService.uploadFile(file));
-      } catch (_) {
+      } catch (e) {
+        if (PendingReportsCubit.isNetworkError(e) || !await _online()) {
+          await _queue(payload);
+          return;
+        }
         emit(
           state.copyWith(
             isUploading: false,
@@ -164,22 +195,9 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
     emit(state.copyWith(isUploading: false, isSubmitting: true));
 
     try {
-      final resolvedLat = state.lat!;
-      final resolvedLng = state.lng!;
-      final resolvedLocation = state.locationName.trim().isNotEmpty
-          ? state.locationName.trim()
-          : '${state.lat}, ${state.lng}';
-
       final receipt = await _incidentService.createAssistanceRequest({
-        'request_type': state.requestType,
-        if (state.disasterType != null) 'disaster_type': state.disasterType,
-        'description': state.description,
-        'location': resolvedLocation,
-        'lat': resolvedLat,
-        'lng': resolvedLng,
-        'people_affected': state.peopleAffected,
+        ...payload,
         'media_urls': urls,
-        'reporter_contact': reporterContact,
       });
 
       emit(
@@ -191,6 +209,10 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
         ),
       );
     } catch (e) {
+      if (PendingReportsCubit.isNetworkError(e) || !await _online()) {
+        await _queue(payload);
+        return;
+      }
       final msg = e.toString();
       // Map raw HTTP / network errors to user-friendly messages.
       final friendly =
@@ -205,6 +227,55 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
           ? 'Server error. Please try again shortly.'
           : 'Could not send your request. Please check your connection and try again.';
       emit(state.copyWith(isSubmitting: false, error: friendly));
+    }
+  }
+
+  Map<String, dynamic> _payload(String reporterContact) => {
+    'request_type': state.requestType,
+    if (state.disasterType != null) 'disaster_type': state.disasterType,
+    'description': state.description,
+    'location': state.locationName.trim().isNotEmpty
+        ? state.locationName.trim()
+        : '${state.lat}, ${state.lng}',
+    'lat': state.lat!,
+    'lng': state.lng!,
+    'people_affected': state.peopleAffected,
+    'reporter_contact': reporterContact,
+  };
+
+  /// Saves the request (and copies of its media) on the phone; the app-wide
+  /// [PendingReportsCubit] sends it when the connection returns.
+  Future<void> _queue(Map<String, dynamic> payload) async {
+    emit(state.copyWith(isUploading: false, isSubmitting: true));
+    try {
+      await _store.add(
+        {
+          ...payload,
+          // When help was asked for, not when it finally goes out (MYR).
+          'requested_at': myrIso(DateTime.now()),
+        },
+        state.mediaFiles,
+        kind: PendingReport.kindAssistance,
+      );
+      emit(state.copyWith(isSubmitting: false, queued: true, isDirty: false));
+      _onQueued?.call();
+    } catch (e) {
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          error: 'No connection, and your request could not be saved. Call 999 if you are in danger.',
+        ),
+      );
+    }
+  }
+
+  Future<bool> _online() async {
+    try {
+      final net = await _connectivity.checkConnectivity();
+      return !(net.isEmpty ||
+          (net.length == 1 && net.first == ConnectivityResult.none));
+    } catch (_) {
+      return true;
     }
   }
 

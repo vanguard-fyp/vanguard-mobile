@@ -6,17 +6,24 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// A hazard report that could not be sent (no connection), waiting on the
-/// phone to be sent automatically once the connection returns.
+/// A hazard report or help request that could not be sent (no connection),
+/// waiting on the phone to be sent automatically once the connection returns.
 class PendingReport {
   const PendingReport({
     required this.id,
     required this.payload,
     required this.mediaPaths,
     required this.createdAt,
+    this.kind = kindIncident,
   });
 
+  static const kindIncident = 'incident';
+  static const kindAssistance = 'assistance';
+
   final String id;
+
+  /// [kindIncident] (hazard report) or [kindAssistance] (help request / SOS).
+  final String kind;
 
   /// The incident payload exactly as it would have been sent, including
   /// `occurred_at` (when the citizen reported it, Malaysia time); only
@@ -27,10 +34,15 @@ class PendingReport {
   final List<String> mediaPaths;
   final DateTime createdAt;
 
-  String get title => (payload['title'] ?? 'Hazard report').toString();
+  bool get isAssistance => kind == kindAssistance;
+
+  String get title => isAssistance
+      ? '${payload['request_type'] ?? 'Help'} request'
+      : (payload['title'] ?? 'Hazard report').toString();
 
   Map<String, dynamic> toJson() => {
     'id': id,
+    'kind': kind,
     'payload': payload,
     'media_paths': mediaPaths,
     // Epoch millis: an instant, independent of the phone's timezone.
@@ -39,6 +51,7 @@ class PendingReport {
 
   static PendingReport fromJson(Map<String, dynamic> j) => PendingReport(
     id: j['id'] as String,
+    kind: (j['kind'] as String?) ?? kindIncident,
     payload: Map<String, dynamic>.from(j['payload'] as Map),
     mediaPaths: [for (final m in j['media_paths'] as List) m.toString()],
     createdAt: DateTime.fromMillisecondsSinceEpoch(
@@ -81,8 +94,9 @@ class PendingReportStore {
   /// may be cleared before the phone is back online).
   Future<PendingReport> add(
     Map<String, dynamic> payload,
-    List<XFile> media,
-  ) async {
+    List<XFile> media, {
+    String kind = PendingReport.kindIncident,
+  }) async {
     final now = DateTime.now();
     final id = 'pending-${now.microsecondsSinceEpoch}';
     final dir = await _mediaDir(id);
@@ -98,6 +112,7 @@ class PendingReportStore {
       payload: payload,
       mediaPaths: paths,
       createdAt: now,
+      kind: kind,
     );
     await _save([...await load(), report]);
     return report;

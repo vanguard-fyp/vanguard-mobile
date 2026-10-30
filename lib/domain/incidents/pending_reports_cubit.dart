@@ -36,7 +36,7 @@ class PendingReportsState {
   final int eventId;
 }
 
-/// Sends hazard reports that were saved offline, automatically: at app start,
+/// Sends hazard reports and help requests that were saved offline, automatically: at app start,
 /// when the app returns to the foreground and whenever the connection
 /// changes. Each report keeps the `occurred_at` (Malaysia time) of when it
 /// was made, not when it finally went out.
@@ -92,6 +92,21 @@ class PendingReportsCubit extends Cubit<PendingReportsState>
               if (await File(path).exists())
                 await _media.uploadFile(XFile(path)),
           ];
+          if (report.isAssistance) {
+            final receipt = await _incidents.createAssistanceRequest({
+              ...report.payload,
+              'media_urls': urls,
+            });
+            await _store.remove(report.id);
+            queue = await _store.load();
+            _emit(
+              pending: queue.length,
+              sending: queue.isNotEmpty,
+              notice:
+                  'Your saved help request was sent — #${receipt.reference}.',
+            );
+            continue;
+          }
           final created = await _incidents.createIncident({
             ...report.payload,
             'media_urls': urls,
@@ -103,8 +118,7 @@ class PendingReportsCubit extends Cubit<PendingReportsState>
             pending: queue.length,
             sending: queue.isNotEmpty,
             sent: created,
-            notice:
-                'Your saved report was sent — #${created.displayId}.',
+            notice: 'Your saved report was sent — #${created.displayId}.',
           );
         } on DuplicateReportException catch (e) {
           // Someone (or this citizen, from another device) already reported
@@ -146,13 +160,15 @@ class PendingReportsCubit extends Cubit<PendingReportsState>
     String? notice,
   }) {
     if (isClosed) return;
-    emit(PendingReportsState(
-      pending: pending,
-      sending: sending,
-      sent: sent,
-      notice: notice,
-      eventId: notice == null ? state.eventId : state.eventId + 1,
-    ));
+    emit(
+      PendingReportsState(
+        pending: pending,
+        sending: sending,
+        sent: sent,
+        notice: notice,
+        eventId: notice == null ? state.eventId : state.eventId + 1,
+      ),
+    );
   }
 
   /// Whether [e] means "no connection" rather than a rejected report.

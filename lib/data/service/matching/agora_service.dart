@@ -13,7 +13,9 @@ class AgoraService {
 
   void Function(int localUid)? onJoinedChannel;
   void Function(int remoteUid)? onRemoteUserJoined;
-  void Function(int remoteUid)? onRemoteUserLeft;
+
+  /// [quit] is true when the other person left on purpose (not a dropped connection).
+  void Function(int remoteUid, bool quit)? onRemoteUserLeft;
   void Function(String message)? onFatalError;
 
   Future<void> initialize(String appId) async {
@@ -73,7 +75,10 @@ class AgoraService {
         onUserOffline: (connection, remoteUid, reason) {
           debugPrint('[Agora] REMOTE LEFT uid=$remoteUid reason=$reason');
           if (_remoteUid == remoteUid) _remoteUid = null;
-          onRemoteUserLeft?.call(remoteUid);
+          onRemoteUserLeft?.call(
+            remoteUid,
+            reason == UserOfflineReasonType.userOfflineQuit,
+          );
         },
 
         onUserMuteAudio: (connection, remoteUid, muted) {
@@ -158,9 +163,10 @@ class AgoraService {
               'Voice service is misconfigured (Agora App ID).',
             ConnectionChangedReasonType.connectionChangedRejectedByServer =>
               'The voice server rejected the call. End the call and try again.',
-            _ => state == ConnectionStateType.connectionStateFailed
-                ? 'Lost connection to the voice server.'
-                : null,
+            _ =>
+              state == ConnectionStateType.connectionStateFailed
+                  ? 'Lost connection to the voice server.'
+                  : null,
           };
           if (message != null) onFatalError?.call(message);
           if (reason ==

@@ -26,6 +26,7 @@ class AuthService {
     );
     final user = response.user;
     if (user == null) throw Exception('Login failed');
+    await _rejectInactive(user.id);
 
     // List MFA factors
     final mfaResponse = await _supabase.auth.mfa.listFactors();
@@ -38,6 +39,21 @@ class AuthService {
     }
 
     return AppUser.fromSupabase(user);
+  }
+
+  /// Signs out and refuses the login when an admin has deactivated the account.
+  Future<void> _rejectInactive(String userId) async {
+    final row = await _supabase
+        .from('users')
+        .select('status')
+        .eq('id', userId)
+        .maybeSingle();
+    if (row?['status'] == 'Inactive') {
+      await _supabase.auth.signOut();
+      throw Exception(
+        'This account has been deactivated. Please contact your administrator.',
+      );
+    }
   }
 
   Future<AppUser> register(
@@ -113,13 +129,20 @@ class AuthService {
       // Check if this user already exists in the public `users` table with completed registration
       final existingRow = await _supabase
           .from('users')
-          .select('id, name, phone_number')
+          .select('id, name, phone_number, status')
           .eq('id', user.id)
           .maybeSingle();
 
       final bool isExistingUser =
           existingRow != null &&
           (existingRow['phone_number'] as String? ?? '').trim().isNotEmpty;
+
+      if (existingRow?['status'] == 'Inactive') {
+        await _supabase.auth.signOut();
+        throw Exception(
+          'This account has been deactivated. Please contact your administrator.',
+        );
+      }
 
       // If user is logging in (not signing up) but has not registered an account before:
       if (!isSignUp && !isExistingUser) {

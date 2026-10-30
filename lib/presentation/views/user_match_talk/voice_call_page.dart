@@ -8,7 +8,9 @@ import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/data/model/matching/voice_room.dart';
 import 'package:vanguard_mobile/domain/agora/agora_provider.dart';
+import 'package:vanguard_mobile/domain/agora/agora_state.dart';
 import 'package:vanguard_mobile/domain/matching/matching_cubit.dart';
+import 'package:vanguard_mobile/domain/matching/matching_state.dart';
 
 class VoiceCallPage extends StatefulWidget {
   final VoiceRoom room;
@@ -23,6 +25,10 @@ class _VoiceCallPageState extends State<VoiceCallPage> {
 
   /// What Vanguard AI learned before handing this caller over (helper only).
   Map<String, dynamic>? _handoverNotes;
+
+  /// Set once this side is leaving, so the end-of-call prompt is not shown to
+  /// the person who ended it.
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -96,9 +102,68 @@ class _VoiceCallPageState extends State<VoiceCallPage> {
     context.read<VoiceCallCubit>().setSpeaker(_speakerOn);
   }
 
-  Future<void> _endCall() async {
+  /// Asks before hanging up; ending here ends the call for the other person too.
+  Future<void> _confirmEndCall() async {
     HapticFeedback.mediumImpact();
+    final end = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('End this call?'),
+        content: const Text('The call will end for both of you.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Stay'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.urgencyRed,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('End call'),
+          ),
+        ],
+      ),
+    );
+    if (end == true && mounted) await _leave(endForBoth: true);
+  }
+
+  Future<void> _leave({required bool endForBoth}) async {
+    if (_leaving) return;
+    _leaving = true;
+    final matching = context.read<MatchingCubit>();
+    final call = context.read<VoiceCallCubit>();
+    if (endForBoth) {
+      try {
+        await matching.endCall(widget.room.roomId);
+      } catch (e) {
+        debugPrint('[VoiceCall] could not mark the room ended: $e');
+      }
+    }
+    await call.leaveCall();
+    if (mounted) context.go('/home');
+  }
+
+  /// The other person ended the call: leave the channel and offer to go back.
+  Future<void> _onCallEnded() async {
+    if (_leaving) return;
+    _leaving = true;
     await context.read<VoiceCallCubit>().leaveCall();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Call ended'),
+        content: const Text('The other person has ended the call.'),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    );
     if (mounted) context.go('/home');
   }
 
@@ -128,103 +193,123 @@ class _VoiceCallPageState extends State<VoiceCallPage> {
       statusColor = AppColors.successGreen;
     }
 
-    return Scaffold(
-      backgroundColor: palette.background,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-          child: Column(
-            children: [
-              Text(
-                isRequester ? 'Responder' : 'Caller',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: palette.inkSoft,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                state.formattedTime,
-                style: TextStyle(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  color: palette.ink,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<VoiceCallCubit, VoiceCallState>(
+          listenWhen: (a, b) => !a.callEnded && b.callEnded,
+          listener: (_, _) => _onCallEnded(),
+        ),
+        BlocListener<MatchingCubit, MatchingState>(
+          listenWhen: (_, b) =>
+              b.currentRoom?.roomId == widget.room.roomId &&
+              b.currentRoom?.status == 'completed',
+          listener: (context, _) => context.read<VoiceCallCubit>().markEnded(),
+        ),
+      ],
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && !_leaving) _confirmEndCall();
+        },
+        child: Scaffold(
+          backgroundColor: palette.background,
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+              child: Column(
                 children: [
-                  Icon(Icons.circle, size: 8, color: statusColor),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      statusLabel,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13.5, color: statusColor),
+                  Text(
+                    isRequester ? 'Responder' : 'Caller',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: palette.inkSoft,
                     ),
                   ),
-                ],
-              ),
-              Expanded(
-                child: Center(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _Speaker(
-                          talking: state.remoteUserPresent,
-                          palette: palette,
+                  const SizedBox(height: 4),
+                  Text(
+                    state.formattedTime,
+                    style: TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w800,
+                      color: palette.ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.circle, size: 8, color: statusColor),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          statusLabel,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 13.5, color: statusColor),
                         ),
-                        if (_handoverNotes != null) ...[
-                          const SizedBox(height: 24),
-                          _HandoverNotesCard(notes: _handoverNotes!),
-                        ],
-                      ],
+                      ),
+                    ],
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _Speaker(
+                              talking: state.remoteUserPresent,
+                              palette: palette,
+                            ),
+                            if (_handoverNotes != null) ...[
+                              const SizedBox(height: 24),
+                              _HandoverNotesCard(notes: _handoverNotes!),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _CallControl(
-                    icon: state.isSpeaking
-                        ? Icons.mic_rounded
-                        : Icons.mic_off_rounded,
-                    label: state.isSpeaking ? 'Mute' : 'Unmute',
-                    active: !state.isSpeaking,
-                    palette: palette,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      final cubit = context.read<VoiceCallCubit>();
-                      state.isSpeaking
-                          ? cubit.stopSpeaking()
-                          : cubit.startSpeaking();
-                    },
-                  ),
-                  _CallControl(
-                    icon: Icons.call_end_rounded,
-                    label: 'End',
-                    danger: true,
-                    palette: palette,
-                    onTap: _endCall,
-                  ),
-                  _CallControl(
-                    icon: _speakerOn
-                        ? Icons.volume_up_rounded
-                        : Icons.phone_in_talk_rounded,
-                    label: _speakerOn ? 'Speaker' : 'Earpiece',
-                    active: _speakerOn,
-                    palette: palette,
-                    onTap: _toggleSpeaker,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _CallControl(
+                        icon: state.isSpeaking
+                            ? Icons.mic_rounded
+                            : Icons.mic_off_rounded,
+                        label: state.isSpeaking ? 'Mute' : 'Unmute',
+                        active: !state.isSpeaking,
+                        palette: palette,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          final cubit = context.read<VoiceCallCubit>();
+                          state.isSpeaking
+                              ? cubit.stopSpeaking()
+                              : cubit.startSpeaking();
+                        },
+                      ),
+                      _CallControl(
+                        icon: Icons.call_end_rounded,
+                        label: 'End',
+                        danger: true,
+                        palette: palette,
+                        onTap: _confirmEndCall,
+                      ),
+                      _CallControl(
+                        icon: _speakerOn
+                            ? Icons.volume_up_rounded
+                            : Icons.phone_in_talk_rounded,
+                        label: _speakerOn ? 'Speaker' : 'Earpiece',
+                        active: _speakerOn,
+                        palette: palette,
+                        onTap: _toggleSpeaker,
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),

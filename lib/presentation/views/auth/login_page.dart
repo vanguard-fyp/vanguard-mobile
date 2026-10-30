@@ -125,6 +125,9 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
         raw.contains('no account found')) {
       return 'No account found for this Google account. Please sign up first.';
     }
+    if (raw.contains('deactivated')) {
+      return 'This account has been deactivated. Please contact your administrator.';
+    }
     if (raw.contains('invalid login') ||
         raw.contains('invalid credentials') ||
         raw.contains('wrong password') ||

@@ -23,13 +23,15 @@ class MatchingCubit extends Cubit<MatchingState> {
   /// Joins the matching queue. [aiFallback] arms the 10 s Vanguard AI
   /// fallback for requesters; it is off when re-queuing after an AI handover.
   Future<void> startMatching(String role, {bool aiFallback = true}) async {
-    emit(state.copyWith(
-      isSearching: true,
-      role: role,
-      error: null,
-      clearRoom: true,
-      aiFallback: aiFallback,
-    ));
+    emit(
+      state.copyWith(
+        isSearching: true,
+        role: role,
+        error: null,
+        clearRoom: true,
+        aiFallback: aiFallback,
+      ),
+    );
     if (aiFallback) _startAIFallbackTimer(role);
 
     try {
@@ -58,7 +60,9 @@ class MatchingCubit extends Cubit<MatchingState> {
     try {
       return await _service.createAIRoom(userId);
     } catch (e) {
-      debugPrint('[MatchingCubit] createAIRoom failed, using local AI room: $e');
+      debugPrint(
+        '[MatchingCubit] createAIRoom failed, using local AI room: $e',
+      );
       final ts = DateTime.now().millisecondsSinceEpoch;
       return VoiceRoom(
         id: 'ai-$ts',
@@ -94,10 +98,12 @@ class MatchingCubit extends Cubit<MatchingState> {
     }
   }
 
-  Future<void> endCall() async {
-    final room = state.currentRoom;
-    if (room != null) {
-      await _service.endRoom(room.roomId);
+  /// Marks the room completed so the other side's call ends too.
+  Future<void> endCall([String? roomId]) async {
+    final id = roomId ?? state.currentRoom?.roomId;
+    _service.stopListeningRoomStatus();
+    if (id != null) {
+      await _service.endRoom(id);
     }
     emit(MatchingState());
   }

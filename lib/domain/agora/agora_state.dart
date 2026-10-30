@@ -5,12 +5,16 @@ class VoiceCallState {
   final int elapsedSeconds;
   final String? error;
 
+  /// The call is over: the other person ended it (or left on purpose).
+  final bool callEnded;
+
   const VoiceCallState({
     this.isInCall = false,
     this.isSpeaking = false,
     this.remoteUserPresent = false,
     this.elapsedSeconds = 0,
     this.error,
+    this.callEnded = false,
   });
 
   String get formattedTime {
@@ -25,6 +29,7 @@ class VoiceCallState {
     bool? remoteUserPresent,
     int? elapsedSeconds,
     String? error,
+    bool? callEnded,
   }) {
     return VoiceCallState(
       isInCall: isInCall ?? this.isInCall,
@@ -32,6 +37,7 @@ class VoiceCallState {
       remoteUserPresent: remoteUserPresent ?? this.remoteUserPresent,
       elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
       error: error ?? this.error, // kept until the call is left (leaveCall resets the state)
+      callEnded: callEnded ?? this.callEnded,
     );
   }
 }

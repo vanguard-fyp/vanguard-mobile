@@ -12,6 +12,7 @@ import 'package:vanguard_mobile/data/service/map/nominatim_search_service.dart';
 import 'package:vanguard_mobile/data/service/notification/media_upload_service.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/emergency_request_cubit.dart';
+import 'package:vanguard_mobile/domain/incidents/pending_reports_cubit.dart';
 
 /// Modal bottom sheet for citizens to submit an EMERGENCY ASSISTANCE request
 /// (Rescue / Medical) — distinct from reporting a disaster incident. Writes to
@@ -47,6 +48,7 @@ class EmergencyRequestSheet extends StatefulWidget {
 
   static Future<void> show(BuildContext context) async {
     final authCubit = context.read<AuthCubit>();
+    final pending = context.read<PendingReportsCubit>();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -56,8 +58,11 @@ class EmergencyRequestSheet extends StatefulWidget {
         providers: [
           BlocProvider.value(value: authCubit),
           BlocProvider(
-            create: (_) =>
-                EmergencyRequestCubit(IncidentService(), MediaUploadService()),
+            create: (_) => EmergencyRequestCubit(
+              IncidentService(),
+              MediaUploadService(),
+              onQueued: pending.refresh,
+            ),
           ),
         ],
         child: const EmergencyRequestSheet(),
@@ -235,14 +240,18 @@ class _EmergencyRequestSheetState extends State<EmergencyRequestSheet> {
 
     return BlocListener<EmergencyRequestCubit, EmergencyRequestState>(
       listenWhen: (p, c) =>
-          p.submittedReference != c.submittedReference || p.error != c.error,
+          p.submittedReference != c.submittedReference ||
+          p.queued != c.queued ||
+          p.error != c.error,
       listener: (context, state) {
-        if (state.submittedReference != null) {
+        if (state.submittedReference != null || state.queued) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'Emergency request sent — #${state.submittedReference}. '
-                '${state.submittedUnlinked ? "Your sign-in has expired, so it is not saved to your account; sign in again to track it." : "Your request is available to the response team."}',
+                state.queued
+                    ? 'No connection — your request is saved on this phone and will be sent automatically when you are back online. Call 999 if you are in danger now.'
+                    : 'Emergency request sent — #${state.submittedReference}. '
+                          '${state.submittedUnlinked ? "Your sign-in has expired, so it is not saved to your account; sign in again to track it." : "Your request is available to the response team."}',
               ),
             ),
           );

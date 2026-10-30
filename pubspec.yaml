@@ -125,6 +125,7 @@ flutter:
     - assets/images/cartoons/
     - assets/logo/
     - assets/lottie/
+    - assets/sounds/
     - assets/config/.env.public
     - assets/config/.env.public.development
     - assets/config/.env.public.physical

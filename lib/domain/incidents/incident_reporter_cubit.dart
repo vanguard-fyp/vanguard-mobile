@@ -178,11 +178,14 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
       emit(state.copyWith(isAnalysing: false, triage: result));
     } catch (e) {
       if (isClosed) return;
-      emit(state.copyWith(
-        isAnalysing: false,
-        triageError: "Couldn't analyse that photo. You can still fill in "
-            'the report yourself.',
-      ));
+      emit(
+        state.copyWith(
+          isAnalysing: false,
+          triageError:
+              "Couldn't analyse that photo. You can still fill in "
+              'the report yourself.',
+        ),
+      );
     }
   }
 
@@ -198,12 +201,14 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
         : own.isEmpty
         ? ai
         : '$own\n$ai';
-    emit(state.copyWith(
-      disasterType: t.type ?? state.disasterType,
-      description: merged.length > 500 ? merged.substring(0, 500) : merged,
-      isDirty: true,
-      clearTriage: true,
-    ));
+    emit(
+      state.copyWith(
+        disasterType: t.type ?? state.disasterType,
+        description: merged.length > 500 ? merged.substring(0, 500) : merged,
+        isDirty: true,
+        clearTriage: true,
+      ),
+    );
   }
 
   void dismissTriage() => emit(state.copyWith(clearTriage: true));
@@ -280,7 +285,9 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
       for (final i in state.failedUploads)
         if (i != index) i > index ? i - 1 : i,
     ];
-    emit(state.copyWith(mediaFiles: updated, failedUploads: failed, isDirty: true));
+    emit(
+      state.copyWith(mediaFiles: updated, failedUploads: failed, isDirty: true),
+    );
   }
 
   /// Uploads media files sequentially, then submits the incident.
@@ -460,18 +467,22 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
         // as every timestamp the backend stores.
         'occurred_at': myrIso(DateTime.now()),
       }, state.mediaFiles);
-      emit(state.copyWith(
-        isSubmitting: false,
-        queued: true,
-        isDirty: false,
-        failedUploads: [],
-      ));
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          queued: true,
+          isDirty: false,
+          failedUploads: [],
+        ),
+      );
       _onQueued?.call();
     } catch (e) {
-      emit(state.copyWith(
-        isSubmitting: false,
-        error: 'No connection, and the report could not be saved: $e',
-      ));
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          error: 'No connection, and the report could not be saved: $e',
+        ),
+      );
     }
   }
 

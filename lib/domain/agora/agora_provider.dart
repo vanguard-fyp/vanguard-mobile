@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:vanguard_mobile/data/service/matching/agora_service.dart';
 import 'package:vanguard_mobile/domain/agora/agora_state.dart';
 
@@ -11,6 +12,17 @@ class VoiceCallCubit extends Cubit<VoiceCallState> {
   final AgoraService _service;
   Timer? _timer;
   Timer? _joinTimeout;
+  final AudioPlayer _chime = AudioPlayer();
+
+  /// Short tone when the other person joins or leaves. Never blocks the call.
+  Future<void> _playChime(String name) async {
+    try {
+      await _chime.setAsset('assets/sounds/$name.wav');
+      await _chime.play();
+    } catch (e) {
+      debugPrint('[VoiceCallCubit] chime failed: $e');
+    }
+  }
 
   Future<void> joinCall(
     String appId,
@@ -43,12 +55,24 @@ class VoiceCallCubit extends Cubit<VoiceCallState> {
           '[VoiceCallCubit] Remote user joined uid=$remoteUid — '
           'setting remoteUserPresent=true',
         );
+        if (isClosed) return;
         emit(state.copyWith(remoteUserPresent: true));
+        _playChime('call_join');
       };
 
-      _service.onRemoteUserLeft = (remoteUid) {
-        debugPrint('[VoiceCallCubit] Remote user left uid=$remoteUid');
-        emit(state.copyWith(remoteUserPresent: false));
+      _service.onRemoteUserLeft = (remoteUid, quit) {
+        debugPrint(
+          '[VoiceCallCubit] Remote user left uid=$remoteUid quit=$quit',
+        );
+        if (isClosed) return;
+        // A dropped connection may come back; leaving on purpose ends the call.
+        emit(
+          state.copyWith(
+            remoteUserPresent: false,
+            callEnded: quit ? true : null,
+          ),
+        );
+        _playChime('call_leave');
       };
 
       await _service.initialize(appId);
@@ -56,10 +80,11 @@ class VoiceCallCubit extends Cubit<VoiceCallState> {
       _joinTimeout?.cancel();
       _joinTimeout = Timer(const Duration(seconds: 20), () {
         if (!isClosed && !state.isInCall && state.error == null) {
-          emit(state.copyWith(
-            error:
-                "Couldn't connect the voice call. Check your internet connection and try again.",
-          ));
+          emit(
+            state.copyWith(
+              error: "Couldn't connect the voice call. Check your internet connection and try again.",
+            ),
+          );
         }
       });
 
@@ -109,6 +134,11 @@ class VoiceCallCubit extends Cubit<VoiceCallState> {
     await _service.stopLoopbackTest();
   }
 
+  /// The other side ended the call (seen in the room status).
+  void markEnded() {
+    if (!isClosed && !state.callEnded) emit(state.copyWith(callEnded: true));
+  }
+
   Future<void> leaveCall() async {
     _stopTimer();
     _joinTimeout?.cancel();
@@ -126,6 +156,7 @@ class VoiceCallCubit extends Cubit<VoiceCallState> {
     _service.onRemoteUserLeft = null;
     await _service.leaveChannel();
     await _service.dispose();
+    await _chime.dispose();
     return super.close();
   }
 }

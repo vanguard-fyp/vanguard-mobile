@@ -28,17 +28,20 @@ class PredictionsCubit extends Cubit<PredictionsState> {
     try {
       var list = await _service.fetchPublic();
       if (lat != null && lng != null) {
-        list = [
-          for (final p in list)
-            p.withDistance(
-              p.lat != null && p.lng != null
-                  ? Geolocator.distanceBetween(lat, lng, p.lat!, p.lng!) / 1000
-                  : null,
-            ),
-        ]..sort(
-            (a, b) => (a.distanceKm ?? double.infinity)
-                .compareTo(b.distanceKm ?? double.infinity),
-          );
+        list =
+            [
+              for (final p in list)
+                p.withDistance(
+                  p.lat != null && p.lng != null
+                      ? Geolocator.distanceBetween(lat, lng, p.lat!, p.lng!) /
+                            1000
+                      : null,
+                ),
+            ]..sort(
+              (a, b) => (a.distanceKm ?? double.infinity).compareTo(
+                b.distanceKm ?? double.infinity,
+              ),
+            );
       }
       if (!isClosed) emit(PredictionsState(predictions: list));
     } catch (e) {
