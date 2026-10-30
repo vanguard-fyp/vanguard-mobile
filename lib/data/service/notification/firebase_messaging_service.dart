@@ -24,15 +24,13 @@ class FirebaseMessagingService {
   factory FirebaseMessagingService() => _instance;
   FirebaseMessagingService._internal();
 
-  final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
+  late final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
 
   String? _fcmToken;
   String? get fcmToken => _fcmToken;
 
-  /// Opens the screen for a tapped notification (set by main.dart once the
-  /// router exists). A tap that arrives earlier is kept until then.
   void Function(Map<String, dynamic> data)? _onOpen;
   Map<String, dynamic>? _pendingOpen;
 
@@ -53,8 +51,6 @@ class FirebaseMessagingService {
   }
 
   /// Initializes notification permission and foreground presentation only.
-  /// Token persistence belongs to the Vanguard API integration and is omitted
-  /// in mock mode so FCM remains usable before a user/backend is available.
   Future<void> initialize() async {
     try {
       // Request permission for iOS
@@ -188,8 +184,6 @@ class FirebaseMessagingService {
           priority: Priority.high,
           playSound: true,
           enableVibration: true,
-          // White Vanguard "V" in the status bar, tinted logo blue, with
-          // the full-colour logo in the notification itself.
           icon: '@drawable/ic_stat_vanguard',
           color: Color(0xFF1565D8),
           largeIcon: DrawableResourceAndroidBitmap('ic_notification_large'),

@@ -2,7 +2,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vanguard_mobile/data/service/notification/firebase_messaging_service.dart';
@@ -53,15 +52,15 @@ void main() async {
 
   await AppConfig.initialize();
 
-  // On-device AI engine (offline guide Q&A). Best-effort: unsupported devices
-  // simply see the feature as unavailable.
+  // On-device AI engine 
   await EdgeAiService.instance.initialize();
 
   // Map tiles seen online are kept for offline use.
   await OfflineTileCache.initialize();
 
   final prefs = await SharedPreferences.getInstance();
-  final dataMode = parseAppDataMode(dotenv.env['APP_DATA_MODE']);
+  const integrationTest = bool.fromEnvironment('INTEGRATION_TEST');
+  final dataMode = AppConfig.dataMode;
 
   // Initialize Supabase whenever credentials are present — the app now runs
   // against live backends, so this is decoupled from AppDataMode.
@@ -70,14 +69,17 @@ void main() async {
     try {
       await supabaseBootstrap.initializeSupabase();
     } catch (e) {
-      // Supabase already initialized or unreachable — continue; services that
-      // need it degrade gracefully.
+      // 
     }
   }
 
-  // Initialize Firebase + push messaging (best-effort). Register the FCM token
-  // with the backend once obtained so disaster-alert fan-out can target it.
+  // Initialize Firebase + push messaging (best-effort).
   try {
+    if (integrationTest) {
+      throw StateError(
+        'Push delivery is disabled in the isolated integration profile.',
+      );
+    }
     await Firebase.initializeApp();
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     await FirebaseMessagingService().initialize();
@@ -113,7 +115,10 @@ void openPushTarget(GoRouter router, Map<String, dynamic> data) {
   router.push(
     id == null
         ? '/notifications'
-        : Uri(path: '/notifications', queryParameters: {'focus': id}).toString(),
+        : Uri(
+            path: '/notifications',
+            queryParameters: {'focus': id},
+          ).toString(),
   );
 }
 
@@ -134,105 +139,107 @@ class MyApp extends StatelessWidget {
   // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider(create: (_) => ThemeCubit(preferences)),
-        BlocProvider(create: (_) => HomeCubit()),
-        BlocProvider.value(value: authCubit),
-        BlocProvider(
-          create: (_) =>
-              EmergencyContactsCubit(EmergencyContactService())..loadContacts(),
-        ),
-        BlocProvider(
-          create: (_) =>
-              NearbyContactsCubit(OverpassNearbyService())..loadNearby(),
-        ),
-        // Fetches the on-device models by itself on capable phones (Wi-Fi).
-        BlocProvider(
-          lazy: false,
-          create: (_) => EdgeAiCubit(
-            EdgeAiService.instance,
-            GuideKnowledgeService.instance,
-          )..refresh(),
-        ),
-        BlocProvider(
-          create: (ctx) => AIAssistantCubit(
-            offlineReady: () => ctx.read<EdgeAiCubit>().state.isReady,
+    return BlocBuilder<AuthCubit, AuthState>(
+      bloc: authCubit,
+      buildWhen: (before, after) => before.user?.id != after.user?.id,
+      builder: (_, account) => MultiBlocProvider(
+        key: ValueKey(account.user?.id),
+        providers: [
+          BlocProvider(create: (_) => ThemeCubit(preferences)),
+          BlocProvider(create: (_) => HomeCubit()),
+          BlocProvider.value(value: authCubit),
+          BlocProvider(
+            create: (_) =>
+                EmergencyContactsCubit(EmergencyContactService())
+                  ..loadContacts(),
           ),
-        ),
-        BlocProvider(create: (_) => LocationCubit(LocationService())..load()),
-        BlocProvider(
-          create: (_) =>
-              WeatherCubit(LocationService(), WeatherService())..loadNearby(),
-        ),
-        BlocProvider(create: (_) => MatchingCubit(MatchingService())),
-        BlocProvider(
-          create: (_) => GdacsCubit(GdacsService())..loadLocalAlerts(),
-        ),
-        BlocProvider(
-          create: (_) =>
-              AnnouncementCubit(
-                AnnouncementService(),
-                deviceToken: () => FirebaseMessagingService().fcmToken,
-                pushes: FirebaseMessagingService().arrivals,
-              )..loadAnnouncements(),
-        ),
-        BlocProvider(
-          create: (_) => IncidentFeedCubit(IncidentService(), GdacsService()),
-        ),
-        // Sends hazard reports saved while offline, once back online.
-        BlocProvider(
-          lazy: false,
-          create: (_) => PendingReportsCubit(
-            IncidentService(),
-            MediaUploadService(),
-          )..refresh(),
-        ),
-        BlocProvider(
-          create: (ctx) => IncidentReporterCubit(
-            IncidentService(),
-            MediaUploadService(),
-            preferences,
-            () => ctx.read<PendingReportsCubit>().refresh(),
+          BlocProvider(
+            create: (_) =>
+                NearbyContactsCubit(OverpassNearbyService())..loadNearby(),
           ),
-        ),
-        BlocProvider(
-          create: (_) => MyReportsCubit(
-            IncidentService(),
-            FlutterLocalNotificationsPlugin(),
+          // Fetches the on-device models by itself on capable phones (Wi-Fi).
+          BlocProvider(
+            lazy: false,
+            create: (_) => EdgeAiCubit(
+              EdgeAiService.instance,
+              GuideKnowledgeService.instance,
+            )..refresh(),
           ),
-        ),
-        BlocProvider(create: (_) => InsightCubit(InsightService())),
-        BlocProvider(create: (_) => PredictionsCubit(PredictionService())),
-        BlocProvider(
-          create: (_) => MapDataCubit(IncidentService(), MapOverlayService()),
-        ),
-      ],
-      // A queued report can be sent on any screen: confirm it app-wide and
-      // add it to My Reports.
-      child: BlocListener<PendingReportsCubit, PendingReportsState>(
-        listenWhen: (a, b) => a.eventId != b.eventId,
-        listener: (context, s) {
-          final sent = s.sent;
-          if (sent != null) {
-            context.read<MyReportsCubit>().addReport(sent);
-          }
-          final notice = s.notice;
-          if (notice != null) {
-            _messengerKey.currentState?.showSnackBar(
-              SnackBar(content: Text(notice)),
-            );
-          }
-        },
-        child: BlocBuilder<ThemeCubit, ThemeMode>(
-          builder: (context, themeMode) => MaterialApp.router(
-            title: 'Vanguard',
-            debugShowCheckedModeBanner: false,
-            scaffoldMessengerKey: _messengerKey,
-            theme: lightMode,
-            darkTheme: darkMode,
-            themeMode: themeMode,
-            routerConfig: router,
+          BlocProvider(
+            create: (ctx) => AIAssistantCubit(
+              offlineReady: () => ctx.read<EdgeAiCubit>().state.isReady,
+            ),
+          ),
+          BlocProvider(create: (_) => LocationCubit(LocationService())..load()),
+          BlocProvider(
+            create: (_) =>
+                WeatherCubit(LocationService(), WeatherService())..loadNearby(),
+          ),
+          BlocProvider(create: (_) => MatchingCubit(MatchingService())),
+          BlocProvider(
+            create: (_) => GdacsCubit(GdacsService())..loadLocalAlerts(),
+          ),
+          BlocProvider(
+            create: (_) => AnnouncementCubit(
+              AnnouncementService(),
+              deviceToken: () => FirebaseMessagingService().fcmToken,
+              pushes: FirebaseMessagingService().arrivals,
+            )..loadAnnouncements(),
+          ),
+          BlocProvider(
+            create: (_) => IncidentFeedCubit(IncidentService(), GdacsService()),
+          ),
+          // Sends hazard reports saved while offline, once back online.
+          BlocProvider(
+            lazy: false,
+            create: (_) =>
+                PendingReportsCubit(IncidentService(), MediaUploadService())
+                  ..refresh(),
+          ),
+          BlocProvider(
+            create: (ctx) => IncidentReporterCubit(
+              IncidentService(),
+              MediaUploadService(),
+              preferences,
+              () => ctx.read<PendingReportsCubit>().refresh(),
+            ),
+          ),
+          BlocProvider(
+            create: (_) => MyReportsCubit(
+              IncidentService(),
+              FlutterLocalNotificationsPlugin(),
+            ),
+          ),
+          BlocProvider(create: (_) => InsightCubit(InsightService())),
+          BlocProvider(create: (_) => PredictionsCubit(PredictionService())),
+          BlocProvider(
+            create: (_) => MapDataCubit(IncidentService(), MapOverlayService()),
+          ),
+        ],
+        child: BlocListener<PendingReportsCubit, PendingReportsState>(
+          listenWhen: (a, b) => a.eventId != b.eventId,
+          listener: (context, s) {
+            final sent = s.sent;
+            if (sent != null) {
+              context.read<MyReportsCubit>().addReport(sent);
+            }
+            final notice = s.notice;
+            if (notice != null) {
+              _messengerKey.currentState?.showSnackBar(
+                SnackBar(content: Text(notice)),
+              );
+            }
+          },
+          child: BlocBuilder<ThemeCubit, ThemeMode>(
+            builder: (context, themeMode) => MaterialApp.router(
+              title: 'Vanguard',
+              debugShowCheckedModeBanner: false,
+              scaffoldMessengerKey: _messengerKey,
+              theme: lightMode,
+              darkTheme: darkMode,
+              themeMode: themeMode,
+              routerConfig: router,
+            ),
           ),
         ),
       ),
@@ -240,5 +247,5 @@ class MyApp extends StatelessWidget {
   }
 }
 
-/// Root messenger, for messages not tied to one screen (queued reports sent).
+/// Root messenger
 final _messengerKey = GlobalKey<ScaffoldMessengerState>();

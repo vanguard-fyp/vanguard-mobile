@@ -27,7 +27,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   static const double _pagePadding = 20;
 
-  /// Last known device position, reused for the proximity warning banner.
   Position? _userPosition;
 
   @override
@@ -80,8 +79,6 @@ class _HomeScreenState extends State<HomeScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: 110),
               children: [
-                // Illustrated flood-town band behind the header; the SOS
-                // card overlaps its curved lower edge.
                 Stack(
                   children: [
                     HomeHeaderScene(height: topInset + 155),

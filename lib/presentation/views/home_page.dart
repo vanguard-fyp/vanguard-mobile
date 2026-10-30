@@ -42,7 +42,6 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final currIndex = _calculateSelectedIndex(context);
     final isMap = currIndex == 2;
-    // The SOS screen owns the whole display: no tab switching mid-emergency.
     final panic = context.select<HomeCubit, bool>((c) => c.state.panicMode);
     return Scaffold(
       extendBody: true,

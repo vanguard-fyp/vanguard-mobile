@@ -13,6 +13,14 @@ class VoiceRoom {
   String? agoraToken;
   final bool isAI;
 
+  bool get isJoinable =>
+      id.trim().isNotEmpty &&
+      roomId.trim().isNotEmpty &&
+      requesterId.trim().isNotEmpty &&
+      helperId.trim().isNotEmpty &&
+      status == 'active' &&
+      endedAt == null;
+
   VoiceRoom({
     required this.id,
     required this.roomId,
@@ -28,8 +36,6 @@ class VoiceRoom {
   });
 
   factory VoiceRoom.fromSupabase(Map<String, dynamic> json) {
-    // BIGINT from Supabase Postgres can arrive as int or String depending on
-    // the driver version. Parse both to avoid a silent null that forces uid=1.
     int? parseUid(dynamic v) {
       if (v == null) return null;
       if (v is int) return v;
@@ -41,9 +47,7 @@ class VoiceRoom {
       id: json['id'] as String,
       roomId: json['room_id'] as String,
       requesterId: json['requester_id'] as String,
-      // AI rooms may have no helper user (helper_id NULL).
       helperId: (json['helper_id'] as String?) ?? 'vanguard-ai',
-      // refine-schema uses requester_agora_uid / helper_agora_uid
       requesterUid: parseUid(
         json['requester_agora_uid'] ?? json['requester_uid'],
       ),
@@ -58,9 +62,7 @@ class VoiceRoom {
     );
   }
 
-  /// Returns this user's Agora UID for the channel.
-  /// Throws if the UID was not stored — uid=0 lets Agora auto-assign a random
-  /// uid which means the other side never knows which uid to subscribe to.
+  /// Returns this user's Agora UID for the channel,uid=0 lets Agora auto-assign a random
   int getCurrentUserUid(String currentUserId) {
     if (currentUserId == requesterId) {
       if (requesterUid == null) {
@@ -69,7 +71,7 @@ class VoiceRoom {
           'falling back to 0 (Agora auto-assign). '
           'The remote side may not receive audio.',
         );
-        return 0; // 0 = Agora assigns a random uid (better than 1 collision)
+        return 0; // 0 = Agora assigns a random uid
       }
       return requesterUid!;
     } else {

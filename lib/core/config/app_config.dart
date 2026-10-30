@@ -1,22 +1,13 @@
 import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:vanguard_mobile/core/config/app_data_mode.dart';
 
 /// Available runtime application environments.
-enum AppEnvironment {
-  development,
-  staging,
-  production,
-  physical,
-}
+enum AppEnvironment { development, staging, production, physical }
 
-/// Centralized, dynamic environment and API configuration for Vanguard Mobile.
-///
-/// Supports:
-/// 1. Android Emulator (`http://10.0.2.2:8000/api/v1`)
-/// 2. Physical Device over Wi-Fi (`http://<YOUR_PC_IP>:8000/api/v1`) or USB (`adb reverse tcp:8000 tcp:8000`)
-/// 3. Multi-Environment Deployments (`development`, `staging`, `production`)
-/// 4. Compile-time overrides via `--dart-define=ENV=...` or `--dart-define=API_BASE_URL=...`
+
 class AppConfig {
   AppConfig._();
 
@@ -24,6 +15,11 @@ class AppConfig {
 
   /// The active application environment.
   static AppEnvironment get environment => _environment;
+
+  static AppDataMode get dataMode =>
+      const bool.fromEnvironment('INTEGRATION_TEST')
+      ? AppDataMode.api
+      : parseAppDataMode(dotenv.env['APP_DATA_MODE']);
 
   /// Initializes the environment configuration at app startup.
   static Future<void> initialize() async {
@@ -51,27 +47,35 @@ class AppConfig {
     }
 
     // 2. Load target dotenv file, falling back gracefully
-    final targetEnvFile = envArg.isNotEmpty ? '.env.$envArg' : '.env';
+    final targetEnvFile = envArg.isNotEmpty
+        ? 'assets/config/.env.public.${_environment.name}'
+        : 'assets/config/.env.public';
     try {
       await dotenv.load(fileName: targetEnvFile);
       if (kDebugMode) {
-        debugPrint('[AppConfig] Successfully loaded environment: $targetEnvFile');
+        debugPrint(
+          '[AppConfig] Successfully loaded environment: $targetEnvFile',
+        );
       }
     } catch (_) {
       try {
-        await dotenv.load(fileName: '.env');
+        await dotenv.load(fileName: 'assets/config/.env.public');
         if (kDebugMode) {
           debugPrint('[AppConfig] Loaded fallback .env file');
         }
       } catch (e) {
         if (kDebugMode) {
-          debugPrint('[AppConfig] Warning: No .env file loaded ($e). Using defaults.');
+          debugPrint(
+            '[AppConfig] Warning: No .env file loaded ($e). Using defaults.',
+          );
         }
       }
     }
 
     if (kDebugMode) {
-      debugPrint('[AppConfig] Active Environment: ${_environment.name.toUpperCase()}');
+      debugPrint(
+        '[AppConfig] Active Environment: ${_environment.name.toUpperCase()}',
+      );
       debugPrint('[AppConfig] Base API URL: $apiBaseUrl');
     }
   }
@@ -83,19 +87,19 @@ class AppConfig {
   /// 2. Loaded `.env` / `.env.<env>` `API_BASE_URL` or `FLUTTER_API_BASE_URL`
   /// 3. Environment-specific defaults
   static String get apiBaseUrl {
-    // 1. Check dart-define
-    const dartDefineUrl = String.fromEnvironment('API_BASE_URL', defaultValue: '');
+    const dartDefineUrl = String.fromEnvironment(
+      'API_BASE_URL',
+      defaultValue: '',
+    );
     if (dartDefineUrl.trim().isNotEmpty) {
       return _normalize(dartDefineUrl);
     }
 
-    // 2. Check loaded .env
-    final envUrl = dotenv.env['API_BASE_URL'] ?? dotenv.env['FLUTTER_API_BASE_URL'];
+    final envUrl =
+        dotenv.env['API_BASE_URL'] ?? dotenv.env['FLUTTER_API_BASE_URL'];
     if (envUrl != null && envUrl.trim().isNotEmpty) {
       final trimmed = envUrl.trim();
 
-      // If running on a physical phone and the URL points to 10.0.2.2 (emulator only),
-      // auto-swap with HOST_IP or LOCAL_IP if configured.
       if (_environment == AppEnvironment.physical) {
         final hostIp = dotenv.env['HOST_IP'] ?? dotenv.env['LOCAL_IP'];
         if (hostIp != null && hostIp.isNotEmpty) {
@@ -111,7 +115,6 @@ class AppConfig {
       return _normalize(trimmed);
     }
 
-    // 3. Fallbacks by environment
     switch (_environment) {
       case AppEnvironment.production:
         return 'https://api.vanguard.gov.my/api/v1';
@@ -138,33 +141,33 @@ class AppConfig {
   // ─── Supabase Configuration ───────────────────────────────────────────────
 
   static String get supabaseUrl =>
-      const String.fromEnvironment('FLUTTER_SUPABASE_PROJECT_URL', defaultValue: '')
-          .ifEmpty(
-            dotenv.env['FLUTTER_SUPABASE_PROJECT_URL'] ??
-                dotenv.env['SUPABASE_URL'] ??
-                '',
-          );
+      const String.fromEnvironment(
+        'FLUTTER_SUPABASE_PROJECT_URL',
+        defaultValue: '',
+      ).ifEmpty(
+        dotenv.env['FLUTTER_SUPABASE_PROJECT_URL'] ??
+            dotenv.env['SUPABASE_URL'] ??
+            '',
+      );
 
   static String get supabaseAnonKey =>
-      const String.fromEnvironment('FLUTTER_SUPABASE_PUBLISHABLE_KEY', defaultValue: '')
-          .ifEmpty(
-            dotenv.env['FLUTTER_SUPABASE_PUBLISHABLE_KEY'] ??
-                dotenv.env['SUPABASE_KEY'] ??
-                '',
-          );
-
-  static String get supabaseServiceRoleKey =>
-      dotenv.env['FLUTTER_SUPABASE_SERVICE_ROLE_KEY'] ?? '';
+      const String.fromEnvironment(
+        'FLUTTER_SUPABASE_PUBLISHABLE_KEY',
+        defaultValue: '',
+      ).ifEmpty(
+        dotenv.env['FLUTTER_SUPABASE_PUBLISHABLE_KEY'] ??
+            dotenv.env['SUPABASE_KEY'] ??
+            '',
+      );
 
   // ─── Third Party Services ──────────────────────────────────────────────────
 
-  static String get agoraAppId =>
-      const String.fromEnvironment('FLUTTER_AGORA_APP_ID', defaultValue: '')
-          .ifEmpty(dotenv.env['FLUTTER_AGORA_APP_ID'] ?? '');
+  static String get agoraAppId => const String.fromEnvironment(
+    'FLUTTER_AGORA_APP_ID',
+    defaultValue: '',
+  ).ifEmpty(dotenv.env['FLUTTER_AGORA_APP_ID'] ?? '');
 
-  static String get aiUid =>
-      dotenv.env['FLUTTER_AI_UID'] ??
-      'XXXX';
+  static String get aiUid => dotenv.env['FLUTTER_AI_UID'] ?? 'XXXX';
 
   static String get porcupineAccessKey =>
       dotenv.env['FLUTTER_PORCUPINE_ACCESS_KEY'] ?? '';

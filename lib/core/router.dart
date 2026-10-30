@@ -1,3 +1,7 @@
+import 'package:vanguard_mobile/presentation/views/navigation_unavailable_page.dart';
+import 'package:vanguard_mobile/presentation/views/incidents/gdacs_restore_page.dart';
+import 'package:vanguard_mobile/data/static/hazard_guide_data.dart';
+
 import 'dart:async';
 
 import 'package:vanguard_mobile/core/theme/palette_theme.dart';
@@ -125,24 +129,34 @@ GoRouter createRouter(AuthCubit authCubit) {
       ),
       GoRoute(
         path: '/voice-call',
-        pageBuilder: (_, state) => CustomTransitionPage(
-          key: state.pageKey,
-          child: BlocProvider(
-            // Fresh cubit + fresh AgoraService scoped to this route.
-            // This avoids the double-initialisation bug that occurs when
-            // the root-level singleton cubit is reused across navigations.
-            create: (_) => VoiceCallCubit(AgoraService()),
-            child: VoiceCallPage(room: state.extra as VoiceRoom),
-          ),
-          transitionDuration: const Duration(milliseconds: 600),
-          transitionsBuilder: (_, animation, _, child) => FadeTransition(
-            opacity: animation,
-            child: ScaleTransition(
-              scale: Tween(begin: 0.96, end: 1.0).animate(animation),
-              child: child,
-            ),
-          ),
-        ),
+        pageBuilder: (_, state) =>
+            state.extra is! VoiceRoom || !(state.extra as VoiceRoom).isJoinable
+            ? _fadeThrough(
+                state,
+                const NavigationUnavailablePage(
+                  message: 'The call details are no longer available. Find a responder to start a new connection.',
+                  returnPath: '/matching',
+                  actionLabel: 'Find a responder',
+                ),
+              )
+            : CustomTransitionPage(
+                key: state.pageKey,
+                child: BlocProvider(
+                  // Fresh cubit + fresh AgoraService scoped to this route.
+                  // This avoids the double-initialisation bug that occurs when
+                  // the root-level singleton cubit is reused across navigations.
+                  create: (_) => VoiceCallCubit(AgoraService()),
+                  child: VoiceCallPage(room: state.extra as VoiceRoom),
+                ),
+                transitionDuration: const Duration(milliseconds: 600),
+                transitionsBuilder: (_, animation, _, child) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(
+                    scale: Tween(begin: 0.96, end: 1.0).animate(animation),
+                    child: child,
+                  ),
+                ),
+              ),
       ),
       GoRoute(
         path: '/ai-voice',
@@ -214,7 +228,11 @@ GoRouter createRouter(AuthCubit authCubit) {
         path: '/gdacs/:id',
         pageBuilder: (_, state) => _fadeThrough(
           state,
-          GdacsDetailPage(event: state.extra as GdacsEvent),
+          state.extra is GdacsEvent &&
+                  (state.extra as GdacsEvent).eventId ==
+                      state.pathParameters['id']
+              ? GdacsDetailPage(event: state.extra as GdacsEvent)
+              : GdacsRestorePage(eventId: state.pathParameters['id'] ?? ''),
         ),
       ),
       GoRoute(
@@ -241,7 +259,34 @@ GoRouter createRouter(AuthCubit authCubit) {
       GoRoute(
         path: '/guide-detail',
         pageBuilder: (_, state) {
-          final args = state.extra as DisasterGuideArgs;
+          final type = state.uri.queryParameters['type'];
+          final matches = kHazardGuides.where(
+            (guide) => guide.label.toLowerCase().replaceAll(' ', '-') == type,
+          );
+          final supplied = state.extra;
+          final args = type != null && matches.isNotEmpty
+              ? DisasterGuideArgs(
+                  icon: matches.first.icon,
+                  label: matches.first.label,
+                  index: matches.first.index,
+                )
+              : type == null &&
+                    supplied is DisasterGuideArgs &&
+                    supplied.index >= 0 &&
+                    supplied.index < kHazardGuides.length
+              ? supplied
+              : null;
+          if (args == null) {
+            return _fadeThrough(
+              state,
+              const NavigationUnavailablePage(
+                message:
+                    'This guide link is incomplete or no longer available.',
+                returnPath: '/guide',
+                actionLabel: 'Open safety guides',
+              ),
+            );
+          }
           return _fadeThrough(
             state,
             DisasterGuideDetailPage(
@@ -260,9 +305,8 @@ GoRouter createRouter(AuthCubit authCubit) {
           GoRoute(path: '/search', builder: (_, _) => const IncidentsPage()),
           GoRoute(
             path: '/map',
-            builder: (_, state) => MapPage(
-              focus: MapFocus.fromQuery(state.uri.queryParameters),
-            ),
+            builder: (_, state) =>
+                MapPage(focus: MapFocus.fromQuery(state.uri.queryParameters)),
           ),
           GoRoute(path: '/profile', builder: (_, _) => UserProfileScreen()),
         ],

@@ -94,6 +94,8 @@ dependencies:
   connectivity_plus: ^7.3.1
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
   
@@ -123,10 +125,11 @@ flutter:
     - assets/images/cartoons/
     - assets/logo/
     - assets/lottie/
-    - .env
-    - .env.development
-    - .env.physical
-    - .env.production
+    - assets/config/.env.public
+    - assets/config/.env.public.development
+    - assets/config/.env.public.physical
+    - assets/config/.env.public.production
+    - assets/config/.env.public.staging
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

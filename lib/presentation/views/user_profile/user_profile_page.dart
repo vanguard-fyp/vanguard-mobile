@@ -28,7 +28,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   final _emailController = TextEditingController();
   bool _notificationsEnabled = false;
 
-  // Location state
   String? _placeName;
   bool _updatingLocation = false;
 
@@ -116,7 +115,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         _placeName = placeName;
       });
 
-      // Refresh the LocationCubit-resolved name shown elsewhere.
       await context.read<LocationCubit>().load();
     } on TimeoutException {
       // GPS timed out — use whatever cached location we already have and
@@ -251,7 +249,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     } else {
       final user = userState.user!;
       body = ListView(
-        // Room at the bottom for the floating nav bar.
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
         children: [
           TweenAnimationBuilder<double>(
@@ -275,7 +272,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           ),
           const SizedBox(height: 14),
 
-          // Shortcuts people actually need in an emergency (equal heights).
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -398,7 +394,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           ),
         ),
         actions: [
-          // Light / dark switch, visible at a glance.
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: _ThemeSwitch(
@@ -415,7 +410,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 }
 
-/// Navy identity card: photo, name, email, current area and the QR button.
 class _ProfileHeader extends StatelessWidget {
   const _ProfileHeader({
     required this.name,
@@ -637,7 +631,6 @@ class _GroupLabel extends StatelessWidget {
   }
 }
 
-/// A white card holding rows, separated by inset dividers.
 class _Group extends StatelessWidget {
   const _Group({required this.children});
 
@@ -737,7 +730,6 @@ class _Row extends StatelessWidget {
   }
 }
 
-/// Sun / moon pill in the app bar: the active side is navy.
 class _ThemeSwitch extends StatelessWidget {
   const _ThemeSwitch({required this.dark, required this.onChanged});
 

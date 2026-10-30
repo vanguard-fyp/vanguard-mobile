@@ -12,10 +12,7 @@ import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
-/// Record a short emergency voice message and play it back.
-///
-/// Redesigned with waveform visualisation, recording timer, saved file
-/// metadata and polished Play/Re-record/Delete controls.
+/// Record and replay an emergency voice message locally.
 class VoiceMessagePage extends StatefulWidget {
   const VoiceMessagePage({super.key});
 
@@ -121,7 +118,6 @@ class _VoiceMessagePageState extends State<VoiceMessagePage>
       });
     }
 
-    // Simple second counter
     _tickSeconds();
   }
 
@@ -241,7 +237,7 @@ class _VoiceMessagePageState extends State<VoiceMessagePage>
           : ListView(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
               children: [
-                // ── Recorder: navy card with waveform, button and timer ──
+                //  Recorder
                 Container(
                   padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
                   decoration: BoxDecoration(
@@ -500,7 +496,6 @@ class _VoiceMessagePageState extends State<VoiceMessagePage>
   }
 }
 
-/// Bars that sit still when idle and ripple while recording or playing.
 class _Waveform extends StatelessWidget {
   const _Waveform({
     required this.controller,

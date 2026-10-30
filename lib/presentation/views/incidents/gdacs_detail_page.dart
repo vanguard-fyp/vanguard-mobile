@@ -70,7 +70,6 @@ class GdacsDetailPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // GDACS strength line, e.g. "Magnitude 5.4M, Depth 10km".
                   if ((event.severity ?? '').trim().isNotEmpty) ...[
                     Container(
                       width: double.infinity,
@@ -170,9 +169,7 @@ class GdacsDetailPage extends StatelessWidget {
   }
 }
 
-// ── Shared look ──────────────────────────────────────────────────────────────
 
-/// GDACS colours mapped onto the app's tones.
 AppTint _alertTint(BuildContext context, String? level) => switch (level
     ?.toLowerCase()
     .trim()) {
@@ -344,7 +341,6 @@ class _FactsRow extends StatelessWidget {
 
   String _duration() {
     final from = event.fromDate;
-    // Ongoing events count up to today.
     final to =
         event.toDate ?? ((event.isCurrent ?? false) ? DateTime.now() : null);
     if (from != null && to != null) {
@@ -423,8 +419,6 @@ class _LocationCard extends StatelessWidget {
 
   final GdacsEvent event;
 
-  /// Reverse-geocoded place name; empty when the lookup fails (offshore
-  /// quakes and cyclones often have no nearby town).
   Future<String> _nearestPlace() async {
     try {
       final name = await WeatherService().getCityName(event.lat, event.lon);
@@ -591,12 +585,10 @@ class _Step {
 
   final String label;
 
-  /// Null for a step that has not happened yet.
   final DateTime? time;
   final IconData icon;
 }
 
-/// Same vertical stepper as the local incident detail's "Progress".
 class _Timeline extends StatelessWidget {
   const _Timeline({required this.steps});
 
@@ -700,7 +692,6 @@ class _Timeline extends StatelessWidget {
   }
 }
 
-// ── Building blocks ──────────────────────────────────────────────────────────
 
 class _WhiteCard extends StatelessWidget {
   const _WhiteCard({required this.child, this.padding});

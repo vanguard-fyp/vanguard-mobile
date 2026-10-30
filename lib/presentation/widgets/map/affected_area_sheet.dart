@@ -32,9 +32,9 @@ class AffectedAreaSheet extends StatelessWidget {
         (
           icon: Icons.people_alt_rounded,
           value: area.affectedPopulation == null
-              ? '—'
+              ? 'Not reported'
               : NumberFormat.compact().format(area.affectedPopulation),
-          label: 'People affected',
+          label: area.populationState == 'disputed' ? 'People affected (disputed)' : 'People affected',
         ),
         if (radius != null)
           (

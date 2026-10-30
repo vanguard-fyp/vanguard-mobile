@@ -9,10 +9,7 @@ import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/presentation/widgets/cards/incident_feed_card.dart';
 import 'package:vanguard_mobile/presentation/widgets/skeleton/incident_card_skeleton.dart';
 
-/// Route args for [IncidentListPage].
-///
-/// [scope] — 'local' | 'global'; determines which feed tab to start on.
-/// [initialSection] — 'active' | 'monitored'; the section to land in.
+/// [scope] selects the local/global feed; [initialSection] selects active/monitored.
 class IncidentListArgs {
   const IncidentListArgs({
     this.scope = 'local',
@@ -22,10 +19,7 @@ class IncidentListArgs {
   final String initialSection;
 }
 
-/// Full-screen paginated list of incidents for a given scope and section.
-///
-/// Shows two tabs — **Active & Critical** and **Monitored** — each loading 10
-/// items initially, then 10 more each time the user scrolls to the bottom.
+/// Incident lists load ten more items when the user reaches the bottom.
 class IncidentListPage extends StatefulWidget {
   const IncidentListPage({
     super.key,
@@ -215,7 +209,6 @@ class _PaginatedSectionState extends State<_PaginatedSection>
   @override
   void didUpdateWidget(_PaginatedSection old) {
     super.didUpdateWidget(old);
-    // Reset window when underlying item list changes (e.g. after a refresh).
     if (old.items.length != widget.items.length) {
       _visibleCount = _pageSize;
     }

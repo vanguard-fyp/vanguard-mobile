@@ -92,11 +92,7 @@ class _EmergencyRequestSheetState extends State<EmergencyRequestSheet> {
   void _onLocationChanged(String value) {
     final cubit = context.read<EmergencyRequestCubit>();
     // Keep the typed name; coordinates get set when a suggestion is chosen.
-    cubit.setLocation(
-      lat: cubit.state.lat ?? 0,
-      lng: cubit.state.lng ?? 0,
-      name: value,
-    );
+    cubit.clearLocation(value);
     _searchDebounce?.cancel();
     final q = value.trim();
     if (q.length < 3) {
@@ -175,11 +171,15 @@ class _EmergencyRequestSheetState extends State<EmergencyRequestSheet> {
       cubit.setLocation(lat: pos.latitude, lng: pos.longitude, name: name);
     } catch (_) {
       if (mounted) {
-        _locationController.text = 'Shah Alam, Selangor';
-        cubit.setLocation(
-          lat: 3.0738,
-          lng: 101.5183,
-          name: 'Shah Alam, Selangor',
+        _locationController.clear();
+        cubit.clearLocation('');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              "Couldn't get your GPS location. Type your location and pick it "
+              'from the suggestions, or call 999.',
+            ),
+          ),
         );
       }
     } finally {
@@ -242,7 +242,7 @@ class _EmergencyRequestSheetState extends State<EmergencyRequestSheet> {
             SnackBar(
               content: Text(
                 'Emergency request sent — #${state.submittedReference}. '
-                'Responders have been notified.',
+                '${state.submittedUnlinked ? "Your sign-in has expired, so it is not saved to your account; sign in again to track it." : "Your request is available to the response team."}',
               ),
             ),
           );

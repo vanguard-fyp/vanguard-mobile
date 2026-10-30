@@ -17,21 +17,8 @@ import 'package:vanguard_mobile/presentation/widgets/paint/rising_water.dart';
 import 'package:vanguard_mobile/presentation/widgets/paint/wave_painter.dart';
 import 'package:vanguard_mobile/presentation/widgets/utils/snackbar_utility.dart';
 
-/// Multi-step registration that keeps the original register visual shell
-/// (top wave, floating bubble, logo, "Create Account" script heading) while
-/// walking the user through short steps: account → about you → emergency
-/// contact → health & mobility.
-///
-/// No step has more than three inputs, so the Continue button stays on screen
-/// even while validation messages are showing. The full brand header is shown
-/// on the first step only; later steps use a compact title + progress header.
-///
-/// Each step is an extracted reusable widget (see `widgets/auth/`) built on the
-/// standardized [CustomInputField] and [PrimaryButton].
-///
-/// When [profileCompletionOnly] is true (e.g. after a Google sign-in), the
-/// email/password step is skipped and the user only completes the medical +
-/// emergency-contact profile.
+/// Registration collects account, emergency-contact and health details.
+/// [profileCompletionOnly] skips credentials after Google sign-in.
 class MultiStepRegisterPage extends StatefulWidget {
   const MultiStepRegisterPage({
     super.key,
@@ -48,19 +35,15 @@ class MultiStepRegisterPage extends StatefulWidget {
 
 class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
     with TickerProviderStateMixin {
-  // ── Animation: the brand band eases in once on open ────────────────────────
   late final AnimationController _bandController;
 
-  // ── Steps ──────────────────────────────────────────────────────────────────
   bool _isGoogleSignUp = false;
-  // 0 = account, 1 = about you, 2 = emergency contact, 3 = health & mobility
   late int _currentStep;
   static const int _lastStep = 3;
   int get _firstStep =>
       (widget.profileCompletionOnly || _isGoogleSignUp) ? 1 : 0;
   int get _totalSteps => _lastStep - _firstStep + 1;
 
-  /// Title and one-line purpose per step.
   static const List<(String, String)> _stepCopy = [
     ('Create Account', 'Join Vanguard for alerts and help when it matters.'),
     ('About you', 'So rescue teams can reach and identify you.'),
@@ -89,7 +72,6 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
     }
   }
 
-  /// Water height: rises with each step, but stays just below the content.
   double _waterHeight(double screenH) {
     final level = (_currentStep - _firstStep + 1) / _totalSteps;
     final wanted = screenH * (0.10 + 0.22 * level);
@@ -180,8 +162,6 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
   }
 
   Future<void> _persistProfile() async {
-    // Capture cubit reference before any async gaps to satisfy
-    // use_build_context_synchronously and ensure it is always available.
     final ecCubit = context.read<EmergencyContactsCubit>();
 
     final prefs = await SharedPreferences.getInstance();
@@ -201,8 +181,6 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
       _requiresMobilityAssistance,
     );
 
-    // Persist the medical profile locally (Medical Info quick action reads
-    // MedicalInfoStore, not the loose keys above).
     try {
       await MedicalInfoStore.save(
         MedicalInfo(
@@ -219,7 +197,7 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
         ),
       );
     } catch (e) {
-      //
+      // The account exists; a local profile failure must not repeat sign-up.
     }
 
     // Persist the registered emergency contact locally so it appears under
@@ -228,7 +206,6 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
     final ecPhone = _emergencyPhoneController.text.trim();
     if (ecName.isNotEmpty && ecPhone.isNotEmpty) {
       try {
-        // Use the pre-captured cubit — safe across async gaps.
         await ecCubit.addContact(
           EmergencyContact(
             id: '',
@@ -238,7 +215,7 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
           ),
         );
       } catch (e) {
-        //
+        // Keep the registered account usable if the local contact copy fails.
       }
     }
   }
@@ -325,7 +302,6 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
     }
   }
 
-  /// Converts raw registration exceptions into user-friendly messages.
   static String _friendlyRegisterError(Object e) {
     if (e is AuthException) {
       final msg = e.message.toLowerCase();
@@ -378,11 +354,9 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
     final theme = Theme.of(context).colorScheme;
     final isLoading = context.watch<AuthCubit>().state.isLoading;
     final (title, purpose) = _stepCopy[_currentStep];
-    // Re-measure after every layout (step change, errors appearing).
     WidgetsBinding.instance.addPostFrameCallback(_measureContent);
 
     return PopScope(
-      // System back walks back through the steps before leaving sign-up.
       canPop: _isFirstStep,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !isLoading) _goBackOneStep();

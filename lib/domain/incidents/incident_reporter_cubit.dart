@@ -74,10 +74,19 @@ class IncidentReporterState {
   final PhotoTriage? triage;
   final String? triageError;
 
+  /// A report needs a chosen type and a real position (GPS or a picked
+  /// place). Nothing is filled in for the citizen.
   bool get isValid =>
       description.trim().isNotEmpty &&
-      ((lat != null && lng != null && lat != 0) ||
-          locationName.trim().isNotEmpty);
+      disasterType != null &&
+      lat != null &&
+      lng != null &&
+      lat!.isFinite &&
+      lng!.isFinite &&
+      lat! >= -90 &&
+      lat! <= 90 &&
+      lng! >= -180 &&
+      lng! <= 180;
 
   IncidentReporterState copyWith({
     String? disasterType,
@@ -104,12 +113,13 @@ class IncidentReporterState {
     PhotoTriage? triage,
     bool clearTriage = false,
     String? triageError,
+    bool clearCoordinates = false,
   }) {
     return IncidentReporterState(
       disasterType: disasterType ?? this.disasterType,
       description: description ?? this.description,
-      lat: lat ?? this.lat,
-      lng: lng ?? this.lng,
+      lat: clearCoordinates ? null : lat ?? this.lat,
+      lng: clearCoordinates ? null : lng ?? this.lng,
       locationName: locationName ?? this.locationName,
       affectedCount: affectedCount ?? this.affectedCount,
       mediaFiles: mediaFiles ?? this.mediaFiles,
@@ -228,6 +238,11 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
           isDirty: true,
         ),
       );
+
+  /// The typed place has no coordinates until a suggestion is picked.
+  void clearLocation(String name) => emit(
+    state.copyWith(clearCoordinates: true, locationName: name, isDirty: true),
+  );
 
   void setAffectedCount(int count) =>
       emit(state.copyWith(affectedCount: count, isDirty: true));
@@ -394,14 +409,13 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
     String? stateProvince,
     String? weatherCondition,
   }) {
-    final resolvedLat = state.lat ?? 3.0738;
-    final resolvedLng = state.lng ?? 101.5183;
+    // submit() only runs when isValid, so type and coordinates are set.
+    final resolvedLat = state.lat!;
+    final resolvedLng = state.lng!;
     final resolvedLocation = state.locationName.trim().isNotEmpty
         ? state.locationName.trim()
-        : 'Shah Alam, Selangor';
-    // The backend disaster type is a fixed enum; fall back to 'Flood' rather
-    // than an unsupported 'Other' when the citizen skipped the chip.
-    final resolvedType = state.disasterType ?? 'Flood';
+        : '$resolvedLat, $resolvedLng';
+    final resolvedType = state.disasterType!;
 
     final payload = <String, dynamic>{
       'type': resolvedType,
@@ -415,8 +429,11 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
       'affected_population': state.affectedCount,
       'source': 'Citizen Report',
       'reporter_contact': reporterContact,
-      'weather_condition': weatherCondition ?? 'Clear',
     };
+    // Unknown weather is left out, never assumed.
+    if (weatherCondition != null && weatherCondition.isNotEmpty) {
+      payload['weather_condition'] = weatherCondition;
+    }
 
     // Location breakdown — parsed from reverse geocoding in the sheet.
     // Omitted when GPS/geocoding was unavailable.

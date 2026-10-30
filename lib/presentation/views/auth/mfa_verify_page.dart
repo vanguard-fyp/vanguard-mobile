@@ -25,7 +25,6 @@ class _MfaVerifyPageState extends State<MfaVerifyPage> {
   @override
   void initState() {
     super.initState();
-    // Auto-focus first field
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _focusNodes[0].requestFocus();
     });
@@ -222,7 +221,6 @@ class _MfaVerifyPageState extends State<MfaVerifyPage> {
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
                         ],
-                        // onChanged: (value) => _onChanged(value, index),
                         onChanged: (value) {
                           if (value.isEmpty) {
                             _onBackspace(index);

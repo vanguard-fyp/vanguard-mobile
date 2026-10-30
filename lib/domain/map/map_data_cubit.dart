@@ -174,7 +174,13 @@ class MapDataCubit extends Cubit<MapDataState> {
     Future<List<T>> guard<T>(String layer, Future<List<T>> f) =>
         f.catchError((Object _) {
           unavailable.add(layer);
-          return <T>[];
+          return switch (layer) {
+            'incidents' => state.activeIncidents.cast<T>(),
+            'affectedAreas' => state.affectedAreas.cast<T>(),
+            'evacRoutes' => state.evacuationRoutes.cast<T>(),
+            'facilities' => state.facilities.cast<T>(),
+            _ => <T>[],
+          };
         });
 
     try {
@@ -238,7 +244,8 @@ class MapDataCubit extends Cubit<MapDataState> {
               centerLng: inc.lng,
               radiusMeters: radius,
               description: inc.description ?? 'Active disaster zone area.',
-              affectedPopulation: inc.affectedPopulation ?? 500,
+              affectedPopulation: inc.affectedPopulation,
+              populationState: inc.populationState,
             ),
           );
         }

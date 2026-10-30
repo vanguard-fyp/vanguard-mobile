@@ -21,11 +21,7 @@ import 'package:vanguard_mobile/domain/matching/matching_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/map/location_map_actions.dart';
 import 'package:vanguard_mobile/presentation/widgets/paint/voice_orb.dart';
 
-/// Emergency AI Voice Call screen designed for high-stress disaster assistance.
-///
-/// Uses the app palette in light and dark: a navy orb with light-blue pulse
-/// rings (as on the responder matching screen), white caption and place
-/// cards, and red only for recording and ending the call.
+/// Voice assistance keeps captions available while recording and speaking.
 class AIVoiceAssistantPage extends StatefulWidget {
   final VoiceRoom? room;
   const AIVoiceAssistantPage({super.key, this.room});
@@ -51,12 +47,9 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage> {
     _assistant = context.read<AIAssistantCubit>()
       ..startSession(room: widget.room);
     _matching = context.read<MatchingCubit>();
-    // "Let me talk to a person" said to the AI starts the same handover as the
-    // Talk to a Human chip (after the AI has said it is connecting them).
     _assistantSub = _assistant.stream.listen((s) {
       if (s.handoverRequested && !_handingOver && mounted) _talkToHuman();
-      // Mic / speech failures (e.g. no internet for the phone's recogniser)
-      // would otherwise leave the mic silently doing nothing.
+      // Mic / speech failures 
       final error = s.error;
       if (error != null && mounted) {
         showCustomSnackbar(context, error, isError: true);
@@ -82,9 +75,7 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage> {
     super.dispose();
   }
 
-  /// Hands the caller over to a human: records the handover with the details
-  /// the AI collected, closes the AI room, and re-queues the caller for a
-  /// human responder (without the AI fallback) on the matching screen.
+  /// Hands the caller over to a human
   Future<void> _talkToHuman() async {
     if (_handingOver) return;
     setState(() => _handingOver = true);
@@ -527,7 +518,6 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage> {
                           onPressed: () {
                             HapticFeedback.selectionClick();
                             setState(() => _speakerOn = !_speakerOn);
-                            // Muted: replies still show, but are not read aloud.
                             notifier.setVoiceMuted(!_speakerOn);
                           },
                         ),
@@ -622,15 +612,12 @@ class _AIVoiceAssistantPageState extends State<AIVoiceAssistantPage> {
   }
 }
 
-/// A real nearby place suggested by the AI: one compact row with directions
-/// and (when known) call buttons.
 class _PlaceCard extends StatelessWidget {
   const _PlaceCard({required this.place, required this.isBest});
 
   final AICallPlace place;
   final bool isBest;
 
-  /// Routes to the place on our own map (hazard overlays visible).
   void _showRoute(BuildContext context) => context.go(
     MapFocus(
       point: LatLng(place.lat, place.lng),

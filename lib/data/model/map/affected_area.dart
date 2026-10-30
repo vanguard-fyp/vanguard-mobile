@@ -16,6 +16,7 @@ class AffectedArea {
     this.description,
     this.affectedPopulation,
     this.updatedAt,
+    this.populationState = 'unknown',
   });
 
   final String id;
@@ -32,9 +33,11 @@ class AffectedArea {
 
   final String? description;
   final int? affectedPopulation;
+  final String populationState;
   final DateTime? updatedAt;
 
-  bool get isCircle => polygon.isEmpty && centerLat != null && centerLng != null;
+  bool get isCircle =>
+      polygon.isEmpty && centerLat != null && centerLng != null;
 
   factory AffectedArea.fromJson(Map<String, dynamic> json) {
     return AffectedArea(
@@ -48,6 +51,12 @@ class AffectedArea {
       radiusMeters: _toDouble(json['radius_meters'] ?? json['radius']),
       description: json['description'] as String?,
       affectedPopulation: _toInt(json['affected_population']),
+      populationState:
+          (json['field_verification'] is Map
+                  ? json['field_verification']['affected_population']
+                  : null)
+              ?.toString() ??
+          (json['affected_population'] == null ? 'unknown' : 'reported'),
       updatedAt: _toDateTime(json['updated_at']),
     );
   }

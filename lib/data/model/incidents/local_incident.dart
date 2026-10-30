@@ -13,6 +13,7 @@ class LocalIncident {
     required this.severity,
     required this.status,
     this.affectedPopulation,
+    this.populationState = 'unknown',
     this.description,
     this.aiPriorityScore,
     required this.timestamp,
@@ -37,6 +38,7 @@ class LocalIncident {
   final String severity; // Critical | High | Medium | Low
   final String status; // Active | Pending | Responding | Resolved | Rejected
   final int? affectedPopulation;
+  final String populationState;
   final String? description;
   final int? aiPriorityScore; // 0–100
   final DateTime timestamp;
@@ -74,7 +76,17 @@ class LocalIncident {
       lng: _toDouble(json['lng'] ?? json['longitude'] ?? pair?[1]),
       severity: (json['severity'] ?? '').toString(),
       status: statusStr,
-      affectedPopulation: _toInt(json['affected_population']),
+      affectedPopulation:
+          (json['field_verification'] is Map &&
+              json['field_verification']['affected_population'] == 'unknown')
+          ? null
+          : _toInt(json['affected_population']),
+      populationState:
+          (json['field_verification'] is Map
+                  ? json['field_verification']['affected_population']
+                  : null)
+              ?.toString() ??
+          (json['affected_population'] == null ? 'unknown' : 'reported'),
       description: json['description'] as String?,
       aiPriorityScore: _toInt(json['ai_priority_score']),
       timestamp: _toDateTime(
@@ -107,6 +119,7 @@ class LocalIncident {
     'severity': severity,
     'status': status,
     'affected_population': affectedPopulation,
+    'field_verification': {'affected_population': populationState},
     'description': description,
     'ai_priority_score': aiPriorityScore,
     'timestamp': timestamp.toIso8601String(),
@@ -132,6 +145,7 @@ class LocalIncident {
     String? severity,
     String? status,
     int? affectedPopulation,
+    String? populationState,
     String? description,
     int? aiPriorityScore,
     DateTime? timestamp,
@@ -156,6 +170,7 @@ class LocalIncident {
       severity: severity ?? this.severity,
       status: status ?? this.status,
       affectedPopulation: affectedPopulation ?? this.affectedPopulation,
+      populationState: populationState ?? this.populationState,
       description: description ?? this.description,
       aiPriorityScore: aiPriorityScore ?? this.aiPriorityScore,
       timestamp: timestamp ?? this.timestamp,

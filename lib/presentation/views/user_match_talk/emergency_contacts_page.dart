@@ -9,7 +9,6 @@ import 'package:vanguard_mobile/domain/emergency_contact/emergency_contacts_cubi
 import 'package:vanguard_mobile/domain/emergency_contact/nearby_contacts_cubit.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
-/// An interactive emergency directory allowing one-tap calling with an accordion layout.
 class EmergencyContactsPage extends StatefulWidget {
   const EmergencyContactsPage({super.key});
 
@@ -20,7 +19,6 @@ class EmergencyContactsPage extends StatefulWidget {
 class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
   final _searchController = TextEditingController();
 
-  // Accordion active section: 'nearby', 'hotlines', 'personal', or null
   bool _nearbyExpanded = true;
   bool _hotlinesExpanded = false;
   bool _personalExpanded = false;
@@ -63,7 +61,6 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<NearbyContactsCubit>().loadNearby();
-      // Load the user's personal emergency contacts (Personal SOS Contacts).
       context.read<EmergencyContactsCubit>().loadContacts();
     });
   }

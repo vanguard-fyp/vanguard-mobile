@@ -16,7 +16,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
 
-  // Form State
   final _formKey = GlobalKey<FormState>();
   final _subjectController = TextEditingController();
   final _messageController = TextEditingController();
@@ -304,7 +303,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header Banner
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -360,7 +358,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
             ),
             const SizedBox(height: 20),
 
-            // Category Chips
             const Text(
               'Feedback Category',
               style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
@@ -403,7 +400,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
             ),
             const SizedBox(height: 20),
 
-            // Rating Stars
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -459,7 +455,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
             ),
             const SizedBox(height: 20),
 
-            // Quick Topic Tags
             const Text(
               'Related Features (Optional)',
               style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
@@ -496,7 +491,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
             ),
             const SizedBox(height: 20),
 
-            // Title Field
             TextFormField(
               controller: _subjectController,
               style: TextStyle(color: isDark ? Colors.white : Colors.black),
@@ -520,7 +514,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
             ),
             const SizedBox(height: 14),
 
-            // Message Field
             TextFormField(
               controller: _messageController,
               maxLines: 5,
@@ -547,7 +540,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
             ),
             const SizedBox(height: 14),
 
-            // Contact Email
             TextFormField(
               controller: _emailController,
               keyboardType: TextInputType.emailAddress,
@@ -570,7 +562,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
             ),
             const SizedBox(height: 24),
 
-            // Submit Button
             SizedBox(
               width: double.infinity,
               height: 52,
@@ -630,7 +621,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
     }
   }
 
-  // ─── 2. FAQS TAB ───────────────────────────────────────────────────────────
   Widget _buildFaqTab(bool isDark, Color primary) {
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
     final borderColor = isDark
@@ -654,7 +644,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
       children: [
-        // Search Input
         TextField(
           onChanged: (v) => setState(() => _faqQuery = v),
           style: TextStyle(color: isDark ? Colors.white : Colors.black),
@@ -685,7 +674,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
         ),
         const SizedBox(height: 14),
 
-        // Pinned Common Questions Section (when not searching)
         if (_faqQuery.isEmpty && _selectedFaqCategory == 'All') ...[
           Row(
             children: [
@@ -707,7 +695,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
           const SizedBox(height: 14),
         ],
 
-        // Category Filter Chips
         Row(
           children: [
             const Icon(Icons.filter_list_rounded, size: 18),
@@ -749,7 +736,6 @@ class _FeedbackSupportPageState extends State<FeedbackSupportPage>
         ),
         const SizedBox(height: 14),
 
-        // Filtered FAQ items
         if (filteredFaqs.isEmpty)
           Center(
             child: Padding(

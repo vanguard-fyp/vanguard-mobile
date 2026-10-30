@@ -23,19 +23,13 @@ class DuplicateReportException implements Exception {
 
 /// Data service for local (citizen / authority) incidents served by the
 /// Vanguard FastAPI backend under `/api/v1`.
-///
-/// This is a pure API client — there is no mock data and no fabricated
-/// success. Failures surface as thrown exceptions so the UI reflects reality.
 class IncidentService {
   IncidentService({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
 
-  /// Base URL sourced dynamically from AppConfig.
   String get _base => AppConfig.apiBaseUrl;
 
-  /// JSON headers plus the Supabase access token (when signed in) so the
-  /// backend can attribute the report to the authenticated citizen.
   Map<String, String> get _headers {
     final headers = <String, String>{
       'Content-Type': 'application/json',
@@ -92,8 +86,6 @@ class IncidentService {
   ///
   /// Throws [DuplicateReportException] on HTTP 409 (the citizen already
   /// reported this disaster), and a generic [Exception] on any other failure —
-  /// no mock/local fallback, so the report is only "submitted" when the backend
-  /// actually persisted it.
   Future<LocalIncident> createIncident(Map<String, dynamic> payload) async {
     if (_base.isEmpty) {
       throw Exception('API_BASE_URL is not configured.');
@@ -116,40 +108,24 @@ class IncidentService {
     );
   }
 
-  /// `GET {base}/incidents/assistance-requests?reporter_contact={contact}` —
-  /// fetches all assistance requests submitted by this citizen. Returns an
-  /// empty list when the API is unreachable rather than throwing.
-  Future<List<AssistanceRequest>> fetchMyAssistanceRequests(
-    String reporterContact,
-  ) async {
-    if (_base.isEmpty) return const [];
-    try {
-      final response = await _client
-          .get(
-            _uri('/incidents/assistance-requests', {
-              if (reporterContact.isNotEmpty && reporterContact != 'anonymous')
-                'reporter_contact': reporterContact,
-            }),
-            headers: _headers,
-          )
-          .timeout(const Duration(seconds: 8));
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        return const [];
-      }
-      final list = _extractList(jsonDecode(response.body));
-      return list
-          .whereType<Map>()
-          .map((e) => AssistanceRequest.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
-    } catch (_) {
-      return const [];
+  Future<List<AssistanceRequest>> fetchMyAssistanceRequests([String? reporterContact]) async {
+    if (_base.isEmpty) throw Exception('API_BASE_URL is not configured.');
+    final response = await _client.get(_uri('/incidents/assistance-requests'), headers: _headers)
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('Could not load your SOS requests: HTTP ${response.statusCode}');
     }
+    return _extractList(jsonDecode(response.body)).whereType<Map>()
+        .map((row) => AssistanceRequest.fromJson(Map<String, dynamic>.from(row))).toList();
   }
 
   /// `POST {base}/incidents/assistance-requests` — submits a citizen emergency
   /// Rescue / Medical assistance request. Returns the public display id
   /// (e.g. SOS-2026-001) on success. Throws on failure (no local fallback).
-  Future<String> createAssistanceRequest(Map<String, dynamic> payload) async {
+  Future<SosReceipt> createAssistanceRequest(
+    Map<String, dynamic> payload,
+  ) async {
+    final signedIn = _headers.containsKey('Authorization');
     if (_base.isEmpty) {
       throw Exception('API_BASE_URL is not configured.');
     }
@@ -166,11 +142,12 @@ class IncidentService {
       );
     }
     final decoded = _extractObject(jsonDecode(response.body));
-    return (decoded['displayId'] ??
-            decoded['display_id'] ??
-            decoded['id'] ??
-            '')
-        .toString();
+    final reference =
+        (decoded['displayId'] ?? decoded['display_id'] ?? decoded['id'] ?? '')
+            .toString();
+    final owner = decoded['reporter_user_id'] ?? decoded['reported_by_user_id'];
+    // The backend files an SOS with an unverifiable sign-in as a guest request.
+    return SosReceipt(reference, unlinked: signedIn && owner == null);
   }
 
   /// `PATCH {base}/incidents/assistance-requests/{id}/status` — moves a request
@@ -240,4 +217,10 @@ class IncidentService {
     }
     throw Exception('Unexpected response shape: expected a JSON object.');
   }
+}
+
+class SosReceipt {
+  const SosReceipt(this.reference, {this.unlinked = false});
+  final String reference;
+  final bool unlinked;
 }

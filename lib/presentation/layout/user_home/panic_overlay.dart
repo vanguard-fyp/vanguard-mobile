@@ -151,7 +151,7 @@ class _PanicOverlayState extends State<PanicOverlay> {
     }
     setState(() => _respondersStep = _Step.working);
     try {
-      final reference = await _service.createAssistanceRequest({
+      final receipt = await _service.createAssistanceRequest({
         'request_type': 'Rescue',
         'description':
             'SOS from the Vanguard app: this person pressed the emergency '
@@ -168,7 +168,7 @@ class _PanicOverlayState extends State<PanicOverlay> {
       });
       if (!mounted) return;
       setState(() {
-        _reference = reference;
+        _reference = receipt.reference;
         _respondersStep = _Step.done;
       });
       _statusPoll = Timer.periodic(_pollEvery, (_) => _refreshStatus());

@@ -118,7 +118,6 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
   }
 
   /// Converts raw exception messages into short, user-facing strings.
-  /// Never exposes HTTP status codes, stack traces, or Supabase internals.
   static String _friendlyAuthError(Object e) {
     final raw = e.toString().toLowerCase();
     if (raw.contains('no vanguard account found') ||
@@ -144,7 +143,6 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
       return 'No internet connection. Please check your network and try again.';
     }
     if (raw.contains('google sign-in')) {
-      // Already a clean message from auth_service
       return e.toString().replaceFirst('Exception: ', '');
     }
     // Generic fallback — no raw details exposed
@@ -240,7 +238,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                           return 'Please enter your email';
                         }
 
-                        if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
+                        if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,}$')
                             .hasMatch(value)) {
                           return 'Please enter a valid email';
                         }

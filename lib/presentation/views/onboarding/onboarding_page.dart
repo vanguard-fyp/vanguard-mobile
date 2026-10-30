@@ -30,7 +30,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  Narrative intro: app name → flood wave rising → hand off to onboarding
+//  Narrative intro
 // ─────────────────────────────────────────────────────────────────────────────
 class _IntroSequence extends StatefulWidget {
   final VoidCallback onFinished;
@@ -54,7 +54,6 @@ class _IntroSequenceState extends State<_IntroSequence>
   void initState() {
     super.initState();
 
-    // 1. App name introduction.
     _nameController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1100),
@@ -70,7 +69,6 @@ class _IntroSequenceState extends State<_IntroSequence>
       ),
     );
 
-    // 2. Flood wave rising up the screen, then a soft fade to the flow.
     _waveController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
@@ -110,7 +108,6 @@ class _IntroSequenceState extends State<_IntroSequence>
           opacity: 1 - _fadeOut.value,
           child: Stack(
             children: [
-              // Rising flood wave fills from the bottom.
               Positioned.fill(
                 child: CustomPaint(
                   painter: _RisingWavePainter(
@@ -120,7 +117,6 @@ class _IntroSequenceState extends State<_IntroSequence>
                 ),
               ),
 
-              // App name introduction, centered.
               Center(
                 child: Opacity(
                   opacity: _nameFade.value,
@@ -164,7 +160,6 @@ class _IntroSequenceState extends State<_IntroSequence>
   }
 }
 
-/// Paints water rising from the bottom with an animated crest.
 class _RisingWavePainter extends CustomPainter {
   final double progress; // 0 = empty, 1 = full
   final double phase;
@@ -198,7 +193,6 @@ class _RisingWavePainter extends CustomPainter {
       canvas.drawPath(path, paint);
     }
 
-    // Layered blues for depth.
     drawLayer(AppColors.softBlue.withValues(alpha: 0.55), -10, 1.2, 0.8);
     drawLayer(AppColors.primary.withValues(alpha: 0.85), 4, 1.0, 0.0);
     drawLayer(AppColors.navy, 20, 0.7, 1.6);
@@ -335,7 +329,6 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
             ),
           ),
 
-          // Page indicators
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(_slides.length, (i) {
@@ -411,7 +404,6 @@ class _OnboardingSlide {
   final String title;
   final String subtitle;
 
-  /// Animated illustration of what the slide promises.
   final Widget scene;
 
   const _OnboardingSlide({

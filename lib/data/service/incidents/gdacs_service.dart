@@ -6,7 +6,6 @@ import 'package:xml/xml.dart';
 import 'package:vanguard_mobile/core/config/app_config.dart';
 import 'package:vanguard_mobile/data/model/incidents/gdacs_event.dart';
 
-// Default UAE bounding box used when no position is available
 const double _uaeLatMin = 22.5;
 const double _uaeLatMax = 26.5;
 const double _uaeLonMin = 51.0;
@@ -15,10 +14,7 @@ const double _uaeLonMax = 56.5;
 /// GDACS hazard type codes supported by the RSS feed.
 const List<String> gdacsHazards = ['EQ', 'TC', 'VO', 'FL', 'TS', 'DR'];
 
-/// Pure data service for fetching and parsing GDACS disaster alerts.
-///
-/// No BLoC, Cubit, or Riverpod dependencies — this class only deals with
-/// HTTP requests and XML parsing.
+
 class GdacsService {
   const GdacsService();
 
@@ -31,7 +27,6 @@ class GdacsService {
   /// When [position] is `null` the UAE bounding box is used as the fallback
   /// region (±2.5° around the device position otherwise).
   ///
-  /// Returns an empty list on any network or parse failure.
   Future<List<GdacsEvent>> fetchLocalAlerts(Position? position) async {
     double latMin, latMax, lonMin, lonMax;
 
@@ -55,7 +50,7 @@ class GdacsService {
 
     // Prefer the backend feed (reliable + cached), filtered to the box.
     final viaBackend = await _fetchGlobalFromBackend();
-    if (viaBackend.isNotEmpty) {
+    if (viaBackend != null) {
       final filtered = viaBackend.where(inBox).toList()
         ..sort((a, b) => b.date.compareTo(a.date));
       return filtered;
@@ -68,13 +63,10 @@ class GdacsService {
   }
 
   /// Fetches all GDACS alerts globally, without any geographic filter.
-  ///
-  /// Prefers the Vanguard API's `/incidents/global` endpoint (reliable, 5-min
-  /// server-side cache — avoids client-side RSS scraping and rate limits), and
-  /// falls back to direct GDACS RSS parsing when the backend is unreachable.
+
   Future<List<GdacsEvent>> fetchGlobalAlerts() async {
     final viaBackend = await _fetchGlobalFromBackend();
-    if (viaBackend.isNotEmpty) return viaBackend;
+    if (viaBackend != null) return viaBackend;
 
     // Offline fallback: direct RSS, all hazard feeds in parallel.
     final events = await _fetchAllHazards()
@@ -86,15 +78,11 @@ class GdacsService {
   // Private helpers
   // ---------------------------------------------------------------------------
 
-  // Same resolution as the other API clients (handles the emulator / USB
-  // phone / LAN host swap); reading .env directly pointed phones at 10.0.2.2.
   String get _apiBase => AppConfig.apiBaseUrl;
 
-  /// Fetches the global disaster feed from the Vanguard API. Returns an empty
-  /// list on any failure so callers can fall back to direct RSS.
-  Future<List<GdacsEvent>> _fetchGlobalFromBackend() async {
+  Future<List<GdacsEvent>?> _fetchGlobalFromBackend() async {
     final base = _apiBase;
-    if (base.isEmpty) return const [];
+    if (base.isEmpty) return null;
     try {
       final response = await http
           .get(
@@ -103,7 +91,7 @@ class GdacsService {
           )
           .timeout(const Duration(seconds: 6));
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        return const [];
+        return null;
       }
       final decoded = jsonDecode(response.body);
       final list = decoded is List
@@ -118,7 +106,7 @@ class GdacsService {
       events.sort((a, b) => b.date.compareTo(a.date));
       return events;
     } catch (_) {
-      return const [];
+      return null;
     }
   }
 
@@ -128,14 +116,13 @@ class GdacsService {
   }
 
   /// Downloads the RSS feed for a single [hazard] type and parses all items.
-  /// Returns an empty list on HTTP error or XML parse failure.
   Future<List<GdacsEvent>> _fetchHazard(String hazard) async {
     try {
       final url = 'https://www.gdacs.org/xml/rss.xml?type=$hazard';
       final response = await http
           .get(Uri.parse(url))
           .timeout(const Duration(seconds: 10));
-      if (response.statusCode != 200) return [];
+      if (response.statusCode != 200) throw Exception('GDACS feed unavailable');
 
       final document = XmlDocument.parse(response.body);
       final items = document.findAllElements('item');
@@ -151,7 +138,7 @@ class GdacsService {
       }
       return events;
     } catch (_) {
-      return [];
+      throw Exception('GDACS feed is unavailable. Please retry.');
     }
   }
 

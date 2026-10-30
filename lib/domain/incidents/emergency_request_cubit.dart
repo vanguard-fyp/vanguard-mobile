@@ -18,6 +18,7 @@ class EmergencyRequestState {
     this.isUploading = false,
     this.isSubmitting = false,
     this.submittedReference,
+    this.submittedUnlinked = false,
     this.error,
     this.isDirty = false,
   });
@@ -36,13 +37,22 @@ class EmergencyRequestState {
 
   /// Public reference (SOS-YYYY-NNN) once submitted.
   final String? submittedReference;
+
+  /// Sent, but not linked to the account (sign-in could not be verified).
+  final bool submittedUnlinked;
   final String? error;
   final bool isDirty;
 
   bool get isValid =>
       description.trim().isNotEmpty &&
-      ((lat != null && lng != null && lat != 0) ||
-          locationName.trim().isNotEmpty);
+      (lat != null &&
+          lng != null &&
+          lat!.isFinite &&
+          lng!.isFinite &&
+          lat! >= -90 &&
+          lat! <= 90 &&
+          lng! >= -180 &&
+          lng! <= 180);
 
   EmergencyRequestState copyWith({
     String? requestType,
@@ -56,21 +66,24 @@ class EmergencyRequestState {
     bool? isUploading,
     bool? isSubmitting,
     String? submittedReference,
+    bool? submittedUnlinked,
     String? error,
     bool? isDirty,
+    bool clearCoordinates = false,
   }) {
     return EmergencyRequestState(
       requestType: requestType ?? this.requestType,
       disasterType: disasterType ?? this.disasterType,
       description: description ?? this.description,
-      lat: lat ?? this.lat,
-      lng: lng ?? this.lng,
+      lat: clearCoordinates ? null : lat ?? this.lat,
+      lng: clearCoordinates ? null : lng ?? this.lng,
       locationName: locationName ?? this.locationName,
       peopleAffected: peopleAffected ?? this.peopleAffected,
       mediaFiles: mediaFiles ?? this.mediaFiles,
       isUploading: isUploading ?? this.isUploading,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       submittedReference: submittedReference ?? this.submittedReference,
+      submittedUnlinked: submittedUnlinked ?? this.submittedUnlinked,
       error: error,
       isDirty: isDirty ?? this.isDirty,
     );
@@ -108,6 +121,10 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
         ),
       );
 
+  void clearLocation(String name) => emit(
+    state.copyWith(clearCoordinates: true, locationName: name, isDirty: true),
+  );
+
   void setPeopleAffected(int count) =>
       emit(state.copyWith(peopleAffected: count, isDirty: true));
 
@@ -125,7 +142,7 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
 
   /// Uploads any attached media, then submits the assistance request.
   Future<void> submit(String reporterContact) async {
-    if (!state.isValid) return;
+    if (!state.isValid || state.isUploading || state.isSubmitting) return;
 
     emit(state.copyWith(isUploading: true, error: null));
 
@@ -134,20 +151,26 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
       try {
         urls.add(await _mediaService.uploadFile(file));
       } catch (_) {
-        urls.add(file.path);
+        emit(
+          state.copyWith(
+            isUploading: false,
+            error: 'An attachment could not be uploaded. Remove it or retry before sending your SOS.',
+          ),
+        );
+        return;
       }
     }
 
     emit(state.copyWith(isUploading: false, isSubmitting: true));
 
     try {
-      final resolvedLat = state.lat ?? 3.0738;
-      final resolvedLng = state.lng ?? 101.5183;
+      final resolvedLat = state.lat!;
+      final resolvedLng = state.lng!;
       final resolvedLocation = state.locationName.trim().isNotEmpty
           ? state.locationName.trim()
-          : 'Shah Alam, Selangor';
+          : '${state.lat}, ${state.lng}';
 
-      final reference = await _incidentService.createAssistanceRequest({
+      final receipt = await _incidentService.createAssistanceRequest({
         'request_type': state.requestType,
         if (state.disasterType != null) 'disaster_type': state.disasterType,
         'description': state.description,
@@ -162,7 +185,8 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
       emit(
         state.copyWith(
           isSubmitting: false,
-          submittedReference: reference,
+          submittedReference: receipt.reference,
+          submittedUnlinked: receipt.unlinked,
           isDirty: false,
         ),
       );

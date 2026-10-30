@@ -52,7 +52,6 @@ class HazardPhoto extends StatelessWidget {
   }
 }
 
-/// "Danger" (brick) or "Alert" (amber) pill, from the shared tint family.
 class SeverityPill extends StatelessWidget {
   const SeverityPill({super.key, required this.guide, this.onImage = false});
 
@@ -181,7 +180,6 @@ class DisasterGuideDetailPage extends StatelessWidget {
   }
 }
 
-// ─── Hero ────────────────────────────────────────────────────────────────────
 
 class _Hero extends StatelessWidget {
   const _Hero({required this.guide});
@@ -312,7 +310,6 @@ class _QuickTip extends StatelessWidget {
   }
 }
 
-// ─── Section label ───────────────────────────────────────────────────────────
 
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.title);
@@ -403,7 +400,6 @@ class _ChecklistCard extends StatelessWidget {
   }
 }
 
-// ─── Supplies ────────────────────────────────────────────────────────────────
 
 class _SuppliesCard extends StatelessWidget {
   const _SuppliesCard({required this.supplies});

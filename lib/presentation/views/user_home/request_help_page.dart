@@ -22,12 +22,7 @@ import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 enum _MediaChoice { galleryImage, cameraImage, galleryVideo }
 
-/// Full-screen page for submitting an emergency assistance request and
-/// tracking previously submitted requests.
-///
-/// Tab 0 — "New Request": the inline request form (no modal sheet).
-/// Tab 1 — "My Requests": a live list of the citizen's past SOS submissions
-///           with status badges, pull-to-refresh, and a retry on network error.
+/// Keep emergency rescue/medical requests separate from hazard incident reports.
 class RequestHelpPage extends StatefulWidget {
   const RequestHelpPage({super.key});
 
@@ -38,6 +33,7 @@ class RequestHelpPage extends StatefulWidget {
 class _RequestHelpPageState extends State<RequestHelpPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+  int _requestRevision = 0;
 
   @override
   void initState() {
@@ -123,9 +119,16 @@ class _RequestHelpPageState extends State<RequestHelpPage>
           children: [
             _NewRequestTab(
               reporterContact: _reporterContact(),
-              onSubmitted: () => _tabController.animateTo(1),
+              onSubmitted: () {
+                setState(() => _requestRevision++);
+                _tabController.animateTo(1);
+              },
             ),
-            _MyRequestsTab(reporterContact: _reporterContact()),
+            _MyRequestsTab(
+              key: ValueKey(
+                '${context.watch<AuthCubit>().state.user?.id}:$_requestRevision',
+              ),
+            ),
           ],
         ),
       ),
@@ -199,11 +202,7 @@ class _NewRequestTabState extends State<_NewRequestTab>
 
   void _onLocationChanged(String value) {
     final cubit = context.read<EmergencyRequestCubit>();
-    cubit.setLocation(
-      lat: cubit.state.lat ?? 0,
-      lng: cubit.state.lng ?? 0,
-      name: value,
-    );
+    cubit.clearLocation(value);
     _searchDebounce?.cancel();
     final q = value.trim();
     if (q.length < 3) {
@@ -274,12 +273,17 @@ class _NewRequestTabState extends State<_NewRequestTab>
       _locationController.text = name;
       cubit.setLocation(lat: pos.latitude, lng: pos.longitude, name: name);
     } catch (_) {
+      // Never substitute a default place: responders would go to the wrong location.
       if (mounted) {
-        _locationController.text = 'Shah Alam, Selangor';
-        cubit.setLocation(
-          lat: 3.0738,
-          lng: 101.5183,
-          name: 'Shah Alam, Selangor',
+        _locationController.clear();
+        cubit.clearLocation('');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              "Couldn't get your GPS location. Type your location and pick it "
+              'from the suggestions, or call 999.',
+            ),
+          ),
         );
       }
     } finally {
@@ -389,12 +393,11 @@ class _NewRequestTabState extends State<_NewRequestTab>
             SnackBar(
               content: Text(
                 'Emergency request sent — #${state.submittedReference}. '
-                'Responders have been notified.',
+                '${state.submittedUnlinked ? "Your sign-in has expired, so it is not saved to your account; sign in again to track it." : "Your request is available to the response team."}',
               ),
               backgroundColor: AppColors.successGreen,
             ),
           );
-          // Clear the form and switch to My Requests tab.
           _descriptionController.clear();
           _locationController.clear();
           setState(() {
@@ -420,41 +423,34 @@ class _NewRequestTabState extends State<_NewRequestTab>
               ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
                 children: [
-                  // ── 999 reminder with a one-tap call ───────────────────
                   _Call999Card(palette: palette),
                   const SizedBox(height: 20),
 
-                  // ── Request type ────────────────────────────────────────
                   _sectionLabel('What help do you need?', palette),
                   const SizedBox(height: 10),
                   _buildRequestTypes(context, state, palette),
                   const SizedBox(height: 20),
 
-                  // ── Related hazard (optional) ───────────────────────────
                   _sectionLabel('Related hazard (optional)', palette),
                   const SizedBox(height: 10),
                   _buildDisasterTypes(context, state, palette),
                   const SizedBox(height: 20),
 
-                  // ── Description ─────────────────────────────────────────
                   _sectionLabel('Describe the emergency *', palette),
                   const SizedBox(height: 8),
                   _buildDescription(context, state, palette),
                   const SizedBox(height: 20),
 
-                  // ── Location ────────────────────────────────────────────
                   _sectionLabel('Your location *', palette),
                   const SizedBox(height: 8),
                   _buildLocation(context, state, palette),
                   const SizedBox(height: 20),
 
-                  // ── People affected ─────────────────────────────────────
                   _sectionLabel('People needing help', palette),
                   const SizedBox(height: 8),
                   _buildAffected(context, state, palette),
                   const SizedBox(height: 20),
 
-                  // ── Media ───────────────────────────────────────────────
                   _sectionLabel('Photo (optional)', palette),
                   const SizedBox(height: 8),
                   _buildMedia(context, state, palette),
@@ -462,7 +458,6 @@ class _NewRequestTabState extends State<_NewRequestTab>
                 ],
               ),
 
-              // ── Sticky submit button ─────────────────────────────────────
               Positioned(
                 left: 0,
                 right: 0,
@@ -511,8 +506,6 @@ class _NewRequestTabState extends State<_NewRequestTab>
       ),
     );
   }
-
-  // ── Form section helpers ─────────────────────────────────────────────────
 
   Widget _sectionLabel(String text, HomePalette palette) {
     final isRequired = text.endsWith(' *');
@@ -947,8 +940,7 @@ class _MediaThumb extends StatelessWidget {
 // ─── Tab 1: My Requests list ──────────────────────────────────────────────────
 
 class _MyRequestsTab extends StatefulWidget {
-  const _MyRequestsTab({required this.reporterContact});
-  final String reporterContact;
+  const _MyRequestsTab({super.key});
 
   @override
   State<_MyRequestsTab> createState() => _MyRequestsTabState();
@@ -957,6 +949,8 @@ class _MyRequestsTab extends StatefulWidget {
 class _MyRequestsTabState extends State<_MyRequestsTab>
     with AutomaticKeepAliveClientMixin {
   late Future<List<AssistanceRequest>> _future;
+  List<AssistanceRequest> _lastRequests = const [];
+  final Set<String> _cancelling = {};
 
   @override
   bool get wantKeepAlive => true;
@@ -967,12 +961,48 @@ class _MyRequestsTabState extends State<_MyRequestsTab>
     _load();
   }
 
-  void _load() {
+  Future<void> _load() async {
+    final future = IncidentService().fetchMyAssistanceRequests();
     setState(() {
-      _future = IncidentService().fetchMyAssistanceRequests(
-        widget.reporterContact,
-      );
+      _future = future;
     });
+    try {
+      await future;
+    } catch (_) {
+      /* FutureBuilder displays the load failure. */
+    }
+  }
+
+  Future<void> _cancel(AssistanceRequest request) async {
+    HapticFeedback.selectionClick();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) =>
+          _CancelSosDialog(reference: request.displayId ?? request.id),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _cancelling.add(request.id));
+    try {
+      await IncidentService().updateAssistanceStatus(request.id, 'Cancelled');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Your SOS request was cancelled.')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'The request could not be cancelled. It may already have been dispatched. Refresh to check its status.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _cancelling.remove(request.id));
+        await _load();
+      }
+    }
   }
 
   @override
@@ -981,15 +1011,29 @@ class _MyRequestsTabState extends State<_MyRequestsTab>
     final palette = HomePalette.of(context);
 
     return RefreshIndicator(
-      onRefresh: () async => _load(),
+      onRefresh: _load,
       child: FutureBuilder<List<AssistanceRequest>>(
         future: _future,
         builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
+          if (snap.connectionState == ConnectionState.waiting &&
+              _lastRequests.isEmpty) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          final requests = snap.data ?? const [];
+          if (snap.hasData) _lastRequests = snap.data!;
+          final requests = snap.data ?? _lastRequests;
+          if (snap.hasError && requests.isEmpty) {
+            return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(24),
+              children: [
+                const Text(
+                  'Your SOS requests are unavailable. This does not mean that no requests exist.',
+                ),
+                TextButton(onPressed: _load, child: const Text('Retry')),
+              ],
+            );
+          }
 
           if (requests.isEmpty) {
             return ListView(
@@ -1036,13 +1080,44 @@ class _MyRequestsTabState extends State<_MyRequestsTab>
             );
           }
 
-          return ListView.separated(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-            itemCount: requests.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (context, i) =>
-                _RequestCard(request: requests[i], palette: palette),
+          return Column(
+            children: [
+              if (snap.hasError)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Showing previously loaded requests. Status updates are unavailable.',
+                        ),
+                      ),
+                      TextButton(onPressed: _load, child: const Text('Retry')),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                  itemCount: requests.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  itemBuilder: (context, i) => _RequestCard(
+                    request: requests[i],
+                    palette: palette,
+                    // A citizen may cancel only before help is dispatched.
+                    onCancel:
+                        const {
+                          'Pending',
+                          'Acknowledged',
+                        }.contains(requests[i].status)
+                        ? () => _cancel(requests[i])
+                        : null,
+                    cancelling: _cancelling.contains(requests[i].id),
+                  ),
+                ),
+              ),
+            ],
           );
         },
       ),
@@ -1050,12 +1125,8 @@ class _MyRequestsTabState extends State<_MyRequestsTab>
   }
 }
 
-// ─── Status styling ───────────────────────────────────────────────────────────
-
-/// The four steps a request moves through.
 const _kRequestSteps = ['Pending', 'Acknowledged', 'Dispatched', 'Resolved'];
 
-/// Short, plain labels for the tracker (statuses stay as stored).
 const _kStepLabels = ['Sent', 'Seen', 'On the way', 'Resolved'];
 
 /// Status look within the app palette: light-blue while waiting, solid navy
@@ -1088,7 +1159,7 @@ const _kStepLabels = ['Sent', 'Seen', 'On the way', 'Resolved'];
       bg: palette.surfaceAlt,
       ink: palette.inkSoft,
       icon: Icons.cancel_rounded,
-      hint: 'You cancelled this request.',
+      hint: 'This request was cancelled.',
     ),
     _ => (
       bg: palette.disc,
@@ -1124,7 +1195,6 @@ class _StatusPill extends StatelessWidget {
 
   final String status;
 
-  /// Smaller, for sitting beside a card title.
   final bool compact;
 
   /// On the navy header: a white pill so it stays readable.
@@ -1164,13 +1234,20 @@ class _StatusPill extends StatelessWidget {
   }
 }
 
-// ─── Single request card ──────────────────────────────────────────────────────
-
 class _RequestCard extends StatelessWidget {
-  const _RequestCard({required this.request, required this.palette});
+  const _RequestCard({
+    required this.request,
+    required this.palette,
+    this.onCancel,
+    this.cancelling = false,
+  });
 
   final AssistanceRequest request;
   final HomePalette palette;
+
+  /// Shown as the card's footer action while the request can still be cancelled.
+  final VoidCallback? onCancel;
+  final bool cancelling;
 
   @override
   Widget build(BuildContext context) {
@@ -1198,7 +1275,6 @@ class _RequestCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  // Live requests get the navy disc; closed ones calm down.
                   Container(
                     width: 44,
                     height: 44,
@@ -1316,6 +1392,43 @@ class _RequestCard extends StatelessWidget {
                   const SizedBox(width: 4),
                 ],
               ),
+              if (onCancel != null) ...[
+                const SizedBox(height: 12),
+                Divider(height: 1, color: palette.border),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Help no longer needed?',
+                        style: TextStyle(fontSize: 12, color: palette.inkSoft),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: cancelling ? null : onCancel,
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.criticalBrick,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        minimumSize: const Size(0, 36),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: cancelling
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.close_rounded, size: 18),
+                      label: Text(
+                        cancelling ? 'Cancelling…' : 'Cancel SOS',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -1332,8 +1445,6 @@ class _RequestCard extends StatelessWidget {
     );
   }
 }
-
-// ─── Request detail bottom sheet ──────────────────────────────────────────────
 
 class _RequestDetailSheet extends StatelessWidget {
   const _RequestDetailSheet({required this.request, required this.palette});
@@ -1373,7 +1484,6 @@ class _RequestDetailSheet extends StatelessWidget {
                 ),
               ),
 
-              // ── Navy header: what, which, and where it stands ──
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
@@ -1445,7 +1555,6 @@ class _RequestDetailSheet extends StatelessWidget {
               ),
               const SizedBox(height: 16),
 
-              // ── Details as one white list ──
               Container(
                 decoration: BoxDecoration(
                   color: palette.surface,
@@ -1712,7 +1821,6 @@ class _StatusTracker extends StatelessWidget {
   }
 }
 
-/// Reminder that this is not a 999 replacement, with a one-tap call.
 class _Call999Card extends StatelessWidget {
   const _Call999Card({required this.palette});
 
@@ -1770,6 +1878,116 @@ class _Call999Card extends StatelessWidget {
               Icon(Icons.chevron_right_rounded, color: palette.inkSoft),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Confirmation before a citizen cancels their own SOS, in the app's style:
+/// rounded surface, tinted icon disc, full-width actions.
+class _CancelSosDialog extends StatelessWidget {
+  const _CancelSosDialog({required this.reference});
+
+  final String reference;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    const brick = AppColors.criticalBrick;
+    return Dialog(
+      backgroundColor: palette.surface,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 24, 22, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: brick.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.cancel_outlined,
+                  color: brick,
+                  size: 28,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Cancel this SOS?',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: palette.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '#$reference',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: palette.discIcon,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Cancel only if you no longer need this assistance. If help is '
+              'still needed, keep the request open.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.45,
+                color: palette.inkSoft,
+              ),
+            ),
+            const SizedBox(height: 22),
+            FilledButton(
+              onPressed: () {
+                HapticFeedback.mediumImpact();
+                Navigator.pop(context, true);
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: brick,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: const Text(
+                'Cancel SOS',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, false),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: palette.ink,
+                side: BorderSide(color: palette.border),
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: const Text(
+                'Keep request',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
         ),
       ),
     );

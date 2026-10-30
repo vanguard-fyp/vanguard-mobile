@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lottie/lottie.dart';
-import 'package:vanguard_mobile/core/config/app_data_mode.dart';
+import 'package:vanguard_mobile/core/config/app_config.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/domain/profile_management/edit_profile_cubit.dart';
 import 'package:vanguard_mobile/domain/profile_management/edit_profile_state.dart';
@@ -18,11 +17,9 @@ class EditProfilePage extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (ctx) => EditProfileCubit(
-        mode: parseAppDataMode(dotenv.env['APP_DATA_MODE']),
+        mode: AppConfig.dataMode,
         initialUser: ctx.read<AuthCubit>().state.user,
         onSaveSuccess: (updatedUser) {
-          // Propagate the saved profile back into AuthCubit so the profile
-          // page header and avatar reflect the change without a re-login.
           ctx.read<AuthCubit>().updateUser(updatedUser);
         },
       ),
@@ -284,7 +281,6 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
     const double radius = 55;
     const double diameter = radius * 2;
 
-    // Staged image (picked but not yet saved) — show it immediately.
     if (state.imageBytes != null) {
       return ClipOval(
         child: SizedBox.square(
@@ -302,8 +298,6 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
       );
     }
 
-    // Saved avatar URL — the cache-busted ?v= param ensures the network
-    // image reloads after an upload without manual cache eviction.
     final avatarUrl = state.originalUser?.profileLink;
     if (avatarUrl != null && avatarUrl.isNotEmpty) {
       return ClipOval(

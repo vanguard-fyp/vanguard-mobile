@@ -10,16 +10,10 @@ import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 enum _Filter { all, unread, alerts, advisories }
 
-/// Notifications, backed by [AnnouncementCubit].
-///
-/// Filter chips (All / Unread / Alerts / Advisories), then a quiet list grouped
-/// by day: a light-blue disc with a navy icon, title with the time beside it,
-/// and two lines of detail. Tap to read (and expand); swipe left to delete
-/// with undo; the double-tick button marks everything as read.
+/// [AnnouncementCubit] owns notification state, including read status and undoable deletion.
 class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key, this.focusId});
 
-  /// Opened from a push: show everything with this item expanded and read.
   final String? focusId;
 
   @override
@@ -34,7 +28,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
     super.initState();
     final id = widget.focusId;
     if (id != null) {
-      // The pushed item may be newer than the list on screen.
       final cubit = context.read<AnnouncementCubit>();
       cubit.loadAnnouncements(silent: true).then((_) => cubit.markRead(id));
     }
@@ -232,7 +225,6 @@ class _FilterChips extends StatelessWidget {
   }
 }
 
-/// Swipe left to delete, with an undo snackbar. (Reading happens on tap.)
 class _SwipeToDelete extends StatelessWidget {
   const _SwipeToDelete({
     super.key,
@@ -372,7 +364,6 @@ class _NotificationRowState extends State<_NotificationRow> {
   }
 
   IconData get _icon {
-    // AI prediction (advisory), distinct from official alerts.
     if (widget.announcement.isAdvisory) return Icons.auto_awesome_outlined;
     final c = widget.announcement.category.toLowerCase();
     if (c.contains('evacuat')) return Icons.directions_run_rounded;
@@ -421,7 +412,6 @@ class _NotificationRowState extends State<_NotificationRow> {
                   ),
                   child: Icon(_icon, color: palette.discIcon, size: 21),
                 ),
-                // One unread marker: brick for alerts, navy otherwise.
                 if (!read)
                   Positioned(
                     right: -1,

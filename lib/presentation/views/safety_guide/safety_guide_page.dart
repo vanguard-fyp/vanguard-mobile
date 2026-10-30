@@ -5,11 +5,7 @@ import 'package:vanguard_mobile/core/theme/app_semantic_colors.dart';
 import 'package:vanguard_mobile/data/model/home/safety_guide.dart';
 import 'package:vanguard_mobile/data/static/safety_guide_data.dart';
 
-/// A calm, reassuring step-by-step safety guide for a single [disasterType].
-///
-/// Content is loaded synchronously and offline from [SafetyGuideData]. The
-/// three lifecycle phases (Before / During / After) are shown as tabs, with an
-/// always-visible emergency hotline strip pinned to the bottom.
+/// Safety guides load offline; the emergency hotline stays visible across all phases.
 class SafetyGuidePage extends StatefulWidget {
   const SafetyGuidePage({super.key, required this.disasterType});
 
@@ -37,7 +33,6 @@ class _SafetyGuidePageState extends State<SafetyGuidePage>
     super.dispose();
   }
 
-  /// Colours the three phases distinctly, all sourced from the theme.
   Color _phaseColor(BuildContext context, int index) {
     final sem = AppSemanticColors.of(context);
     switch (index) {

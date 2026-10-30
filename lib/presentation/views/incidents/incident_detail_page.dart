@@ -20,13 +20,6 @@ import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
 import '../../widgets/utils/ai_text.dart';
 
-/// Full detail view for a single [LocalIncident].
-///
-/// Fetches the incident by id, shows loading / error / content states, and
-/// live-polls for status changes via a locally-owned [MyReportsCubit].
-///
-/// Layout: a photo / hazard-art hero with the title on it, three key facts,
-/// then white cards for what happened, where, photos and progress.
 class IncidentDetailPage extends StatefulWidget {
   const IncidentDetailPage({super.key, required this.incidentId});
 
@@ -134,7 +127,6 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
   }
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
 
 IconData _hazardIcon(String type) => switch (type.toLowerCase()) {
   'flood' || 'flash flood' => Icons.water_rounded,
@@ -147,7 +139,6 @@ IconData _hazardIcon(String type) => switch (type.toLowerCase()) {
   _ => Icons.warning_amber_rounded,
 };
 
-/// Status tone from the shared tint family (works in light and dark).
 AppTint _statusTint(BuildContext context, String status) =>
     switch (status.toLowerCase().trim()) {
       'resolved' => AppTint.of(context, AppTone.aid),
@@ -527,7 +518,6 @@ class _FactsRow extends StatelessWidget {
   }
 }
 
-/// Small ring for the AI priority score: navy normally, brick when urgent.
 class _ScoreRing extends StatelessWidget {
   const _ScoreRing({required this.score});
 
@@ -753,7 +743,6 @@ class _Step {
 
   final String label;
 
-  /// Null for a step that has not happened yet.
   final DateTime? time;
   final IconData icon;
 }
@@ -1002,7 +991,6 @@ class _DetailSkeleton extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
         children: [
-          // Hero
           Container(
             height: 210,
             padding: const EdgeInsets.all(16),

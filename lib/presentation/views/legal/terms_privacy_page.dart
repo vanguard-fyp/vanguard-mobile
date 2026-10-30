@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Static Terms of Service & Privacy Policy shown from the create-account
-/// screen. Content is intentionally self-contained (no network) so it is always
-/// available, including offline.
+/// Keep terms and privacy content local so it remains available offline.
 class TermsPrivacyPage extends StatelessWidget {
   const TermsPrivacyPage({super.key});
 

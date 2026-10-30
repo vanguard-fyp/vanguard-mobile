@@ -281,8 +281,7 @@ class _IncidentsPageState extends State<IncidentsPage>
       floatingActionButton: SafeArea(
         child: Padding(
           padding: const EdgeInsets.only(bottom: 106),
-          // Report a disaster hazard — writes to the incidents table. Emergency
-          // rescue/medical requests live in the SOS long-press sheet on Home.
+          // Report a disaster hazard
           child: _ReportButton(
             extended: _fabExtended,
             onPressed: () => IncidentReporterSheet.show(context),
@@ -339,7 +338,6 @@ class _ScopeViewState extends State<_ScopeView>
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    // Trending suggestions show while the search box is focused.
     _focus.addListener(() => setState(() {}));
   }
 
@@ -545,7 +543,6 @@ class _ScopeViewState extends State<_ScopeView>
             required bool active,
             required Future<bool> Function() onTap,
           }) => ListTile(
-            // Picking a value applies it straight away and closes Filters.
             onTap: () async {
               final changed = await onTap();
               if (changed && ctx.mounted) Navigator.pop(ctx);
@@ -635,7 +632,6 @@ class _ScopeViewState extends State<_ScopeView>
     );
   }
 
-  /// Region (Malaysia) or event type (worldwide). True when one was picked.
   Future<bool> _pickScopeFilter() async {
     final picked = await _showPicker(
       title: _isLocal ? 'Choose a region' : 'Choose a disaster type',
@@ -655,7 +651,6 @@ class _ScopeViewState extends State<_ScopeView>
     return true;
   }
 
-  /// Severity (Malaysia) or GDACS alert level (worldwide). True when picked.
   Future<bool> _pickLevel() async {
     final all = _isLocal ? 'All levels' : 'All alerts';
     final picked = await _showPicker(
@@ -673,7 +668,6 @@ class _ScopeViewState extends State<_ScopeView>
     return true;
   }
 
-  /// Dot colour for a severity / alert-level chip.
   Color _levelDot(String level) => switch (level) {
     'Critical' || 'Red' => AppColors.criticalBrick,
     'High' => AppColors.urgencyRedLight,
@@ -689,7 +683,6 @@ class _ScopeViewState extends State<_ScopeView>
 
     return Column(
       children: [
-        // Search: plain field; trending suggestions appear while focused.
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
           child: Row(
@@ -892,8 +885,7 @@ class _ScopeViewState extends State<_ScopeView>
     );
   }
 
-  /// Trending chips derived from the actual top active local incidents
-  /// (composite-scored), not a hardcoded list. Tapping searches that district.
+  /// Trending chips
   List<Widget> _buildLocalTrendingChips(
     BuildContext context,
     HomePalette palette,
@@ -910,7 +902,6 @@ class _ScopeViewState extends State<_ScopeView>
     final seen = <String>{};
     final chips = <Widget>[];
     for (final inc in trending) {
-      // Prefer district, then state, then a short location label as the term.
       final term = (inc.district?.trim().isNotEmpty ?? false)
           ? inc.district!.trim()
           : (inc.state?.trim().isNotEmpty ?? false)
@@ -988,7 +979,6 @@ class _ScopeViewState extends State<_ScopeView>
 
     final error = _isLocal ? state.localError : state.globalError;
 
-    // Partition items into Active/High Priority and Monitored/Other.
     final activeItems = items.where((item) {
       if (item is LocalFeedItem) {
         final sev = item.incident.severity.toLowerCase();
@@ -1009,7 +999,7 @@ class _ScopeViewState extends State<_ScopeView>
         .where((item) => !activeItems.contains(item))
         .toList();
 
-    if (error != null) {
+    if (error != null && items.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
@@ -1044,46 +1034,63 @@ class _ScopeViewState extends State<_ScopeView>
       );
     }
 
-    // If query/filters are active, display matching results in a paginated list
     final hasActiveFilter =
         _query.trim().isNotEmpty ||
         _severity != null ||
         (_isLocal ? _region != null : _disasterType != null);
     if (hasActiveFilter) {
-      return ListView.separated(
-        controller: _scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
-        itemCount: items.take(_visibleCount).length + 1,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final visibleItems = items.take(_visibleCount).toList();
-          if (index == visibleItems.length) {
-            return _visibleCount < items.length
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 20),
-                    child: Center(
-                      child: SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2.4),
-                      ),
-                    ),
-                  )
-                : _EndOfListMarker(palette: palette);
-          }
-          final item = visibleItems[index];
-          return IncidentFeedCard(item: item, onTap: () => widget.onOpen(item));
-        },
+      return Column(
+        children: [
+          if (error != null)
+            const _ErrorBanner(
+              message: 'Feed update unavailable. Retained information may be out of date. Pull to refresh.',
+            ),
+          Expanded(
+            child: ListView.separated(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+              itemCount: items.take(_visibleCount).length + 1,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final visibleItems = items.take(_visibleCount).toList();
+                if (index == visibleItems.length) {
+                  return _visibleCount < items.length
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 20),
+                          child: Center(
+                            child: SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                              ),
+                            ),
+                          ),
+                        )
+                      : _EndOfListMarker(palette: palette);
+                }
+                final item = visibleItems[index];
+                return IncidentFeedCard(
+                  item: item,
+                  onTap: () => widget.onOpen(item),
+                );
+              },
+            ),
+          ),
+        ],
       );
     }
 
-    // Vertical List Tile Feed Mode with Clean Section Headers
     return ListView(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
       children: [
+        if (error != null)
+          const _ErrorBanner(
+            message: 'Feed update unavailable. Showing retained information that may be out of date. Pull to refresh.',
+          ),
         if (_query.trim().isEmpty)
           _InsightSection(scope: widget.scope.toLowerCase()),
 
@@ -1185,7 +1192,6 @@ class _ScopeViewState extends State<_ScopeView>
   }
 }
 
-/// The `____ * ____` end-of-list marker shown once every card is revealed.
 class _EndOfListMarker extends StatelessWidget {
   const _EndOfListMarker({required this.palette});
 
@@ -1238,7 +1244,6 @@ class _InsightSection extends StatefulWidget {
 }
 
 class _InsightSectionState extends State<_InsightSection> {
-  /// Scopes whose mascot already spoke this app session.
   static final _introduced = <String>{};
 
   bool get _isLocal => widget.scope == 'local';
@@ -1249,7 +1254,6 @@ class _InsightSectionState extends State<_InsightSection> {
   @override
   void initState() {
     super.initState();
-    // Insight may already be loaded when this tab is first shown.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _maybeIntroduce(_insightOf(context.read<InsightCubit>().state)),
     );
@@ -1530,7 +1534,6 @@ class _ReportButton extends StatelessWidget {
   }
 }
 
-/// Filter button beside the search box, with an active-filter count badge.
 class _FilterButton extends StatelessWidget {
   const _FilterButton({required this.count, required this.onTap});
 

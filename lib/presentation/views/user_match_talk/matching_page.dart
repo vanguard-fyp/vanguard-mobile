@@ -7,12 +7,7 @@ import 'package:vanguard_mobile/domain/matching/matching_state.dart';
 import 'package:vanguard_mobile/presentation/layout/user_match_talk/idle_view.dart';
 import 'package:vanguard_mobile/presentation/layout/user_match_talk/searching_view.dart';
 
-/// The "Connect to a Responder" screen.
-///
-/// When idle it shows the role choice ([IdleView]): the user can request help
-/// ("I need help") or offer to help ("I want to help"). Once matching starts it
-/// swaps to [SearchingView], and on a match navigates to the voice call (human)
-/// or AI assistant page.
+/// Match a help requester or volunteer, then open the assigned human or AI call.
 class MatchingPage extends StatelessWidget {
   const MatchingPage({super.key});
 

@@ -32,17 +32,9 @@ import 'package:vanguard_mobile/presentation/widgets/map/layer_toggle_panel.dart
 import 'package:vanguard_mobile/presentation/widgets/utils/ai_text.dart';
 import 'package:vanguard_mobile/core/utils/ai_markdown.dart';
 
-/// Navigation phases for the Waze/Google-style turn-by-turn flow.
 enum NavPhase { none, preview, following }
 
-/// Public entry point for the Map tab.
-///
-/// The map is rendered with [FlutterMap] over OpenStreetMap tiles — an open
-/// source, offline-friendly basemap that needs no API key, which suits a
-/// disaster-response app better than a commercial provider.
-///
-/// [focus] (from `/map?lat=..&lng=..&name=..`) pins and centres a point other
-/// screens want to show, instead of opening an external maps app.
+/// [focus] pins locations passed through /map query parameters.
 class MapPage extends StatelessWidget {
   const MapPage({super.key, this.focus});
 
@@ -50,14 +42,11 @@ class MapPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // MapDataCubit is provided globally in main.dart.
     return Theme(data: mapTheme(context), child: MapView(focus: focus));
   }
 }
 
-/// The app palette expressed as a [ColorScheme], so every map widget and the
-/// sheets it opens (modal routes capture the theme they are opened from)
-/// pick up navy primary, light-blue containers and palette surfaces.
+/// Modal sheets capture this theme, so map colours must be set before opening them.
 ThemeData mapTheme(BuildContext context) {
   final base = Theme.of(context);
   final palette = HomePalette.of(context);
@@ -132,10 +121,8 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   Timer? _fabCollapseTimer;
   bool _mapReady = false;
 
-  /// A focus request waiting for the map to be built (see [_applyPendingFocus]).
   MapFocus? _pendingFocus;
 
-  /// No network: routing is disabled and AI evacuation routes are hidden.
   bool _offline = OfflineTileCache.isOffline;
   StreamSubscription<List<ConnectivityResult>>? _netSub;
   Position? _currentPosition;
@@ -147,7 +134,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   bool _isLoading = true;
   String? _errorMessage;
 
-  /// The drawn route polyline (shelter/search/evac destination).
   List<LatLng> _shelterRoute = const [];
   bool _isRouting = false;
   String? _routeDestName; // e.g. shelter or searched place name
@@ -156,12 +142,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   bool _searching = false;
   StreamSubscription<Position>? _positionStreamSubscription;
 
-  // ── Navigation (Waze/Google-style) ─────────────────────────────────────────
-  // Two phases:
-  //  * NavPhase.preview  — third-person overview: route candidates drawn,
-  //    distance/ETA card, pick the best route, "Start" button.
-  //  * NavPhase.following — first-person: camera follows & rotates with the
-  //    user, current turn banner, live ETA, "Exit".
   NavPhase _navPhase = NavPhase.none;
   List<RouteResult> _routeCandidates = const [];
   int _selectedRoute = 0;
@@ -223,7 +203,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     super.dispose();
   }
 
-  // ── Location bootstrap ────────────────────────────────────────────────────
 
   Future<void> _initializeLocation() async {
     Position? position;
@@ -337,11 +316,10 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
         });
       }
     } catch (e) {
-      // Address is optional — fail silently.
+      // Address lookup is optional; keep the GPS fix if geocoding fails.
     }
   }
 
-  // ── Camera helpers ─────────────────────────────────────────────────────────
 
   void _moveCamera(LatLng target, double zoom) {
     if (!_mapReady) return;
@@ -384,7 +362,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     );
   }
 
-  // ── Facility (Overpass OSM public services) helpers ───────────────────────
 
   Color _facilityColor(String category) {
     final sem = AppSemanticColors.of(context);
@@ -451,8 +428,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     }
   }
 
-  /// Maps a [NearbyContact.category] string to the per-category OSM layer key
-  /// used in [MapDataState.visibleLayers].
   String _osmLayerKeyForFacility(String category) {
     switch (category.toLowerCase().trim()) {
       case 'shelter':
@@ -581,9 +556,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       }
     }
 
-    // Affected-area severity labels — a tappable chip at each area's centre so
-    // its disaster type + level is legible and easy to open (no need to hit
-    // the exact polygon/circle edge).
+    // Affected-area severity labels
     if (state.visibleLayers.contains('affectedAreas')) {
       for (final area in state.affectedAreas) {
         final center = _areaCenter(area);
@@ -604,8 +577,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       }
     }
 
-    // Public facility markers from Overpass OSM — each category has its own
-    // layer key so they can be toggled independently.
+    // Public facility markers from Overpass OSM 
     for (final fac in state.facilities) {
       final lat = fac.lat;
       final lng = fac.lng;
@@ -695,7 +667,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       }
     }
 
-    // Manual shelter route.
     if (_shelterRoute.length >= 2) {
       lines.add(
         Polyline(
@@ -709,7 +680,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     return lines;
   }
 
-  // ── Map tap → hit-test overlays (flutter_map has no per-shape onTap) ────────
 
   void _onMapTap(MapDataState state, LatLng latlng) {
     if (!_offline && state.visibleLayers.contains('evacRoutes')) {
@@ -776,7 +746,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
         (line[i].latitude + line[i + 1].latitude) / 2,
         (line[i].longitude + line[i + 1].longitude) / 2,
       );
-      // Cheap proximity check against segment endpoints + midpoint.
       if (distance.as(LengthUnit.Meter, point, line[i]) <= thresholdMeters ||
           distance.as(LengthUnit.Meter, point, line[i + 1]) <=
               thresholdMeters ||
@@ -787,7 +756,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     return false;
   }
 
-  // ── Sheet handlers ─────────────────────────────────────────────────────────
 
   void _onAffectedAreaTapped(AffectedArea area) {
     showModalBottomSheet(
@@ -817,14 +785,8 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     );
   }
 
-  /// Enters navigation for an AI-recommended evacuation route.
-  ///
-  /// The AI recommendation gives us the destination (and rationale); to draw a
-  /// real, road-following highlighted route we reuse [_drawRoute] — the same
-  /// OSRM-backed machinery as the shelter / search "directions" flows — so the
-  /// solid blue primary polyline is rendered exactly like the direct-go button.
-  /// Falls back to the recommendation's own geometry only when we can't route
-  /// (no current position).
+  /// Use road directions for AI destinations; fall back to supplied geometry only without
+  /// GPS.
   void _followEvacRoute(EvacuationRoute route) {
     final pts = route.points
         .map((p) => LatLng(p.lat, p.lng))
@@ -843,7 +805,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       return;
     }
 
-    // Fallback: no GPS — draw the recommendation's raw geometry as-is.
     if (pts.length < 2) return;
     final distanceKm = route.distanceKm ?? _polylineLengthKm(pts);
     final etaSeconds =
@@ -892,12 +853,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     return meters / 1000;
   }
 
-  /// "View AI-Recommended Evacuation Route" flow.
-  ///
-  /// Opens the planner sheet straight away. Plans for all three needs are
-  /// prefetched in the background once the map has loaded, so each tab is
-  /// usually ready instantly; a tab that is not ready yet shows its own small
-  /// loading state instead of blocking the whole screen.
+  /// Open the planner immediately; each prefetched plan has its own loading state.
   void _openEvacuationRoutePlanner(MapDataState state) {
     // Ensure the layer is visible so the chosen route is actually drawn.
     // The planner and its routes need the server and live road data.
@@ -926,7 +882,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetCtx) => _EvacRoutePlannerSheet(
-        // Uses the user's live position at the time each tab is requested.
         loadPlan: (need, force) => cubit.planEvacuation(
           lat: (_currentPosition ?? position).latitude,
           lng: (_currentPosition ?? position).longitude,
@@ -938,8 +893,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
           _showNoRouteGuidance();
         },
         onSelect: (route) {
-          // Single tap on a recommended destination immediately draws the real
-          // road route (highlighted blue), like the direct-go button.
           Navigator.pop(sheetCtx);
           _followEvacRoute(route);
         },
@@ -1246,14 +1199,8 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     }
   }
 
-  // ── Routing (real-world roads via open-source OSRM) ────────────────────────
 
-  /// Fetches route candidates from the current location to [destination] and
-  /// enters the third-person PREVIEW phase (route drawn, distance/ETA card,
-  /// alternatives, "Start"). Falls back to a straight guide if routing fails.
-  /// Offline, no road route can be computed, and a straight line or an old
-  /// plan could lead someone through a flooded or closed road. So say so
-  /// plainly instead of drawing anything; saved tiles and places still show.
+  /// Block offline directions: stale plans or straight lines may cross unsafe roads.
   bool _blockRoutingOffline() {
     if (!_offline) return false;
     if (_navPhase == NavPhase.preview) _exitNavigation();
@@ -1368,7 +1315,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     final here = LatLng(pos.latitude, pos.longitude);
     const distance = Distance();
 
-    // Advance the step when within ~30m of the current maneuver point.
     if (_currentStepIndex < route.steps.length) {
       final step = route.steps[_currentStepIndex];
       final d = distance.as(LengthUnit.Meter, here, step.location);
@@ -1377,10 +1323,8 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       }
     }
 
-    // Keep the camera on the user while following.
     _moveCamera(here, 17);
 
-    // Arrival check.
     if (_navDestination != null) {
       final toDest = distance.as(LengthUnit.Meter, here, _navDestination!);
       if (toDest < 40) {
@@ -1451,9 +1395,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     );
   }
 
-  // ── Search + autocomplete (open-source Nominatim geocoder) ─────────────────
 
-  /// Debounced live autocomplete as the user types.
   void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
     final q = value.trim();
@@ -1495,14 +1437,11 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       _suggestions = const [];
     });
     _moveCamera(s.location, 15);
-    // Auto-route to the chosen destination when we know where the user is.
     if (_currentPosition != null) {
       _drawRoute(s.location, destinationName: s.primary);
     }
   }
 
-  /// Submit (keyboard "search"): pick the first suggestion if available,
-  /// otherwise run a one-shot geocode.
   Future<void> _submitSearch(String query) async {
     final q = query.trim();
     if (q.isEmpty) return;
@@ -1543,7 +1482,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     });
   }
 
-  // ── Build ───────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -1659,7 +1597,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
                   CircleLayer(circles: _buildAffectedCircles(state)),
                   PolylineLayer(polylines: _buildPolylines(state)),
                   MarkerLayer(markers: _buildMarkers(state)),
-                  // OSM attribution (required by the tile usage policy).
                   const RichAttributionWidget(
                     attributions: [
                       TextSourceAttribution('© OpenStreetMap contributors'),
@@ -1668,9 +1605,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
                 ],
               ),
 
-              // ── Idle overlays (hidden during navigation) ──────────────────
               if (_navPhase == NavPhase.none) ...[
-                // Search bar + refresh, floating at the top.
                 Positioned(
                   top: 0,
                   left: 16,
@@ -1708,8 +1643,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
                     ),
                   ),
                 ),
-                // On-map navigation affordance (bottom-left) since the global
-                // nav bar is hidden on the map.
                 Positioned(
                   left: 16,
                   bottom: 20,
@@ -1724,7 +1657,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
                 ),
               ],
 
-              // ── Preview phase (third-person overview) ─────────────────────
               if (_navPhase == NavPhase.preview)
                 Positioned(
                   left: 12,
@@ -1733,7 +1665,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
                   child: _buildPreviewPanel(cs),
                 ),
 
-              // ── Following phase (first-person turn-by-turn) ───────────────
               if (_navPhase == NavPhase.following) ...[
                 Positioned(
                   top: 12,
@@ -1856,7 +1787,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
           ),
         ),
 
-        // Autocomplete suggestions dropdown (Google-Maps style).
+        // Autocomplete suggestions dropdown 
         if (showSuggestions) ...[
           const SizedBox(height: 6),
           Material(
@@ -1951,8 +1882,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
 
   // ── Navigation panels ──────────────────────────────────────────────────
 
-  /// Third-person route overview: destination, distance/ETA/arrival, route
-  /// alternatives to pick the best one, and Start / Cancel.
   Widget _buildPreviewPanel(ColorScheme cs) {
     final route = _activeRoute;
     if (route == null) return const SizedBox.shrink();
@@ -2022,7 +1951,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
               ],
             ),
 
-            // Route alternatives (pick the best).
             if (_routeCandidates.length > 1) ...[
               const SizedBox(height: 12),
               SizedBox(
@@ -2275,10 +2203,8 @@ class _PinPainter extends CustomPainter {
     final r = w / 2;
     final center = Offset(w / 2, r);
 
-    // Circular head.
     canvas.drawCircle(center, r, paint);
 
-    // Tail (triangle) pointing down.
     final path = ui.Path()
       ..moveTo(w / 2 - r * 0.55, r * 1.35)
       ..lineTo(w / 2, size.height)
@@ -2286,7 +2212,6 @@ class _PinPainter extends CustomPainter {
       ..close();
     canvas.drawPath(path, paint);
 
-    // Subtle white ring.
     canvas.drawCircle(
       center,
       r,
@@ -2407,7 +2332,6 @@ class _CollapsibleFab extends StatelessWidget {
   }
 }
 
-/// A tappable severity chip anchored at an affected area's centre.
 class _AreaLabel extends StatelessWidget {
   const _AreaLabel({
     required this.text,
@@ -2501,7 +2425,6 @@ class _CurrentLocationDotState extends State<_CurrentLocationDot>
           return Stack(
             alignment: Alignment.center,
             children: [
-              // Expanding halo.
               Container(
                 width: 24 + 48 * t,
                 height: 24 + 48 * t,
@@ -2510,7 +2433,6 @@ class _CurrentLocationDotState extends State<_CurrentLocationDot>
                   color: _blue.withValues(alpha: 0.28 * (1 - t)),
                 ),
               ),
-              // Steady soft ring.
               Container(
                 width: 34,
                 height: 34,
@@ -2519,7 +2441,6 @@ class _CurrentLocationDotState extends State<_CurrentLocationDot>
                   color: _blue.withValues(alpha: 0.18),
                 ),
               ),
-              // The dot.
               Container(
                 width: 20,
                 height: 20,
@@ -2544,14 +2465,7 @@ class _CurrentLocationDotState extends State<_CurrentLocationDot>
   }
 }
 
-/// Picker sheet for the "View AI-Recommended Evacuation Route" flow.
-///
-/// Three tabs (Safe shelter / Medical help / Medicine). Each tab's plan is
-/// requested once through [loadPlan] (the cubit returns the prefetched or
-/// cached plan instantly when available) and kept for the life of the sheet,
-/// so switching tabs never re-analyses. Only a tab whose plan is still being
-/// worked out shows a small loading state. The sheet sizes itself to its
-/// content, capped at 85% of the screen.
+/// Cache each need's plan for the sheet lifetime to avoid repeating AI analysis.
 class _EvacRoutePlannerSheet extends StatefulWidget {
   const _EvacRoutePlannerSheet({
     required this.loadPlan,
@@ -2559,12 +2473,10 @@ class _EvacRoutePlannerSheet extends StatefulWidget {
     required this.onNoRoute,
   });
 
-  /// Returns the plan for a need ('shelter' | 'medical' | 'medicine').
   final Future<List<EvacuationRoute>> Function(String need, bool forceRefresh)
   loadPlan;
   final void Function(EvacuationRoute) onSelect;
 
-  /// Shows official guidance when no safe shelter can be reached (E1).
   final VoidCallback onNoRoute;
 
   @override
@@ -3019,10 +2931,7 @@ class _EvacRoutePlannerSheetState extends State<_EvacRoutePlannerSheet> {
   }
 }
 
-/// Rich, scrollable detail sheet for an OpenStreetMap public emergency facility.
-///
-/// Displays category, name, address, phone number (with one-tap dial),
-/// opening hours, website, distance from user, and a "Get Directions" action.
+/// Facility details come from OpenStreetMap; directions use the selected location.
 class _FacilityDetailSheet extends StatelessWidget {
   const _FacilityDetailSheet({
     required this.fac,
@@ -3081,7 +2990,6 @@ class _FacilityDetailSheet extends StatelessWidget {
     final dist = _distanceKm;
 
     return ConstrainedBox(
-      // Sized to its content (short entries stay short), capped at 85%.
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.85,
       ),
@@ -3105,7 +3013,6 @@ class _FacilityDetailSheet extends StatelessWidget {
                 shrinkWrap: true,
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                 children: [
-                  // Header with Category Chip & Live OSM badge
                   Row(
                     children: [
                       Container(
@@ -3192,7 +3099,6 @@ class _FacilityDetailSheet extends StatelessWidget {
                   const Divider(height: 1),
                   const SizedBox(height: 16),
 
-                  // Address / Place
                   if (fac.place.isNotEmpty)
                     _detailTile(
                       context,
@@ -3201,7 +3107,6 @@ class _FacilityDetailSheet extends StatelessWidget {
                       value: fac.place,
                     ),
 
-                  // Distance (if available)
                   if (dist != null)
                     _detailTile(
                       context,
@@ -3210,7 +3115,6 @@ class _FacilityDetailSheet extends StatelessWidget {
                       value: '${dist.toStringAsFixed(1)} km away',
                     ),
 
-                  // Phone Number
                   if (fac.phoneNumber.isNotEmpty)
                     _detailTile(
                       context,
@@ -3224,7 +3128,6 @@ class _FacilityDetailSheet extends StatelessWidget {
                       ),
                     ),
 
-                  // Opening Hours
                   if (fac.openingHours != null && fac.openingHours!.isNotEmpty)
                     _detailTile(
                       context,
@@ -3233,7 +3136,6 @@ class _FacilityDetailSheet extends StatelessWidget {
                       value: fac.openingHours!,
                     ),
 
-                  // Website
                   if (fac.website != null && fac.website!.isNotEmpty)
                     _detailTile(
                       context,
@@ -3249,7 +3151,6 @@ class _FacilityDetailSheet extends StatelessWidget {
 
                   const SizedBox(height: 16),
 
-                  // Get Directions Button
                   if (onDirections != null)
                     SizedBox(
                       width: double.infinity,
@@ -3361,7 +3262,6 @@ class _FacilityDirectorySheetState extends State<_FacilityDirectorySheet> {
 
   List<String> get _categories {
     final cats = <String>{'All'};
-    // Custom display order: Shelter first, then Hospital, Clinic, Fire & Rescue, Police, Pharmacy
     const preferredOrder = [
       'Shelter',
       'Hospital',
@@ -3403,7 +3303,6 @@ class _FacilityDirectorySheetState extends State<_FacilityDirectorySheet> {
     final totalCount = widget.facilities.length;
 
     return DraggableScrollableSheet(
-      // A long list: opens at 60% and can be dragged up to see more.
       initialChildSize: 0.6,
       minChildSize: 0.35,
       maxChildSize: 0.95,
@@ -3457,7 +3356,6 @@ class _FacilityDirectorySheetState extends State<_FacilityDirectorySheet> {
               ),
             ),
             const SizedBox(height: 8),
-            // Horizontal Category Filter Chips
             SizedBox(
               height: 40,
               child: ListView.separated(
@@ -3644,7 +3542,7 @@ class _DataUnavailableBanner extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Couldn’t load $what',
+                'Couldn’t update $what. Retained data may be out of date.',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -3715,7 +3613,6 @@ class _RoundMapButton extends StatelessWidget {
   }
 }
 
-/// Full-page state before the map can show (locating / location error).
 class _MapStatus extends StatelessWidget {
   const _MapStatus({
     required this.icon,

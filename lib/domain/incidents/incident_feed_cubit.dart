@@ -47,6 +47,8 @@ class IncidentFeedState {
     bool? isLoading,
     String? localError,
     String? globalError,
+    bool clearLocalError = false,
+    bool clearGlobalError = false,
   }) {
     return IncidentFeedState(
       localIncidents: localIncidents ?? this.localIncidents,
@@ -61,8 +63,8 @@ class IncidentFeedState {
           ? null
           : (sourceFilter ?? this.sourceFilter),
       isLoading: isLoading ?? this.isLoading,
-      localError: localError,
-      globalError: globalError,
+      localError: clearLocalError ? null : localError ?? this.localError,
+      globalError: clearGlobalError ? null : globalError ?? this.globalError,
     );
   }
 }
@@ -81,12 +83,16 @@ class IncidentFeedCubit extends Cubit<IncidentFeedState> {
     emit(state.copyWith(isLoading: true));
 
     String? localError;
+    String? globalError;
     final results = await Future.wait([
       _incidentService.fetchAll().catchError((e) {
         localError = e.toString();
-        return <LocalIncident>[];
+        return state.localIncidents;
       }),
-      _gdacsService.fetchGlobalAlerts().catchError((_) => <GdacsEvent>[]),
+      _gdacsService.fetchGlobalAlerts().catchError((Object e) {
+        globalError = e.toString();
+        return state.globalIncidents;
+      }),
     ]);
 
     final locals = results[0] as List<LocalIncident>;
@@ -100,6 +106,9 @@ class IncidentFeedCubit extends Cubit<IncidentFeedState> {
         mergedFeed: _applyFilters(merged),
         isLoading: false,
         localError: localError,
+        globalError: globalError,
+        clearLocalError: localError == null,
+        clearGlobalError: globalError == null,
       ),
     );
   }

@@ -140,21 +140,28 @@ class AuthService {
         ),
       );
 
-      // Upsert base user record without wiping existing phone
-      await _supabase.from('users').upsert({
-        'id': user.id,
-        'name':
-            existingRow?['name'] ??
-            googleUser.displayName ??
-            user.userMetadata?['name'] ??
-            '',
-        'email': user.email ?? '',
-        if (existingRow?['phone_number'] != null)
-          'phone_number': existingRow!['phone_number'],
-        'agency': 'Public Citizen',
-        'role': 'Citizen Reporter',
-        'status': 'Active',
-      }, onConflict: 'id');
+      final displayName =
+          existingRow?['name'] ??
+          googleUser.displayName ??
+          user.userMetadata?['name'] ??
+          '';
+      if (existingRow != null) {
+        // Existing account: role, status and agency are server-managed (an
+        // officer signing in here must not be turned into a citizen).
+        await _supabase
+            .from('users')
+            .update({'name': displayName, 'email': user.email ?? ''})
+            .eq('id', user.id);
+      } else {
+        await _supabase.from('users').insert({
+          'id': user.id,
+          'name': displayName,
+          'email': user.email ?? '',
+          'agency': 'Public Citizen',
+          'role': 'Citizen Reporter',
+          'status': 'Active',
+        });
+      }
 
       final appUser = AppUser.fromSupabase(_supabase.auth.currentUser!);
       return appUser.copyWith(
@@ -208,8 +215,6 @@ class AuthService {
     String? avatarUrl;
 
     try {
-      // Public bucket 'avatars' (see supabase/schema.sql). A per-user path
-      // keeps one avatar per user; upsert overwrites the previous file.
       final storage = _supabase.storage.from('avatars');
       final fileName = '${user.id}/avatar.jpg';
 
@@ -229,7 +234,7 @@ class AuthService {
           );
         }
 
-        // Cache-bust so the UI reloads the new image (same path each time).
+        // Cache-bust so the UI reloads the new image
         avatarUrl =
             '${storage.getPublicUrl(fileName)}?v=${DateTime.now().millisecondsSinceEpoch}';
       }
@@ -250,75 +255,31 @@ class AuthService {
         }
       }
 
-      // Step 2: Keep the public `users` row in sync.
-      // `name` is NOT NULL in the schema so always supply a non-null value.
-      // Use an admin (service_role) client if available so we bypass RLS;
-      // fall back to a targeted UPDATE (never INSERT) so the user's own
-      // RLS policy (which allows UPDATE on their own row) is sufficient.
-      final adminClient = _adminClient();
-
-      if (adminClient != null) {
-        const validRoles = {'Citizen Reporter', 'Responder', 'Admin'};
-        final safeRole = validRoles.contains(user.role) ? user.role : 'Citizen Reporter';
-        await adminClient.from('users').upsert({
-          'id': user.id,
-          'email': user.email,
-          'name':
-              displayName ?? user.displayName ?? user.email.split('@').first,
-          'phone_number': ?phone,
-          'role': safeRole,
-          'status': 'Active',
-        }, onConflict: 'id');
-      } else {
-        // No service key — UPDATE only (the row was created on registration).
-        // This will not throw if the row doesn't exist; it just updates 0 rows.
-        await _supabase
-            .from('users')
-            .update({
-              'name':
-                  displayName ??
-                  user.displayName ??
-                  user.email.split('@').first,
-              'phone_number': ?phone,
-            })
-            .eq('id', user.id);
+      final updated = await _supabase
+          .from('users')
+          .update({
+            'name':
+                displayName ?? user.displayName ?? user.email.split('@').first,
+            'phone_number': ?phone,
+          })
+          .eq('id', user.id)
+          .select('id');
+      if (updated.isEmpty) {
+        throw StateError('Your profile could not be updated. Please retry.');
       }
 
-      // Return refreshed AppUser (use response if we updated auth, else
-      // reconstruct from the current session which still reflects the latest state).
       final currentUser = response?.user ?? _supabase.auth.currentUser;
       if (currentUser == null) {
         throw Exception('Session expired. Please sign in again.');
       }
 
-      // If we got a new avatar URL, inject it into the returned user since
-      // AppUser.fromSupabase reads 'profile_link' from metadata which may not
-      // refresh instantly on the same auth session object.
+      // If we got a new avatar URL, inject it into the returned user
       final baseUser = AppUser.fromSupabase(currentUser);
       return avatarUrl != null
           ? baseUser.copyWith(profileLink: avatarUrl)
           : baseUser;
     } catch (e) {
       rethrow;
-    }
-  }
-
-  /// Returns a Supabase client authenticated with the service-role key when
-  /// the key is available in the environment. Falls back to null (caller uses
-  /// the regular user-scoped client) when the key is absent.
-  SupabaseClient? _adminClient() {
-    final serviceKey =
-        dotenv.env['FLUTTER_SUPABASE_SERVICE_ROLE_KEY'] ??
-        dotenv.env['SUPABASE_SERVICE_ROLE_KEY'];
-    final url =
-        dotenv.env['FLUTTER_SUPABASE_PROJECT_URL'] ??
-        dotenv.env['SUPABASE_URL'] ??
-        '';
-    if (serviceKey == null || serviceKey.isEmpty || url.isEmpty) return null;
-    try {
-      return SupabaseClient(url, serviceKey);
-    } catch (_) {
-      return null;
     }
   }
 

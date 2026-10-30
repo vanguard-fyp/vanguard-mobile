@@ -104,7 +104,6 @@ class _TestAlertPageState extends State<TestAlertPage> {
             ),
             const SizedBox(height: 20),
 
-            // Title
             TextField(
               controller: _titleController,
               decoration: const InputDecoration(
@@ -115,7 +114,6 @@ class _TestAlertPageState extends State<TestAlertPage> {
             ),
             const SizedBox(height: 16),
 
-            // Message
             TextField(
               controller: _messageController,
               maxLines: 3,
@@ -127,7 +125,6 @@ class _TestAlertPageState extends State<TestAlertPage> {
             ),
             const SizedBox(height: 16),
 
-            // Severity
             DropdownButtonFormField<String>(
               initialValue: _selectedSeverity,
               decoration: const InputDecoration(
@@ -157,7 +154,6 @@ class _TestAlertPageState extends State<TestAlertPage> {
             ),
             const SizedBox(height: 16),
 
-            // Alert Type
             DropdownButtonFormField<String>(
               initialValue: _selectedAlertType,
               decoration: const InputDecoration(
@@ -177,7 +173,6 @@ class _TestAlertPageState extends State<TestAlertPage> {
             ),
             const SizedBox(height: 24),
 
-            // Send Button
             ElevatedButton.icon(
               onPressed: _isLoading ? null : _sendTestAlert,
               icon: _isLoading
@@ -199,7 +194,6 @@ class _TestAlertPageState extends State<TestAlertPage> {
             ),
             const SizedBox(height: 16),
 
-            // Quick Test Buttons
             const Divider(),
             const SizedBox(height: 8),
             const Text(

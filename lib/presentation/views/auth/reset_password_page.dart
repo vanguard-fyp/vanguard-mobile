@@ -16,7 +16,6 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
   final _confirmCtrl = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
-  // bool _isLoading = false;
   bool _obscurePassword = true;
 
   @override
@@ -29,7 +28,6 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
   Future<void> _submit(BuildContext context) async {
     if (!_formKey.currentState!.validate()) return;
 
-    // setState(() => _isLoading = true);
 
     try {
       await context.read<AuthCubit>().resetPassword(_passwordCtrl.text.trim());

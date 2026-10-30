@@ -19,7 +19,6 @@ class VoiceCallPage extends StatefulWidget {
 }
 
 class _VoiceCallPageState extends State<VoiceCallPage> {
-  // Local UI state
   bool _speakerOn = true;
 
   /// What Vanguard AI learned before handing this caller over (helper only).
@@ -81,7 +80,6 @@ class _VoiceCallPageState extends State<VoiceCallPage> {
       if (room.roomId.isEmpty) {
         debugPrint('[VoiceCall] ❌ roomId is empty — channel name is missing');
       }
-      // ─────────────────────────────────────────────────────────────────────
 
       await cubit.joinCall(
         appId,
@@ -112,7 +110,6 @@ class _VoiceCallPageState extends State<VoiceCallPage> {
         Supabase.instance.client.auth.currentUser?.id ?? 'mock-user';
     final isRequester = currentUserId == widget.room.requesterId;
 
-    // Connection status, from Agora join state and remote presence.
     final String statusLabel;
     final Color statusColor;
     if (state.error != null) {
@@ -235,7 +232,6 @@ class _VoiceCallPageState extends State<VoiceCallPage> {
   }
 }
 
-/// The other person, with a soft ring while they are on the line.
 class _Speaker extends StatelessWidget {
   const _Speaker({required this.talking, required this.palette});
 
@@ -265,7 +261,6 @@ class _Speaker extends StatelessWidget {
   }
 }
 
-/// A round call control with its label underneath.
 class _CallControl extends StatelessWidget {
   const _CallControl({
     required this.icon,

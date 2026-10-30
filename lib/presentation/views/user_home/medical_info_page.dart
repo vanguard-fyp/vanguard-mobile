@@ -8,10 +8,7 @@ import 'package:vanguard_mobile/data/service/user/medical_info_store.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/presentation/widgets/utils/snackbar_utility.dart';
 
-/// A local medical profile responders can read in an emergency.
-///
-/// Defaults to a read-only Medical ID (navy ID card + one white details
-/// list). "Edit medical profile" switches to the form.
+/// Medical details stay on the device and open read-only until the user chooses Edit.
 class MedicalInfoPage extends StatefulWidget {
   const MedicalInfoPage({super.key});
 
@@ -47,7 +44,6 @@ class _MedicalInfoPageState extends State<MedicalInfoPage> {
       _note.text = info.emergencyNote;
       _bloodType = info.bloodType;
       _loading = false;
-      // If all fields are completely empty, open in edit mode automatically
       if (info.fullName.isEmpty &&
           info.bloodType.isEmpty &&
           info.allergies.isEmpty) {
@@ -124,7 +120,6 @@ class _MedicalInfoPageState extends State<MedicalInfoPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
       children: [
-        // Navy ID card: who this is and their blood type at a glance.
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -194,7 +189,6 @@ class _MedicalInfoPageState extends State<MedicalInfoPage> {
         ),
         const SizedBox(height: 16),
 
-        // One white list for the details.
         Container(
           decoration: BoxDecoration(
             color: palette.surface,
@@ -279,13 +273,6 @@ class _MedicalInfoPageState extends State<MedicalInfoPage> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                // _Field(
-                //   palette: palette,
-                //   label: 'Full name',
-                //   controller: _name,
-                //   hint: 'e.g. Olivia Smith',
-                // ),
-                // const SizedBox(height: 16),
                 _BloodTypeField(
                   palette: palette,
                   value: _bloodType,

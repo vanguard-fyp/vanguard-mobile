@@ -65,7 +65,7 @@ class DisasterGuideListPage extends StatelessWidget {
             onTap: () {
               HapticFeedback.selectionClick();
               context.push(
-                '/guide-detail',
+                Uri(path: '/guide-detail', queryParameters: {'type': g.label.toLowerCase().replaceAll(' ', '-')}).toString(),
                 extra: DisasterGuideArgs(
                   icon: g.icon,
                   label: g.label,

@@ -144,11 +144,10 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
   ) {
     _geocodeDebounce?.cancel();
     setState(() {});
-    cubit.setLocation(
-      lat: state.lat ?? 3.0738,
-      lng: state.lng ?? 101.5183,
-      name: query,
-    );
+    cubit.clearLocation(query);
+    _district = null;
+    _postcode = null;
+    _state = null;
 
     final trimmed = query.trim();
     if (trimmed.length < 3) {
@@ -264,17 +263,17 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
     return user?.email ?? 'anonymous';
   }
 
-  /// Returns the current weather condition string from the WeatherCubit, or
-  /// 'Clear' as the DB-default fallback when no weather data is available.
-  String _currentWeatherCondition() {
+  /// The current weather condition from the WeatherCubit, or null when no
+  /// reading is available (the report then leaves weather out).
+  String? _currentWeatherCondition() {
     try {
       final weatherState = context.read<WeatherCubit>().state;
       final data = weatherState.data;
       if (data != null && data.isNotEmpty) {
-        return data.first.condition.isNotEmpty ? data.first.condition : 'Clear';
+        return data.first.condition.isNotEmpty ? data.first.condition : null;
       }
     } catch (_) {}
-    return 'Clear';
+    return null;
   }
 
   Future<void> _discardAndClose() async {
@@ -372,24 +371,10 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
           }
         }
       } catch (_) {
-        if ((pos.latitude - 3.07).abs() < 0.5 &&
-            (pos.longitude - 101.5).abs() < 0.5) {
-          readableName = 'Shah Alam, Selangor';
-          district = 'Petaling';
-          state = 'Selangor';
-          postcode = '40000';
-        } else if ((pos.latitude - 3.14).abs() < 0.5 &&
-            (pos.longitude - 101.69).abs() < 0.5) {
-          readableName = 'Kuala Lumpur';
-          district = 'Kuala Lumpur';
-          state = 'Kuala Lumpur';
-          postcode = '50480';
-        } else {
-          readableName = 'Selangor, Malaysia';
-          state = 'Selangor';
-          district = 'Petaling';
-          postcode = '40000';
-        }
+        // Address lookup failed: the GPS position is still exact, and the
+        // backend resolves the district from it. Nothing is guessed here.
+        readableName =
+            '${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)}';
       }
 
       if (!mounted) return;
@@ -406,17 +391,22 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
         name: readableName,
       );
     } catch (_) {
+      // Never substitute a default place: the report would point to the wrong area.
       if (mounted) {
-        _locationNameController.text = 'Shah Alam, Selangor';
+        _locationNameController.clear();
         setState(() {
-          _district = 'Petaling';
-          _state = 'Selangor';
+          _district = null;
+          _state = null;
           _postcode = null;
         });
-        context.read<IncidentReporterCubit>().setLocation(
-          lat: 3.0738,
-          lng: 101.5183,
-          name: 'Shah Alam, Selangor',
+        context.read<IncidentReporterCubit>().clearLocation('');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              "Couldn't get your GPS location. Type the location and pick it "
+              'from the suggestions.',
+            ),
+          ),
         );
       }
     } finally {
@@ -508,7 +498,8 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Please describe the situation (min 10 chars) and set location.',
+            'Choose the disaster type, describe the situation and set the '
+            'location (use GPS or pick a suggested place).',
           ),
         ),
       );

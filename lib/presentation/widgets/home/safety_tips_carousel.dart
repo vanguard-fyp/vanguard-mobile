@@ -137,7 +137,7 @@ class _SafetyTipsCarouselState extends State<SafetyTipsCarousel> {
   void _open(HazardGuide guide) {
     HapticFeedback.selectionClick();
     context.push(
-      '/guide-detail',
+      Uri(path: '/guide-detail', queryParameters: {'type': guide.label.toLowerCase().replaceAll(' ', '-')}).toString(),
       extra: DisasterGuideArgs(
         icon: guide.icon,
         label: guide.label,

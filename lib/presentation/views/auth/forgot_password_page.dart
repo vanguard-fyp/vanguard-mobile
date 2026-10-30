@@ -5,9 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/paint/wave_painter.dart';
 
-/// Sends a Supabase password-reset email. On success shows an inline
-/// confirmation card so the user knows to check their inbox — no snackbar
-/// needed (they stay on this page and read the instruction).
+/// Show inline confirmation after Supabase accepts the password-reset email request.
 class ForgotPasswordPage extends StatefulWidget {
   const ForgotPasswordPage({super.key});
 
@@ -78,7 +76,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
     return Scaffold(
       body: Stack(
         children: [
-          // Decorative wave (matches login page shell)
+          // Decorative wave
           AnimatedBuilder(
             animation: _waveController,
             builder: (_, child) => Positioned(
@@ -281,7 +279,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
   }
 }
 
-// ─── Success card shown after the reset email is dispatched ──────────────────
 
 class _SuccessCard extends StatelessWidget {
   const _SuccessCard({required this.email});
