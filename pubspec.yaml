@@ -92,12 +92,15 @@ dependencies:
   flutter_edge_ai_sqlite: ^2.1.1
   path: ^1.9.1
   connectivity_plus: ^7.3.1
+  flutter_blue_plus: ^2.3.14
+  crypto: ^3.0.8
 
 dev_dependencies:
   integration_test:
     sdk: flutter
   flutter_test:
     sdk: flutter
+  geolocator_platform_interface: ^4.4.1
   
 dependency_overrides:
   google_sign_in_android: 7.2.7

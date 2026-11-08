@@ -4,6 +4,8 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Vanguard uses Bluetooth to hear nearby flood sensors and raise the alarm, even with no internet.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Vanguard needs microphone access so you can record a short emergency voice message.</string>
 	<key>CFBundleDevelopmentRegion</key>

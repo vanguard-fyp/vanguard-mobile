@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/inputs/custom_input_field.dart';
 import 'package:vanguard_mobile/presentation/widgets/utils/snackbar_utility.dart';
@@ -49,8 +50,9 @@ class _EditPasswordState extends State<EditPassword> {
     setState(() => _isLoading = true);
 
     try {
-      await context.read<AuthCubit>().resetPassword(
-        _newPasswordController.text,
+      await context.read<AuthCubit>().changePassword(
+        currentPassword: _currentPasswordController.text,
+        newPassword: _newPasswordController.text,
       );
 
       if (mounted) {
@@ -67,7 +69,9 @@ class _EditPasswordState extends State<EditPassword> {
       if (mounted) {
         showCustomSnackbar(
           context,
-          "Failed to update password: $e",
+          e is AuthException
+              ? e.message
+              : 'Failed to update password. Please try again.',
           isError: true,
         );
       }
@@ -101,7 +105,7 @@ class _EditPasswordState extends State<EditPassword> {
                 title: 'Update your password',
                 subtitle:
                     'Enter your current password, then choose a new one '
-                    'with at least 6 characters.',
+                    'with at least 8 characters.',
               ),
 
               const SizedBox(height: 28),
@@ -124,8 +128,8 @@ class _EditPasswordState extends State<EditPassword> {
                 obscureText: true,
                 prefixIcon: Icons.lock,
                 fillColor: theme.surface,
-                validator: (val) => val == null || val.length < 6
-                    ? "Minimum 6 characters"
+                validator: (val) => val == null || val.length < 8
+                    ? "Use at least 8 characters"
                     : null,
               ),
 

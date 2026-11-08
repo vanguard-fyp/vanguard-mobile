@@ -43,6 +43,11 @@ import 'package:vanguard_mobile/data/service/incidents/insight_service.dart';
 import 'package:vanguard_mobile/data/service/edge_ai/edge_ai_service.dart';
 import 'package:vanguard_mobile/data/service/edge_ai/guide_knowledge_service.dart';
 import 'package:vanguard_mobile/data/service/map/offline_tile_cache.dart';
+import 'package:vanguard_mobile/data/service/iot/ble_alert_scanner.dart';
+import 'package:vanguard_mobile/data/service/iot/flood_alarm_notifier.dart';
+import 'package:vanguard_mobile/data/service/iot/sos_relay_service.dart';
+import 'package:vanguard_mobile/domain/iot/flood_sensor_cubit.dart';
+import 'package:vanguard_mobile/domain/iot/sos_relay_cubit.dart';
 import 'package:vanguard_mobile/domain/edge_ai/edge_ai_cubit.dart';
 
 import 'package:vanguard_mobile/core/config/app_config.dart';
@@ -90,6 +95,12 @@ void main() async {
 
   final authCubit = AuthCubit(dataMode);
   final router = createRouter(authCubit);
+  final floodSensorCubit = FloodSensorCubit(
+    BleAlertScanner(),
+    FloodAlarmNotifier(),
+    prefs,
+  )..restore();
+  final sosRelayCubit = SosRelayCubit(SosRelayService(), floodSensorCubit);
   FirebaseMessagingService().onOpen = (data) {
     WidgetsBinding.instance
       ..addPostFrameCallback((_) => openPushTarget(router, data))
@@ -100,6 +111,8 @@ void main() async {
       preferences: prefs,
       dataMode: dataMode,
       authCubit: authCubit,
+      floodSensorCubit: floodSensorCubit,
+      sosRelayCubit: sosRelayCubit,
       router: router,
     ),
   );
@@ -128,12 +141,16 @@ class MyApp extends StatelessWidget {
     required this.preferences,
     required this.dataMode,
     required this.authCubit,
+    required this.floodSensorCubit,
+    required this.sosRelayCubit,
     required this.router,
   });
 
   final SharedPreferences preferences;
   final AppDataMode dataMode;
   final AuthCubit authCubit;
+  final FloodSensorCubit floodSensorCubit;
+  final SosRelayCubit sosRelayCubit;
   final GoRouter router;
 
   // This widget is the root of your application.
@@ -148,6 +165,8 @@ class MyApp extends StatelessWidget {
           BlocProvider(create: (_) => ThemeCubit(preferences)),
           BlocProvider(create: (_) => HomeCubit()),
           BlocProvider.value(value: authCubit),
+          BlocProvider.value(value: floodSensorCubit),
+          BlocProvider.value(value: sosRelayCubit),
           BlocProvider(
             create: (_) =>
                 EmergencyContactsCubit(EmergencyContactService())

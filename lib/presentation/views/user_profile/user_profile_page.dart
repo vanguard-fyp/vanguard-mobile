@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
+import 'package:vanguard_mobile/domain/iot/flood_sensor_cubit.dart';
 import 'package:vanguard_mobile/domain/location/location_cubit.dart';
 import 'package:vanguard_mobile/domain/theme/theme_cubit.dart';
 import 'package:vanguard_mobile/presentation/widgets/qr/profile_qr.dart';
@@ -336,6 +337,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   onChanged: _handleNotificationToggle,
                 ),
               ),
+              const _FloodSensorRow(),
               _Row(
                 icon: Icons.place_rounded,
                 title: _placeName != null && _placeName!.isNotEmpty
@@ -726,6 +728,50 @@ class _Row extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Turns on hearing nearby flood sensors; the readings themselves are on Home.
+class _FloodSensorRow extends StatelessWidget {
+  const _FloodSensorRow();
+
+  static String _subtitle(FloodSensorPhase phase) => switch (phase) {
+    FloodSensorPhase.off => 'Flood alarm with no internet',
+    FloodSensorPhase.starting => 'Starting...',
+    FloodSensorPhase.listening => 'Listening while the app is open',
+    FloodSensorPhase.bluetoothOff => 'Turn on Bluetooth to hear sensors',
+    FloodSensorPhase.permissionDenied => 'Tap to allow Nearby devices',
+    FloodSensorPhase.unsupported => 'This phone has no Bluetooth LE',
+    FloodSensorPhase.failed => 'Could not start. Try again.',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<FloodSensorCubit, FloodSensorState>(
+      builder: (context, state) {
+        final cubit = context.read<FloodSensorCubit>();
+        final on = switch (state.phase) {
+          FloodSensorPhase.starting ||
+          FloodSensorPhase.listening ||
+          FloodSensorPhase.bluetoothOff => true,
+          _ => false,
+        };
+        return _Row(
+          icon: Icons.sensors_rounded,
+          title: 'Flood sensors',
+          subtitle: _subtitle(state.phase),
+          onTap: state.phase == FloodSensorPhase.permissionDenied
+              ? openAppSettings
+              : null,
+          trailing: Switch(
+            value: on,
+            onChanged: state.phase == FloodSensorPhase.unsupported
+                ? null
+                : (value) => value ? cubit.enable() : cubit.disable(),
+          ),
+        );
+      },
     );
   }
 }

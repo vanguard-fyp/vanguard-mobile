@@ -8,7 +8,7 @@ import 'package:vanguard_mobile/data/model/announcement/announcement.dart';
 import 'package:vanguard_mobile/domain/announcement/announcement_cubit.dart';
 import 'package:vanguard_mobile/core/utils/myr_time.dart';
 
-enum _Filter { all, unread, alerts, advisories }
+enum _Filter { all, unread }
 
 /// [AnnouncementCubit] owns notification state, including read status and undoable deletion.
 class NotificationsPage extends StatefulWidget {
@@ -43,8 +43,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
     return switch (_filter) {
       _Filter.all => items,
       _Filter.unread => items.where((a) => !state.isRead(a)).toList(),
-      _Filter.alerts => items.where(_urgent).toList(),
-      _Filter.advisories => items.where((a) => !_urgent(a)).toList(),
     };
   }
 
@@ -190,8 +188,6 @@ class _FilterChips extends StatelessWidget {
     final labels = {
       _Filter.all: 'All',
       _Filter.unread: unread > 0 ? 'Unread ($unread)' : 'Unread',
-      _Filter.alerts: 'Alerts',
-      _Filter.advisories: 'Advisories',
     };
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -464,19 +460,32 @@ class _NotificationRowState extends State<_NotificationRow> {
                       ),
                     ],
                   ),
-                  if (a.category.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      a.isAdvisory
-                          ? '${a.category} · AI advisory, not an official order'
-                          : a.category,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: widget.urgent
-                            ? AppColors.criticalBrick
-                            : palette.inkSoft,
-                      ),
+                  if (a.isAdvisory || a.category.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        if (a.isAdvisory) ...[
+                          const _AiBadge(),
+                          const SizedBox(width: 6),
+                        ],
+                        Expanded(
+                          child: Text(
+                            [
+                              if (a.category.isNotEmpty) a.category,
+                              if (a.isAdvisory) 'Not an official order',
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: widget.urgent
+                                  ? AppColors.criticalBrick
+                                  : palette.inkSoft,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                   const SizedBox(height: 4),
@@ -506,6 +515,43 @@ class _NotificationRowState extends State<_NotificationRow> {
   }
 }
 
+/// Marks a notification written by the AI early-warning model.
+class _AiBadge extends StatelessWidget {
+  const _AiBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    return Semantics(
+      label: 'From AI',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+        decoration: BoxDecoration(
+          color: palette.disc,
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: ExcludeSemantics(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.auto_awesome, size: 10, color: palette.discIcon),
+              const SizedBox(width: 3),
+              Text(
+                'AI',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: palette.discIcon,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Empty extends StatelessWidget {
   const _Empty({this.error, this.filtered = false});
 
@@ -523,7 +569,7 @@ class _Empty extends StatelessWidget {
     final body = error != null
         ? 'Pull down to try again.'
         : filtered
-        ? 'No notifications match this filter.'
+        ? 'You have no unread notifications.'
         : 'Alerts and advisories for your area will appear here.';
     return Padding(
       padding: const EdgeInsets.fromLTRB(32, 80, 32, 32),

@@ -5,6 +5,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:uuid/uuid.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +17,7 @@ import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/domain/emergency_contact/emergency_contacts_cubit.dart';
 import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
+import 'package:vanguard_mobile/domain/iot/sos_relay_cubit.dart';
 import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/app_tints.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
@@ -60,6 +62,12 @@ class _PanicOverlayState extends State<PanicOverlay> {
   String? _placeName;
 
   _Step _respondersStep = _Step.pending;
+
+  /// Retries reuse this, so they never file a second SOS.
+  final String _requestId = const Uuid().v4();
+
+  /// A flood sensor has the SOS, but nothing has confirmed officers do.
+  bool _heldBySensor = false;
   String? _reference;
   String _requestStatus = 'Pending';
 
@@ -149,23 +157,28 @@ class _PanicOverlayState extends State<PanicOverlay> {
       setState(() => _respondersStep = _Step.failed);
       return;
     }
-    setState(() => _respondersStep = _Step.working);
+    setState(() {
+      _respondersStep = _Step.working;
+      _heldBySensor = false;
+    });
+    final payload = <String, dynamic>{
+      'request_type': 'Rescue',
+      'description':
+          'SOS from the Vanguard app: this person pressed the emergency '
+          'button and needs help now.',
+      'location':
+          _placeName ??
+          '${position.latitude.toStringAsFixed(5)}, '
+              '${position.longitude.toStringAsFixed(5)}',
+      'lat': position.latitude,
+      'lng': position.longitude,
+      'people_affected': 1,
+      'media_urls': const <String>[],
+      'reporter_contact': _reporterContact(),
+      'client_request_id': _requestId,
+    };
     try {
-      final receipt = await _service.createAssistanceRequest({
-        'request_type': 'Rescue',
-        'description':
-            'SOS from the Vanguard app: this person pressed the emergency '
-            'button and needs help now.',
-        'location':
-            _placeName ??
-            '${position.latitude.toStringAsFixed(5)}, '
-                '${position.longitude.toStringAsFixed(5)}',
-        'lat': position.latitude,
-        'lng': position.longitude,
-        'people_affected': 1,
-        'media_urls': const <String>[],
-        'reporter_contact': _reporterContact(),
-      });
+      final receipt = await _service.createAssistanceRequest(payload);
       if (!mounted) return;
       setState(() {
         _reference = receipt.reference;
@@ -173,8 +186,24 @@ class _PanicOverlayState extends State<PanicOverlay> {
       });
       _statusPoll = Timer.periodic(_pollEvery, (_) => _refreshStatus());
     } catch (_) {
-      if (mounted) setState(() => _respondersStep = _Step.failed);
+      if (mounted) await _alertThroughSensor(payload);
     }
+  }
+
+  /// No connection to the backend: a flood sensor nearby may still have one.
+  Future<void> _alertThroughSensor(Map<String, dynamic> payload) async {
+    final relay = context.read<SosRelayCubit>();
+    final stage = await relay.relay(payload);
+    if (!mounted) return;
+    setState(() {
+      if (stage == SosRelayStage.delivered) {
+        _reference = relay.state.reference;
+        _respondersStep = _Step.done;
+      } else {
+        _heldBySensor = stage == SosRelayStage.sentToSensor;
+        _respondersStep = _Step.failed;
+      }
+    });
   }
 
   /// Retry from the status card: re-locate if needed, then send again.
@@ -215,7 +244,9 @@ class _PanicOverlayState extends State<PanicOverlay> {
     if (position != null) {
       buffer
         ..writeln()
-        ..writeln('📍 My location${_placeName == null ? '' : ' ($_placeName)'}:')
+        ..writeln(
+          '📍 My location${_placeName == null ? '' : ' ($_placeName)'}:',
+        )
         ..writeln(
           'https://maps.google.com/?q=${position.latitude},${position.longitude}',
         );
@@ -401,6 +432,7 @@ class _PanicOverlayState extends State<PanicOverlay> {
                         locationStep: _locationStep,
                         placeName: _placeName,
                         respondersStep: _respondersStep,
+                        heldBySensor: _heldBySensor,
                         reference: _reference,
                         requestStatus: _requestStatus,
                         contactsStep: _contactsStep,
@@ -684,6 +716,7 @@ class _ProgressCard extends StatelessWidget {
     required this.locationStep,
     required this.placeName,
     required this.respondersStep,
+    required this.heldBySensor,
     required this.reference,
     required this.requestStatus,
     required this.contactsStep,
@@ -698,6 +731,7 @@ class _ProgressCard extends StatelessWidget {
   final _Step locationStep;
   final String? placeName;
   final _Step respondersStep;
+  final bool heldBySensor;
   final String? reference;
   final String requestStatus;
   final _Step contactsStep;
@@ -708,10 +742,8 @@ class _ProgressCard extends StatelessWidget {
   final VoidCallback onShareElsewhere;
 
   (String, String) get _headline => switch (respondersStep) {
-    _Step.pending || _Step.working => (
-      'Sending your SOS…',
-      'Stay where you are if it is safe.',
-    ),
+    _Step.pending ||
+    _Step.working => ('Sending your SOS…', 'Stay where you are if it is safe.'),
     _Step.failed => (
       'Responders not reached',
       'Call 999 now, then try again below.',
@@ -721,7 +753,10 @@ class _ProgressCard extends StatelessWidget {
         'Your SOS has been seen',
         'The response team is arranging help.',
       ),
-      'Dispatched' => ('Help is on the way', 'Stay where you are if it is safe.'),
+      'Dispatched' => (
+        'Help is on the way',
+        'Stay where you are if it is safe.',
+      ),
       'Resolved' => ('Marked resolved', 'The response team closed your SOS.'),
       'Cancelled' => ('SOS cancelled', 'Your request is no longer active.'),
       _ => ('SOS sent', 'Waiting for a responder to pick it up.'),
@@ -766,9 +801,8 @@ class _ProgressCard extends StatelessWidget {
             step: locationStep,
             big: big,
             text: switch (locationStep) {
-              _Step.done => placeName == null
-                  ? 'Location found'
-                  : 'Location · $placeName',
+              _Step.done =>
+                placeName == null ? 'Location found' : 'Location · $placeName',
               _Step.failed => 'Location unavailable',
               _ => 'Finding your location…',
             },
@@ -779,7 +813,9 @@ class _ProgressCard extends StatelessWidget {
             text: switch (respondersStep) {
               _Step.done => 'Response team alerted · $reference',
               _Step.failed =>
-                locationStep == _Step.failed
+                heldBySensor
+                    ? 'Sent to a flood sensor, not yet confirmed by officers'
+                    : locationStep == _Step.failed
                     ? 'Needs your location to alert responders'
                     : 'Could not reach the response team',
               _ => 'Alerting the response team…',

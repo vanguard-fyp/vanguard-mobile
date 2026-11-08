@@ -236,7 +236,7 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
                     keyboardType: TextInputType.phone,
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
-                        return null;
+                        return 'Please enter your phone number';
                       }
 
                       final cleaned = value.replaceAll(RegExp(r'[()\s\-]'), '');

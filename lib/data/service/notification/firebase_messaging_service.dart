@@ -28,6 +28,8 @@ class FirebaseMessagingService {
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
 
+  bool _localNotificationsReady = false;
+
   String? _fcmToken;
   String? get fcmToken => _fcmToken;
 
@@ -72,7 +74,7 @@ class FirebaseMessagingService {
         );
 
         // Initialize local notifications
-        await _initializeLocalNotifications();
+        await ensureLocalNotifications();
 
         // Get FCM token
         _fcmToken = await _firebaseMessaging.getToken();
@@ -115,6 +117,14 @@ class FirebaseMessagingService {
         }
       } else {}
     } catch (e) {}
+  }
+
+  /// Sets up local notifications once. Alerts that don't depend on Firebase,
+  /// like the flood sensor alarm, call this too.
+  Future<void> ensureLocalNotifications() async {
+    if (_localNotificationsReady) return;
+    await _initializeLocalNotifications();
+    _localNotificationsReady = true;
   }
 
   /// Initialize local notifications for foreground display

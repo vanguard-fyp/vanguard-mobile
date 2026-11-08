@@ -2,17 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:geocoding/geocoding.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
+import 'package:vanguard_mobile/data/service/location/location_service.dart';
 import 'package:vanguard_mobile/data/service/map/nominatim_search_service.dart';
 import 'package:vanguard_mobile/data/service/notification/media_upload_service.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/emergency_request_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/pending_reports_cubit.dart';
+import 'package:vanguard_mobile/domain/iot/sos_relay_cubit.dart';
 
 /// Modal bottom sheet for citizens to submit an EMERGENCY ASSISTANCE request
 /// (Rescue / Medical) — distinct from reporting a disaster incident. Writes to
@@ -49,6 +49,7 @@ class EmergencyRequestSheet extends StatefulWidget {
   static Future<void> show(BuildContext context) async {
     final authCubit = context.read<AuthCubit>();
     final pending = context.read<PendingReportsCubit>();
+    final sosRelay = context.read<SosRelayCubit>();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -62,6 +63,7 @@ class EmergencyRequestSheet extends StatefulWidget {
               IncidentService(),
               MediaUploadService(),
               onQueued: pending.refresh,
+              onSavedOffline: sosRelay.relay,
             ),
           ),
         ],
@@ -147,46 +149,26 @@ class _EmergencyRequestSheetState extends State<EmergencyRequestSheet> {
   Future<void> _useMyLocation() async {
     setState(() => _fetchingLocation = true);
     final cubit = context.read<EmergencyRequestCubit>();
+    final location = LocationService();
     try {
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 5),
-        ),
-      );
+      final pos = await location.locateForSos();
       if (!mounted) return;
-      String name = 'Current Location';
-      try {
-        final marks = await Geocoding().placemarkFromCoordinates(
-          pos.latitude,
-          pos.longitude,
-        );
-        if (marks.isNotEmpty) {
-          final p = marks.first;
-          final parts = <String>[
-            if ((p.subLocality ?? '').isNotEmpty) p.subLocality!,
-            if ((p.locality ?? '').isNotEmpty) p.locality!,
-            if ((p.administrativeArea ?? '').isNotEmpty) p.administrativeArea!,
-          ];
-          if (parts.isNotEmpty) name = parts.toSet().join(', ');
-        }
-      } catch (_) {}
-      if (!mounted) return;
-      _locationController.text = name;
-      cubit.setLocation(lat: pos.latitude, lng: pos.longitude, name: name);
-    } catch (_) {
-      if (mounted) {
-        _locationController.clear();
-        cubit.clearLocation('');
+      // Never substitute a default place: responders would go to the wrong location.
+      if (pos == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              "Couldn't get your GPS location. Type your location and pick it "
-              'from the suggestions, or call 999.',
+              "Couldn't get your GPS location. Turn on Location and move near a "
+              'window or outdoors, then try again. Call 999 if you are in danger.',
             ),
           ),
         );
+        return;
       }
+      final name = await location.placeNameFor(pos);
+      if (!mounted) return;
+      _locationController.text = name;
+      cubit.setLocation(lat: pos.latitude, lng: pos.longitude, name: name);
     } finally {
       if (mounted) setState(() => _fetchingLocation = false);
     }
@@ -220,13 +202,43 @@ class _EmergencyRequestSheetState extends State<EmergencyRequestSheet> {
     if (file != null) cubit.addMedia(file);
   }
 
+  /// A typed place with no coordinates can't be picked from suggestions when
+  /// offline, so the phone's own position goes with the typed name.
+  Future<void> _addPhonePosition() async {
+    final cubit = context.read<EmergencyRequestCubit>();
+    setState(() => _fetchingLocation = true);
+    final location = LocationService();
+    try {
+      final pos = await location.locateForSos();
+      if (pos == null || !mounted) return;
+      final typed = _locationController.text.trim();
+      final name = typed.isNotEmpty ? typed : await location.placeNameFor(pos);
+      if (!mounted) return;
+      if (typed.isEmpty) _locationController.text = name;
+      cubit.setLocation(lat: pos.latitude, lng: pos.longitude, name: name);
+    } finally {
+      if (mounted) setState(() => _fetchingLocation = false);
+    }
+  }
+
   Future<void> _submit() async {
     setState(() => _submitAttempted = true);
     final cubit = context.read<EmergencyRequestCubit>();
+    if (cubit.state.description.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Describe what help you need.')),
+      );
+      return;
+    }
+    if (!cubit.state.isValid) await _addPhonePosition();
+    if (!mounted) return;
     if (!cubit.state.isValid) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Describe what help you need and set your location.'),
+          content: Text(
+            "Couldn't get your GPS location. Turn on Location and move near a "
+              'window or outdoors, then try again. Call 999 if you are in danger.',
+          ),
         ),
       );
       return;
@@ -661,7 +673,7 @@ class _EmergencyRequestSheetState extends State<EmergencyRequestSheet> {
     EmergencyRequestState state,
     HomePalette palette,
   ) {
-    final busy = state.isUploading || state.isSubmitting;
+    final busy = state.isUploading || state.isSubmitting || _fetchingLocation;
     return SafeArea(
       top: false,
       child: Padding(

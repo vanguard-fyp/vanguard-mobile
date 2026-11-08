@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:vanguard_mobile/core/config/app_config.dart';
 import 'package:vanguard_mobile/data/model/user/app_user.dart';
 import 'package:vanguard_mobile/data/service/auth/mfa_exception.dart';
 
@@ -221,6 +222,56 @@ class AuthService {
   }
 
   Future<void> updatePassword(String newPassword) async {
+    await _supabase.auth.updateUser(UserAttributes(password: newPassword));
+  }
+
+  /// Changes the password of the signed-in user after confirming the current
+  /// password.
+  ///
+  /// The current password is checked on a separate, throw-away client so the
+  /// signed-in session (including an MFA-verified session) is left untouched.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final user = _supabase.auth.currentUser;
+    final email = user?.email;
+    if (user == null || email == null || email.isEmpty) {
+      throw const AuthException(
+        'Your session has expired. Please sign in again.',
+      );
+    }
+
+    final hasPassword = (user.identities ?? const <UserIdentity>[])
+        .any((identity) => identity.provider == 'email');
+    if (!hasPassword) {
+      throw const AuthException(
+        'This account signs in with Google, so it has no password to change.',
+      );
+    }
+
+    final verifier = SupabaseClient(
+      AppConfig.supabaseUrl,
+      AppConfig.supabaseAnonKey,
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+    try {
+      await verifier.auth.signInWithPassword(
+        email: email,
+        password: currentPassword,
+      );
+    } on AuthException catch (e) {
+      if (e.code == 'invalid_credentials' || e.statusCode == '400') {
+        throw const AuthException('Current password is incorrect.');
+      }
+      rethrow;
+    } finally {
+      try {
+        await verifier.auth.signOut(scope: SignOutScope.local);
+      } catch (_) {}
+      await verifier.dispose();
+    }
+
     await _supabase.auth.updateUser(UserAttributes(password: newPassword));
   }
 

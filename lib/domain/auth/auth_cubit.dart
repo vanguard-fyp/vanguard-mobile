@@ -125,6 +125,19 @@ class AuthCubit extends Cubit<AuthState> {
     if (_mode == AppDataMode.api) await _apiService.updatePassword(password);
   }
 
+  /// Changes the password after the current password has been confirmed.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    if (_mode == AppDataMode.api) {
+      await _apiService.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+    }
+  }
+
   void setMfaFactor(String? factorId) {
     emit(
       state.copyWith(needsMfaFactorId: factorId, clearMfa: factorId == null),

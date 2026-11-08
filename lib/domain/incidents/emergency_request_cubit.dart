@@ -1,6 +1,7 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:vanguard_mobile/core/utils/myr_time.dart';
 import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
@@ -108,9 +109,11 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
     this._incidentService,
     this._mediaService, {
     void Function()? onQueued,
+    void Function(Map<String, dynamic> payload)? onSavedOffline,
     PendingReportStore? store,
     Connectivity? connectivity,
   }) : _onQueued = onQueued,
+       _onSavedOffline = onSavedOffline,
        _store = store ?? PendingReportStore(),
        _connectivity = connectivity ?? Connectivity(),
        super(const EmergencyRequestState());
@@ -120,10 +123,16 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
 
   /// Tells the app-wide [PendingReportsCubit] a request was queued.
   final void Function()? _onQueued;
+
+  /// Hands a request saved offline to any other route that can still deliver it.
+  final void Function(Map<String, dynamic> payload)? _onSavedOffline;
   final PendingReportStore _store;
   final Connectivity _connectivity;
 
   static const _maxAttachments = 5;
+
+  /// However many routes deliver this request, the backend files one SOS.
+  String _requestId = const Uuid().v4();
 
   void setRequestType(String type) =>
       emit(state.copyWith(requestType: type, isDirty: true));
@@ -241,6 +250,7 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
     'lng': state.lng!,
     'people_affected': state.peopleAffected,
     'reporter_contact': reporterContact,
+    'client_request_id': _requestId,
   };
 
   /// Saves the request (and copies of its media) on the phone; the app-wide
@@ -248,17 +258,16 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
   Future<void> _queue(Map<String, dynamic> payload) async {
     emit(state.copyWith(isUploading: false, isSubmitting: true));
     try {
+      // When help was asked for, not when it finally goes out (MYR).
+      final saved = {...payload, 'requested_at': myrIso(DateTime.now())};
       await _store.add(
-        {
-          ...payload,
-          // When help was asked for, not when it finally goes out (MYR).
-          'requested_at': myrIso(DateTime.now()),
-        },
+        saved,
         state.mediaFiles,
         kind: PendingReport.kindAssistance,
       );
       emit(state.copyWith(isSubmitting: false, queued: true, isDirty: false));
       _onQueued?.call();
+      _onSavedOffline?.call(saved);
     } catch (e) {
       emit(
         state.copyWith(
@@ -279,5 +288,8 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
     }
   }
 
-  void reset() => emit(const EmergencyRequestState());
+  void reset() {
+    _requestId = const Uuid().v4();
+    emit(const EmergencyRequestState());
+  }
 }

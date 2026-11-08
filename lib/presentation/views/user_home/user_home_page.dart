@@ -7,6 +7,7 @@ import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
 import 'package:vanguard_mobile/domain/location/location_cubit.dart';
 import 'package:vanguard_mobile/domain/weather/weather_cubit.dart';
 import 'package:vanguard_mobile/presentation/layout/user_home/panic_overlay.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/flood_sensor_card.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/home_greeting_header.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/home_header_scene.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
@@ -15,6 +16,7 @@ import 'package:vanguard_mobile/presentation/widgets/home/quick_actions_row.dart
 import 'package:vanguard_mobile/presentation/widgets/home/safety_tips_carousel.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/sos_action_sheet.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/sos_hero_card.dart';
+import 'package:vanguard_mobile/presentation/widgets/home/sos_relay_status_card.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/trending_incidents_section.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -101,6 +103,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ],
                 ),
+                const SosRelayStatusCard(
+                  padding: EdgeInsets.fromLTRB(
+                    _pagePadding,
+                    16,
+                    _pagePadding,
+                    0,
+                  ),
+                ),
                 ProximityWarningBanner(position: _userPosition),
                 const SizedBox(height: 16),
                 const Padding(
@@ -108,6 +118,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: QuickActionsRow(),
                 ),
                 const SizedBox(height: 16),
+                const FloodSensorCard(pagePadding: _pagePadding),
                 const SafetyTipsCarousel(pagePadding: _pagePadding),
                 const SizedBox(height: 24),
                 TrendingIncidentsSection(
