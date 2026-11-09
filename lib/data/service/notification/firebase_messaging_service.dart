@@ -276,11 +276,12 @@ class FirebaseMessagingService {
       // Platform not available (e.g. web) — default to android.
     }
 
-    String? userId;
+    // The backend links the device to whoever this token proves the caller is.
+    String? accessToken;
     try {
-      userId = Supabase.instance.client.auth.currentUser?.id;
+      accessToken = Supabase.instance.client.auth.currentSession?.accessToken;
     } catch (_) {
-      userId = null;
+      accessToken = null;
     }
 
     // Without a position the backend keeps the device's last known area.
@@ -290,14 +291,14 @@ class FirebaseMessagingService {
       await http
           .post(
             Uri.parse('$base/notifications/register-device'),
-            headers: const {
+            headers: {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
+              if (accessToken != null) 'Authorization': 'Bearer $accessToken',
             },
             body: jsonEncode({
               'token': token,
               'platform': platform,
-              'user_id': ?userId,
               'lat': ?position?.latitude,
               'lng': ?position?.longitude,
             }),
