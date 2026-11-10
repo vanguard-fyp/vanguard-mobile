@@ -9,6 +9,9 @@ import 'package:vanguard_mobile/domain/profile_management/edit_profile_state.dar
 import 'package:vanguard_mobile/presentation/widgets/cards/info_card.dart';
 import 'package:vanguard_mobile/presentation/widgets/inputs/profile_text_field.dart';
 import 'package:vanguard_mobile/core/utils/myr_time.dart';
+import 'package:vanguard_mobile/core/utils/phone_formatter.dart';
+import 'package:vanguard_mobile/presentation/widgets/auth/register_step_identity.dart'
+    show registerNamePattern;
 
 class EditProfilePage extends StatelessWidget {
   const EditProfilePage({super.key});
@@ -36,6 +39,7 @@ class _EditProfileBody extends StatefulWidget {
 }
 
 class _EditProfileBodyState extends State<_EditProfileBody> {
+  final _formKey = GlobalKey<FormState>();
   late TextEditingController _nameController;
   late TextEditingController _emailController;
   late TextEditingController _phoneController;
@@ -45,13 +49,27 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
     super.initState();
     final user = context.read<EditProfileCubit>().state.user;
 
-    _nameController = TextEditingController(
-      text: (user?.displayName?.trim().isEmpty ?? true)
-          ? user?.email.split('@').first
-          : user?.displayName ?? '',
-    );
+    // A missing name stays empty (not the email prefix) so the required check
+    // asks the user to fill it in rather than silently saving a placeholder.
+    _nameController = TextEditingController(text: user?.displayName?.trim() ?? '');
     _emailController = TextEditingController(text: user?.email ?? '');
-    _phoneController = TextEditingController(text: user?.phone ?? '');
+    // Show a stored number (e.g. +60123456789) in the same style as typing.
+    _phoneController = TextEditingController(
+      text: formatMalaysianPhone(user?.phone ?? ''),
+    );
+  }
+
+  /// Name and phone are required and checked (same rules as the web and
+  /// registration) before anything is sent.
+  void _save(EditProfileCubit cubit) {
+    FocusScope.of(context).unfocus();
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Check your name and phone number.')),
+      );
+      return;
+    }
+    cubit.saveProfile();
   }
 
   @override
@@ -195,20 +213,29 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
               const SizedBox(height: 24),
 
               // FORM
-              InfoCard(
+              Form(
+                key: _formKey,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                child: InfoCard(
                 title: 'Personal details',
                 children: [
                   ProfileTextField(
                     controller: _nameController,
                     label: 'Full Name',
+                    isRequired: true,
                     icon: Icons.person_outline,
+                    hintText: 'e.g. Ahmad Firdaus bin Mansor',
+                    textCapitalization: TextCapitalization.words,
                     validator: (value) {
-                      if (value?.trim().isEmpty ?? true) {
-                        return 'Please enter your name';
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Full name is required';
+                      }
+                      if (!registerNamePattern.hasMatch(value.trim())) {
+                        return 'Use letters only';
                       }
                       return null;
                     },
-                    onChanged: cubit.updateName,
+                    onChanged: (v) => cubit.updateName(v.trim()),
                   ),
                   const SizedBox(height: 16),
                   ProfileTextField(
@@ -232,28 +259,24 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
                   ProfileTextField(
                     controller: _phoneController,
                     label: 'Phone Number',
+                    isRequired: true,
                     icon: Icons.phone_outlined,
                     keyboardType: TextInputType.phone,
+                    hintText: '+60-12-345 6789',
+                    inputFormatters: [MalaysianPhoneFormatter()],
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
-                        return 'Please enter your phone number';
+                        return 'Phone number is required';
                       }
-
-                      final cleaned = value.replaceAll(RegExp(r'[()\s\-]'), '');
-
-                      final phoneRegex = RegExp(
-                        r'^(?:\+?6?0)(?:1[0-46-9]\d{7,8}|1[1]\d{8,9}|[2-9]\d{7,8})$',
-                      );
-
-                      if (!phoneRegex.hasMatch(cleaned)) {
-                        return 'Please enter a valid phone number';
+                      if (!isValidMalaysianPhone(value)) {
+                        return 'Enter a valid Malaysian number';
                       }
-
                       return null;
                     },
                     onChanged: cubit.updatePhone,
                   ),
                 ],
+                ),
               ),
 
               const SizedBox(height: 32),
@@ -263,7 +286,7 @@ class _EditProfileBodyState extends State<_EditProfileBody> {
                 width: double.infinity,
                 height: 52,
                 child: FilledButton.icon(
-                  onPressed: state.hasUnsavedChanges ? cubit.saveProfile : null,
+                  onPressed: state.hasUnsavedChanges ? () => _save(cubit) : null,
                   icon: const Icon(Icons.save_outlined),
                   label: Text(
                     state.hasUnsavedChanges ? 'Save changes' : 'No changes yet',

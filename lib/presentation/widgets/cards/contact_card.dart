@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
+import 'package:vanguard_mobile/core/utils/phone_formatter.dart';
 import 'package:vanguard_mobile/data/model/emergency_contact/emergency_contact.dart';
 import 'package:vanguard_mobile/domain/emergency_contact/emergency_contacts_cubit.dart';
 import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
@@ -27,7 +28,7 @@ class ContactCard extends StatelessWidget {
     final radius = BorderRadius.circular(20);
 
     return Semantics(
-      label: 'Contact ${c.name}, ${c.relationship}, ${c.phoneNumber}',
+      label: 'Contact ${c.name}, ${c.relationship}, ${displayPhone(c.phoneNumber)}',
       button: true,
       child: Padding(
         padding: EdgeInsets.only(bottom: elderMode ? 14 : 10),
@@ -141,7 +142,7 @@ class ContactCard extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
-                                    c.phoneNumber,
+                                    displayPhone(c.phoneNumber),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -256,7 +257,7 @@ class ContactCard extends StatelessWidget {
               action(
                 ctx,
                 Icons.call_rounded,
-                'Call ${c.phoneNumber}',
+                'Call ${displayPhone(c.phoneNumber)}',
                 onTap: () => launchUrl(
                   Uri(
                     scheme: 'tel',

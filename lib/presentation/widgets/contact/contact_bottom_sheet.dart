@@ -36,6 +36,16 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
   // via the register flow and via this sheet are consistent.
   String relationship = 'Emergency Contact';
   bool _isValid = false;
+  bool _phoneTouched = false;
+
+  /// Same rule and wording as registration, the profile page and the web.
+  String? get _phoneError {
+    if (!_phoneTouched) return null;
+    final v = phoneController.text.trim();
+    if (v.isEmpty) return 'Phone number is required';
+    if (!isValidMalaysianPhone(v)) return 'Enter a valid Malaysian number';
+    return null;
+  }
 
   final _nameFocusNode = FocusNode();
   final _phoneFocusNode = FocusNode();
@@ -44,9 +54,16 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
   void initState() {
     super.initState();
     nameController = TextEditingController(text: widget.contact?.name ?? '');
+    // Show a stored number (e.g. 0123456789) in the same style as typing.
     phoneController = TextEditingController(
-      text: widget.contact?.phoneNumber ?? '',
+      text: formatMalaysianPhone(widget.contact?.phoneNumber ?? ''),
     );
+    // Show the phone error once the user leaves the field.
+    _phoneFocusNode.addListener(() {
+      if (!_phoneFocusNode.hasFocus && phoneController.text.isNotEmpty) {
+        setState(() => _phoneTouched = true);
+      }
+    });
     relationship = widget.contact?.relationship ?? 'Emergency Contact';
 
     _animationController = AnimationController(
@@ -75,12 +92,17 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
     setState(() {
       _isValid =
           nameController.text.trim().isNotEmpty &&
-          phoneController.text.trim().isNotEmpty;
+          isValidMalaysianPhone(phoneController.text.trim());
+      // A complete, valid number clears the error straight away.
+      if (_isValid) _phoneTouched = false;
     });
   }
 
   void _save() {
-    if (!_isValid) return;
+    if (!_isValid) {
+      setState(() => _phoneTouched = true);
+      return;
+    }
 
     HapticFeedback.mediumImpact();
 
@@ -92,7 +114,7 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
     final contact = EmergencyContact(
       id: widget.contact?.id ?? DateTime.now().toString(),
       name: nameController.text.trim(),
-      phoneNumber: phoneController.text.trim(),
+      phoneNumber: formatMalaysianPhone(phoneController.text.trim()),
       relationship: relationship,
     );
 
@@ -258,7 +280,8 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
           keyboardType: TextInputType.phone,
           inputFormatters: [MalaysianPhoneFormatter()],
           textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _isValid ? _save() : null,
+          errorText: _phoneError,
+          onSubmitted: (_) => _save(),
         ),
         SizedBox(height: elderMode ? 18 : 16),
         _buildRelationshipDropdown(context, elderMode),
@@ -278,6 +301,7 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
     List<TextInputFormatter>? inputFormatters,
     TextInputAction? textInputAction,
     Function(String)? onSubmitted,
+    String? errorText,
   }) {
     return TextField(
       controller: controller,
@@ -290,6 +314,8 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
+        errorText: errorText,
+        errorStyle: TextStyle(fontSize: elderMode ? 14 : 12),
         labelStyle: TextStyle(fontSize: elderMode ? 16 : 14),
         hintStyle: TextStyle(fontSize: elderMode ? 16 : 14),
         prefixIcon: Container(
@@ -338,6 +364,7 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
 
     return DropdownButtonFormField<String>(
       initialValue: relationship,
+      isExpanded: true,
       style: TextStyle(
         fontSize: elderMode ? 18 : 16,
         color: Theme.of(context).colorScheme.onSurface,
@@ -385,7 +412,13 @@ class _AddEditContactSheetState extends State<AddEditContactSheet>
                 color: Theme.of(context).colorScheme.primary,
               ),
               SizedBox(width: elderMode ? 12 : 10),
-              Text(rel['value'] as String),
+              Flexible(
+                child: Text(
+                  rel['value'] as String,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
         );

@@ -3,6 +3,8 @@ import 'package:flutter_tts/flutter_tts.dart';
 class TTSService {
   final FlutterTts _tts = FlutterTts();
   bool _isSpeaking = false;
+  bool _completed = false;
+  int _spokenOffset = 0;
 
   Future<void> init() async {
     await _tts.setLanguage("en-US");
@@ -17,13 +19,23 @@ class TTSService {
     });
 
     _tts.setStartHandler(() => _isSpeaking = true);
-    _tts.setCompletionHandler(() => _isSpeaking = false);
+    _tts.setCompletionHandler(() {
+      _isSpeaking = false;
+      _completed = true;
+    });
     _tts.setCancelHandler(() => _isSpeaking = false);
+    // Where the voice is in the text, so a muted reply can resume from there.
+    _tts.setProgressHandler((_, start, _, _) => _spokenOffset = start);
   }
 
-  Future<void> speak(String text) async {
+  /// Reads [text] aloud. Returns true when it was read to the end, false when
+  /// it was cut off (stop, mute, a new reply) or failed.
+  Future<bool> speak(String text) async {
     await stop();
+    _completed = false;
+    _spokenOffset = 0;
     await _tts.speak(text);
+    return _completed;
   }
 
   Future<void> pause() async => _tts.pause();
@@ -31,8 +43,10 @@ class TTSService {
 
   bool get isSpeaking => _isSpeaking;
 
+  /// Character offset of the word being read when speech last stopped.
+  int get spokenOffset => _spokenOffset;
+
   void dispose() {
     _tts.stop();
   }
 }
-

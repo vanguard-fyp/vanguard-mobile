@@ -31,6 +31,10 @@ import 'package:vanguard_mobile/presentation/widgets/map/evacuation_route_sheet.
 import 'package:vanguard_mobile/presentation/widgets/map/layer_toggle_panel.dart';
 import 'package:vanguard_mobile/presentation/widgets/utils/ai_text.dart';
 import 'package:vanguard_mobile/core/utils/ai_markdown.dart';
+import 'package:vanguard_mobile/core/utils/landmass.dart';
+import 'package:vanguard_mobile/core/utils/route_hazard.dart';
+import 'package:vanguard_mobile/presentation/widgets/map/location_map_actions.dart'
+    show openExternalDirections;
 
 enum NavPhase { none, preview, following }
 
@@ -145,6 +149,13 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   NavPhase _navPhase = NavPhase.none;
   List<RouteResult> _routeCandidates = const [];
   int _selectedRoute = 0;
+
+  /// Hazard zones each candidate passes through (same order as
+  /// [_routeCandidates]); empty lists mean the route is clear.
+  List<List<HazardZone>> _routeHazards = const [];
+
+  /// The affected area the destination itself lies in, if any.
+  HazardZone? _destinationHazard;
   LatLng? _navDestination;
   int _currentStepIndex = 0;
 
@@ -155,6 +166,9 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       (_routeCandidates.isNotEmpty && _selectedRoute < _routeCandidates.length)
       ? _routeCandidates[_selectedRoute]
       : null;
+
+  List<HazardZone> _hazardsFor(int i) =>
+      i < _routeHazards.length ? _routeHazards[i] : const [];
 
   @override
   bool get wantKeepAlive => true;
@@ -333,7 +347,8 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     final focus = _pendingFocus;
     if (focus == null || !_mapReady || !mounted) return;
     _pendingFocus = null;
-    _searchController.text = focus.name;
+    // The search box shows the place; the pin keeps the incident's title.
+    _searchController.text = focus.searchText;
     setState(() {
       _searchMarker = focus.point;
       _searchMarkerName = focus.name;
@@ -671,7 +686,10 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       lines.add(
         Polyline(
           points: _shelterRoute,
-          color: Theme.of(context).colorScheme.primary,
+          // Red when the chosen route runs through a disaster area.
+          color: _hazardsFor(_selectedRoute).isNotEmpty
+              ? Theme.of(context).colorScheme.error
+              : Theme.of(context).colorScheme.primary,
           strokeWidth: 5,
         ),
       );
@@ -837,6 +855,8 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       _navDestination = destination;
       _routeDestName = destName;
       _routeCandidates = [result];
+      _routeHazards = const [];
+      _destinationHazard = null;
       _selectedRoute = 0;
       _shelterRoute = pts;
       _navPhase = NavPhase.preview;
@@ -1229,6 +1249,19 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       _currentPosition!.longitude,
     );
 
+    // No road joins Peninsular Malaysia and Borneo: say so instead of asking
+    // the router (which fails) and drawing a guide line across the sea.
+    if (separatedBySea(origin, destination)) {
+      _showNoRoadRoute(
+        'No road connects ${landmassName(landmassOf(origin))} and '
+        '${landmassName(landmassOf(destination))}, so driving directions '
+        "aren't available. The location is pinned on the map.",
+        destination,
+        offerGoogleMaps: false,
+      );
+      return;
+    }
+
     setState(() {
       _isRouting = true;
       _routeDestName = destinationName ?? 'Destination';
@@ -1245,30 +1278,163 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       if (!mounted) return;
 
       if (results.isNotEmpty && results.first.points.length >= 2) {
+        final allZones = _hazardZones();
+        final zones = avoidableZones(allZones, origin, destination);
+        var candidates = results.where((r) => r.points.length >= 2).toList();
+
+        // The best road goes through a disaster area: ask for detours that
+        // pass beside each zone it crosses, on both sides.
+        final crossedByBest = zonesCrossed(candidates.first.points, zones);
+        if (crossedByBest.isNotEmpty &&
+            candidates.every((r) => zonesCrossed(r.points, zones).isNotEmpty)) {
+          final detours = await Future.wait([
+            for (final z in crossedByBest.take(2))
+              for (final via in detourWaypoints(z, origin, destination))
+                _routing
+                    .routes(origin: origin, destination: destination, via: [via], timeout: _routeTimeout)
+                    .catchError((_) => const <RouteResult>[]),
+          ]);
+          if (!mounted) return;
+          candidates = [
+            ...candidates,
+            for (final d in detours)
+              if (d.isNotEmpty && d.first.points.length >= 2) d.first,
+          ];
+        }
+
+        // Clear routes first (fastest first), then the least-exposed ones.
+        final scored = [
+          for (final r in candidates) (route: r, crossed: zonesCrossed(r.points, zones)),
+        ]..sort((a, b) {
+            final e = exposure(a.crossed).compareTo(exposure(b.crossed));
+            return e != 0 ? e : a.route.durationSeconds.compareTo(b.route.durationSeconds);
+          });
+        final top = scored.take(3).toList();
+
         setState(() {
-          _routeCandidates = results;
+          _routeCandidates = [for (final s in top) s.route];
+          _routeHazards = [for (final s in top) s.crossed];
+          _destinationHazard = allZones.where((z) => z.contains(destination)).firstOrNull;
           _selectedRoute = 0;
-          _shelterRoute = results.first.points;
+          _shelterRoute = top.first.route.points;
           _isRouting = false;
           _navPhase = NavPhase.preview;
         });
-        _fitBoundsForRoute(results.first.points);
+        _fitBoundsForRoute(top.first.route.points);
+        if (top.first.crossed.isNotEmpty) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(
+                  'No road avoids ${top.first.crossed.map((z) => z.name).join(', ')}. '
+                  'Avoid travelling if you can and follow official instructions.',
+                ),
+                duration: const Duration(seconds: 6),
+              ),
+            );
+        }
       } else {
-        _drawStraightGuide(origin, destination);
+        _routeFallback(origin, destination, 'No road route was found');
       }
     } on TimeoutException {
       if (!mounted) return;
-      _drawStraightGuide(origin, destination);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Routing timed out — showing a direct guide line.'),
-          duration: Duration(seconds: 3),
-        ),
-      );
+      _routeFallback(origin, destination, 'Routing timed out');
     } catch (_) {
       if (!mounted) return;
-      _drawStraightGuide(origin, destination);
+      _routeFallback(origin, destination, "Directions couldn't be loaded");
     }
+  }
+
+  /// Buffer kept around a serious incident that has no mapped area.
+  static const double _incidentBufferMeters = 500;
+
+  /// Everything a route should keep out of, whether or not that map layer is
+  /// switched on: mapped affected areas, plus a buffer around Critical / High
+  /// incidents that are still open and not already inside a mapped area.
+  List<HazardZone> _hazardZones() {
+    final state = context.read<MapDataCubit>().state;
+    final zones = <HazardZone>[
+      for (final a in state.affectedAreas)
+        if (a.polygon.length >= 3)
+          HazardZone(
+            id: a.id,
+            name: a.name.isNotEmpty ? a.name : '${a.disasterType} area',
+            severity: a.severity,
+            polygon: [for (final p in a.polygon) LatLng(p.lat, p.lng)],
+          )
+        else if (a.isCircle && a.radiusMeters != null)
+          HazardZone(
+            id: a.id,
+            name: a.name.isNotEmpty ? a.name : '${a.disasterType} area',
+            severity: a.severity,
+            center: LatLng(a.centerLat!, a.centerLng!),
+            radiusMeters: a.radiusMeters,
+          ),
+    ];
+    for (final i in state.activeIncidents) {
+      if (i.lat == null || i.lng == null) continue;
+      final serious = const {'critical', 'high'}.contains(i.severity.toLowerCase());
+      final open = !const {'resolved', 'rejected', 'closed'}.contains(i.status.toLowerCase());
+      final at = LatLng(i.lat!, i.lng!);
+      if (!serious || !open || zones.any((z) => z.contains(at))) continue;
+      zones.add(HazardZone(
+        id: i.id,
+        name: i.title.isNotEmpty ? i.title : '${i.type} incident',
+        severity: i.severity,
+        center: at,
+        radiusMeters: _incidentBufferMeters,
+      ));
+    }
+    return zones;
+  }
+
+  /// Longest gap a straight guide line may cover when road routing fails.
+  /// Beyond a short walk a straight line can cross rivers, sea or unsafe
+  /// ground, so it is not shown as directions.
+  static const double _maxStraightGuideMeters = 2000;
+
+  /// When road routing fails: a short direct guide for the last stretch only;
+  /// otherwise no line, a clear message, and a Google Maps hand-off.
+  void _routeFallback(LatLng origin, LatLng destination, String reason) {
+    final meters = const Distance().as(LengthUnit.Meter, origin, destination);
+    if (meters <= _maxStraightGuideMeters) {
+      _drawStraightGuide(origin, destination);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('$reason — showing a direct guide line. Watch for obstacles.'),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      return;
+    }
+    _showNoRoadRoute(
+      '$reason to this place. The location is pinned on the map.',
+      destination,
+    );
+  }
+
+  /// Leaves the destination pinned without any route line and explains why.
+  void _showNoRoadRoute(String message, LatLng destination, {bool offerGoogleMaps = true}) {
+    if (_navPhase != NavPhase.none) _exitNavigation();
+    setState(() => _isRouting = false);
+    _moveCamera(destination, 12);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 6),
+          action: offerGoogleMaps
+              ? SnackBarAction(
+                  label: 'Google Maps',
+                  onPressed: () => openExternalDirections(destination.latitude, destination.longitude),
+                )
+              : null,
+        ),
+      );
   }
 
   void _selectCandidate(int index) {
@@ -1300,6 +1466,8 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     setState(() {
       _navPhase = NavPhase.none;
       _routeCandidates = const [];
+      _routeHazards = const [];
+      _destinationHazard = null;
       _shelterRoute = const [];
       _routeDestName = null;
       _navDestination = null;
@@ -1377,6 +1545,10 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     );
     setState(() {
       _routeCandidates = [result];
+      _routeHazards = [
+        zonesCrossed(points, avoidableZones(_hazardZones(), origin, destination)),
+      ];
+      _destinationHazard = _hazardZones().where((z) => z.contains(destination)).firstOrNull;
       _selectedRoute = 0;
       _shelterRoute = points;
       _isRouting = false;
@@ -1950,6 +2122,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
                 ),
               ],
             ),
+            _buildRouteSafetyNote(cs),
 
             if (_routeCandidates.length > 1) ...[
               const SizedBox(height: 12),
@@ -1962,9 +2135,18 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
                   itemBuilder: (context, i) {
                     final r = _routeCandidates[i];
                     final selected = i == _selectedRoute;
+                    final risky = _hazardsFor(i).isNotEmpty;
                     return ChoiceChip(
+                      avatar: risky
+                          ? Icon(Icons.warning_amber_rounded, size: 16,
+                              color: selected ? Colors.white : cs.error)
+                          : null,
                       label: Text(
-                        i == 0 ? 'Best · ${r.etaLabel}' : 'Alt · ${r.etaLabel}',
+                        risky
+                            ? 'Through hazard · ${r.etaLabel}'
+                            : i == 0
+                                ? 'Safest · ${r.etaLabel}'
+                                : 'Alt · ${r.etaLabel}',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -2003,6 +2185,58 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                 ),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Says whether the selected route keeps out of disaster areas, so a
+  /// route through one is never presented as a normal one.
+  Widget _buildRouteSafetyNote(ColorScheme cs) {
+    final crossed = _hazardsFor(_selectedRoute);
+    final dest = _destinationHazard;
+    if (crossed.isEmpty && dest == null &&
+        (_routeHazards.isEmpty || _hazardZones().isEmpty)) {
+      return const SizedBox.shrink();
+    }
+
+    final (IconData icon, Color fg, Color bg, String text) = crossed.isNotEmpty
+        ? (
+            Icons.warning_amber_rounded,
+            cs.onErrorContainer,
+            cs.errorContainer,
+            'Passes through ${crossed.map((z) => '${z.name} (${z.severity})').join(', ')}. '
+                '${_routeHazards.any((h) => h.isEmpty) ? 'Pick a route marked Safest instead.' : 'No road around it was found — avoid travelling if you can and follow official instructions.'}',
+          )
+        : dest != null
+        ? (
+            Icons.info_outline_rounded,
+            cs.onTertiaryContainer,
+            cs.tertiaryContainer,
+            'Your destination is inside ${dest.name}. The route avoids other affected areas on the way.',
+          )
+        : (
+            Icons.verified_user_outlined,
+            cs.onPrimaryContainer,
+            cs.primaryContainer,
+            'Avoids the disaster areas shown on the map.',
+          );
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 16, color: fg),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(text, style: TextStyle(fontSize: 12.5, height: 1.35, color: fg)),
             ),
           ],
         ),

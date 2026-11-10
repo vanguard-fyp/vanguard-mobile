@@ -503,6 +503,7 @@ class _LocationCard extends StatelessWidget {
             lat: event.lat,
             lng: event.lon,
             name: event.title,
+            place: countries.isEmpty ? null : countries,
           ),
         ],
       ),

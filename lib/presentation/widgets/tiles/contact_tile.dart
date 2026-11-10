@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:vanguard_mobile/core/utils/phone_formatter.dart';
 import 'package:vanguard_mobile/data/model/emergency_contact/emergency_contact.dart';
 import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
 
@@ -56,7 +57,7 @@ class ContactTile extends StatelessWidget {
             ),
             const SizedBox(width: 4),
             Text(
-              c.phoneNumber,
+              displayPhone(c.phoneNumber),
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurface
                     .withValues(alpha: 0.7),

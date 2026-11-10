@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:path/path.dart' as p;
@@ -109,6 +110,7 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
     _isListening = false;
     // Each call starts with the speaker on (matches the page's default).
     _voiceMuted = false;
+    _dropUnread();
 
     final last = _lastSession;
     if (last != null &&
@@ -223,6 +225,7 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
 
+    _dropUnread();
     try {
       await _tts.stop();
     } catch (_) {}
@@ -232,25 +235,82 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
   }
 
   /// The AI Assist speaker button: when muted, replies are shown but not
-  /// read aloud, and any reply being read stops at once.
+  /// read aloud, and any reply being read stops at once. Unmuting reads the
+  /// latest reply's unread part, from the start of the sentence it stopped
+  /// in, unless the caller has already moved on (new message, mic, call end).
   bool _voiceMuted = false;
   bool get isVoiceMuted => _voiceMuted;
 
+  /// The part of the latest reply not yet read aloud; null when it was read
+  /// to the end or the conversation has moved on.
+  String? _unread;
+
+  /// Forget the unread reply: the caller sent something new or the call ended.
+  void _dropUnread() => _unread = null;
+
   Future<void> setVoiceMuted(bool muted) async {
+    if (muted == _voiceMuted) return;
     _voiceMuted = muted;
     if (muted) {
       try {
         await _tts.stop();
       } catch (_) {}
+      return;
+    }
+    // Unmuted: carry on with the reply, but never over the microphone or
+    // while the next answer is being worked out.
+    final rest = _unread;
+    if (rest == null || isClosed || _isListening) return;
+    if (state.status == AIAssistantStatus.thinking ||
+        state.status == AIAssistantStatus.listening) {
+      return;
+    }
+    emit(state.copyWith(status: AIAssistantStatus.speaking));
+    await _speakText(rest);
+    if (!isClosed && !_voiceMuted && _unread == null &&
+        state.status == AIAssistantStatus.speaking) {
+      emit(state.copyWith(status: AIAssistantStatus.idle));
     }
   }
 
   Future<void> _speak(String text) async {
-    if (_voiceMuted) return;
+    // Never read Markdown markers ("star star") aloud.
+    final plain = AiMarkdown.plain(text).replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (plain.isEmpty) return;
+    _unread = plain;
+    if (_voiceMuted) return; // kept for when the speaker is turned back on
+    await _speakText(plain);
+  }
+
+  Future<void> _speakText(String plain) async {
+    bool finished;
     try {
-      // Never read Markdown markers ("star star") aloud.
-      await _tts.speak(AiMarkdown.plain(text).replaceAll(RegExp(r'\s+'), ' '));
-    } catch (_) {}
+      finished = await _tts.speak(plain);
+    } catch (_) {
+      finished = false;
+    }
+    if (!identical(_unread, plain)) return; // superseded meanwhile
+    if (finished) {
+      _unread = null;
+    } else if (_voiceMuted) {
+      _unread = resumeFrom(plain, _tts.spokenOffset);
+    } else {
+      _unread = null; // stopped for another reason (mic, new message)
+    }
+  }
+
+  /// [text] from the start of the sentence holding [offset], so a resumed
+  /// reply restarts at a natural point instead of mid-word.
+  @visibleForTesting
+  static String resumeFrom(String text, int offset) {
+    if (offset <= 0 || offset >= text.length) return text;
+    var start = 0;
+    for (final m in RegExp(r'[.!?]\s+').allMatches(text)) {
+      if (m.end > offset) break;
+      start = m.end;
+    }
+    final rest = text.substring(start).trim();
+    return rest.isEmpty ? text : rest;
   }
 
   /// False only when the phone reports no network at all (airplane mode, no
@@ -558,7 +618,8 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
       return;
     }
 
-    // stop speaking before listening
+    // stop speaking before listening; the caller has moved on
+    _dropUnread();
     try {
       await _tts.stop();
     } catch (_) {}
@@ -626,6 +687,7 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
   }
 
   Future<void> disposeAI() async {
+    _dropUnread();
     try {
       await _offline.stop();
     } catch (_) {}

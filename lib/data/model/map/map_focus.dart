@@ -7,10 +7,28 @@ import 'package:latlong2/latlong.dart';
 /// with its hazard overlays and evacuation routes — is used instead of
 /// handing the user off to an external maps app.
 class MapFocus {
-  const MapFocus({required this.point, required this.name, this.route = false});
+  const MapFocus({
+    required this.point,
+    required this.name,
+    this.place,
+    this.route = false,
+  });
 
   final LatLng point;
+
+  /// What the pin is (an incident title, a shelter name). Labels the marker
+  /// and the route destination.
   final String name;
+
+  /// Where it is ("Kota Bharu, Kelantan"). Shown in the search box, which
+  /// holds places, not titles. Falls back to [name] when not given.
+  final String? place;
+
+  /// Text for the map's search box.
+  String get searchText {
+    final p = place?.trim() ?? '';
+    return p.isNotEmpty ? p : name;
+  }
 
   /// When true the map also draws a road route from the user's location.
   final bool route;
@@ -22,6 +40,7 @@ class MapFocus {
       'lat': point.latitude.toString(),
       'lng': point.longitude.toString(),
       'name': name,
+      if (place != null && place!.trim().isNotEmpty) 'place': place!.trim(),
       if (route) 'route': '1',
     },
   ).toString();
@@ -35,6 +54,7 @@ class MapFocus {
     return MapFocus(
       point: LatLng(lat, lng),
       name: query['name'] ?? 'Location',
+      place: query['place'],
       route: query['route'] == '1',
     );
   }
@@ -44,8 +64,9 @@ class MapFocus {
       other is MapFocus &&
       other.point == point &&
       other.name == name &&
+      other.place == place &&
       other.route == route;
 
   @override
-  int get hashCode => Object.hash(point, name, route);
+  int get hashCode => Object.hash(point, name, place, route);
 }

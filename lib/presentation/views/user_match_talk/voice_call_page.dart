@@ -11,6 +11,7 @@ import 'package:vanguard_mobile/domain/agora/agora_provider.dart';
 import 'package:vanguard_mobile/domain/agora/agora_state.dart';
 import 'package:vanguard_mobile/domain/matching/matching_cubit.dart';
 import 'package:vanguard_mobile/domain/matching/matching_state.dart';
+import 'package:vanguard_mobile/presentation/widgets/call/handover_notes_card.dart';
 
 class VoiceCallPage extends StatefulWidget {
   final VoiceRoom room;
@@ -260,16 +261,21 @@ class _VoiceCallPageState extends State<VoiceCallPage> {
                             _Speaker(
                               talking: state.remoteUserPresent,
                               palette: palette,
+                              // Smaller while notes are shown, so the notes
+                              // and the call buttons both have room.
+                              compact: _handoverNotes != null,
                             ),
                             if (_handoverNotes != null) ...[
-                              const SizedBox(height: 24),
-                              _HandoverNotesCard(notes: _handoverNotes!),
+                              const SizedBox(height: 16),
+                              HandoverNotesCard(notes: _handoverNotes!),
+                              const SizedBox(height: 12),
                             ],
                           ],
                         ),
                       ),
                     ),
                   ),
+                  const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -318,29 +324,30 @@ class _VoiceCallPageState extends State<VoiceCallPage> {
 }
 
 class _Speaker extends StatelessWidget {
-  const _Speaker({required this.talking, required this.palette});
+  const _Speaker({required this.talking, required this.palette, this.compact = false});
 
   final bool talking;
   final HomePalette palette;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
-      padding: const EdgeInsets.all(10),
+      padding: EdgeInsets.all(compact ? 6 : 10),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(
           color: talking
               ? palette.accent.withValues(alpha: 0.35)
               : palette.border,
-          width: 6,
+          width: compact ? 4 : 6,
         ),
       ),
       child: CircleAvatar(
-        radius: 56,
+        radius: compact ? 36 : 56,
         backgroundColor: palette.accentSoft,
-        child: Icon(Icons.person_rounded, size: 60, color: palette.accent),
+        child: Icon(Icons.person_rounded, size: compact ? 38 : 60, color: palette.accent),
       ),
     );
   }
@@ -402,91 +409,6 @@ class _CallControl extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Notes from the AI assistant for the human helper, so the caller does not
-/// have to repeat where they are and what is happening.
-class _HandoverNotesCard extends StatelessWidget {
-  const _HandoverNotesCard({required this.notes});
-
-  final Map<String, dynamic> notes;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final location = notes['location']?.toString();
-    final hazard = notes['hazard_type']?.toString();
-    final said = (notes['caller_said'] as List? ?? const [])
-        .map((e) => e.toString())
-        .where((e) => e.isNotEmpty)
-        .toList();
-    final advised = notes['ai_advised']?.toString();
-
-    Widget row(IconData icon, String label, String value) => Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 16, color: cs.primary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: '$label: ',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  TextSpan(text: value),
-                ],
-              ),
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-        ],
-      ),
-    );
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: cs.primaryContainer.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: cs.primary.withValues(alpha: 0.25)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.smart_toy_outlined, size: 18, color: cs.primary),
-              const SizedBox(width: 6),
-              Text(
-                'Notes from Vanguard AI',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-          if (location != null && location.isNotEmpty)
-            row(Icons.place_outlined, 'Location', location),
-          if (hazard != null && hazard.isNotEmpty)
-            row(Icons.warning_amber_rounded, 'Emergency', hazard),
-          if (said.isNotEmpty)
-            row(
-              Icons.record_voice_over_outlined,
-              'Caller said',
-              said.map((s) => '"$s"').join('  '),
-            ),
-          if (advised != null && advised.isNotEmpty)
-            row(Icons.checklist_rounded, 'AI already advised', advised),
-        ],
-      ),
     );
   }
 }

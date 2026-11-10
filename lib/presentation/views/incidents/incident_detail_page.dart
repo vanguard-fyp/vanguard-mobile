@@ -629,6 +629,11 @@ class _LocationCard extends StatelessWidget {
               lat: incident.lat!,
               lng: incident.lng!,
               name: incident.title,
+              place: [
+                if (incident.location.isNotEmpty) incident.location,
+                if ((incident.district ?? '').isNotEmpty) incident.district!,
+                if ((incident.state ?? '').isNotEmpty) incident.state!,
+              ].join(', '),
             ),
           ],
         ],

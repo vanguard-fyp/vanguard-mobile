@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 
@@ -16,6 +17,12 @@ class ProfileTextField extends StatelessWidget {
   final String? helperText;
   final String? Function(String?)? validator;
   final ValueChanged<String>? onChanged;
+  final List<TextInputFormatter>? inputFormatters;
+  final String? hintText;
+  final TextCapitalization textCapitalization;
+
+  /// Shows a red asterisk after the label.
+  final bool isRequired;
 
   const ProfileTextField({
     super.key,
@@ -27,6 +34,10 @@ class ProfileTextField extends StatelessWidget {
     this.helperText,
     this.validator,
     this.onChanged,
+    this.inputFormatters,
+    this.hintText,
+    this.textCapitalization = TextCapitalization.none,
+    this.isRequired = false,
   });
 
   @override
@@ -43,6 +54,8 @@ class ProfileTextField extends StatelessWidget {
       controller: controller,
       keyboardType: keyboardType,
       enabled: enabled,
+      inputFormatters: inputFormatters,
+      textCapitalization: textCapitalization,
       style: TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w600,
@@ -51,7 +64,26 @@ class ProfileTextField extends StatelessWidget {
       decoration: InputDecoration(
         // Read-only fields show their label above the box instead (a
         // floating label would sit awkwardly on the filled edge).
-        labelText: enabled ? label : null,
+        // A widget label (not labelText) so the required asterisk can be red;
+        // it follows the floating label's style for the rest of the text.
+        label: enabled
+            ? Text.rich(
+                TextSpan(
+                  text: label,
+                  children: [
+                    if (isRequired)
+                      TextSpan(
+                        text: ' *',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                  ],
+                ),
+              )
+            : null,
+        hintText: hintText,
         labelStyle: TextStyle(color: palette.inkSoft),
         floatingLabelStyle: TextStyle(
           color: enabled ? palette.discIcon : palette.inkSoft,

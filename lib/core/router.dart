@@ -34,7 +34,6 @@ import 'package:vanguard_mobile/presentation/views/user_home/disaster_search.dar
 import 'package:vanguard_mobile/presentation/views/user_home/notifications_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/request_help_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_home/user_home_page.dart';
-import 'package:vanguard_mobile/presentation/views/user_match_talk/emergency_contacts_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_match_talk/matching_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_match_talk/voice_ai_assistant_page.dart';
 import 'package:vanguard_mobile/presentation/views/user_match_talk/voice_call_page.dart';
@@ -123,10 +122,6 @@ GoRouter createRouter(AuthCubit authCubit) {
         builder: (_, _) => const PaletteTheme(child: TwoFactorPage()),
       ),
       GoRoute(path: '/matching', builder: (_, _) => MatchingPage()),
-      GoRoute(
-        path: '/emergency-contacts',
-        builder: (_, _) => const EmergencyContactsPage(),
-      ),
       GoRoute(
         path: '/voice-call',
         pageBuilder: (_, state) =>

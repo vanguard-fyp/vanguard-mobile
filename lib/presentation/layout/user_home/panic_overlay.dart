@@ -440,7 +440,7 @@ class _PanicOverlayState extends State<PanicOverlay> {
                         onRetryResponders: _retryResponders,
                         onTextAgain: _textContacts,
                         onAddContacts: () =>
-                            context.push('/emergency-contacts'),
+                            context.push('/emergency-contact'),
                         onShareElsewhere: _shareElsewhere,
                       ),
                     const SizedBox(height: 22),

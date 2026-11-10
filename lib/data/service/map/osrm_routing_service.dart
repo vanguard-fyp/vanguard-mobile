@@ -79,17 +79,22 @@ class OsrmRoutingService {
   /// following real roads, with turn-by-turn [RouteStep]s and up to a few
   /// alternatives so the caller can offer the best route. The first entry is
   /// OSRM's recommended route. Returns an empty list on failure.
+  ///
+  /// [via] forces the route through those points in order (used to detour
+  /// around a hazard zone). OSRM offers alternatives only without [via].
   Future<List<RouteResult>> routes({
     required LatLng origin,
     required LatLng destination,
+    List<LatLng> via = const [],
     Duration timeout = const Duration(seconds: 12),
   }) async {
-    final coords =
-        '${origin.longitude},${origin.latitude};'
-        '${destination.longitude},${destination.latitude}';
+    final coords = [origin, ...via, destination]
+        .map((p) => '${p.longitude},${p.latitude}')
+        .join(';');
     final uri = Uri.parse(
       '$_baseUrl/route/v1/driving/$coords'
-      '?overview=full&geometries=geojson&steps=true&alternatives=true',
+      '?overview=full&geometries=geojson&steps=true'
+      '&alternatives=${via.isEmpty}',
     );
 
     final response = await _client.get(uri).timeout(timeout);
@@ -133,13 +138,20 @@ class OsrmRoutingService {
     final steps = <RouteStep>[];
     final legs = route['legs'];
     if (legs is List) {
-      for (final leg in legs.whereType<Map>()) {
-        final legSteps = leg['steps'];
+      final legList = legs.whereType<Map>().toList();
+      for (var li = 0; li < legList.length; li++) {
+        final legSteps = legList[li]['steps'];
         if (legSteps is! List) continue;
         for (final s in legSteps.whereType<Map>()) {
           final maneuver = (s['maneuver'] as Map?)?.cast<String, dynamic>();
           final loc = maneuver?['location'];
           final type = (maneuver?['type'] ?? 'turn').toString();
+          // A detour waypoint splits the trip into legs; its "arrive" and the
+          // next leg's "depart" are not real manoeuvres for the driver.
+          if ((type == 'arrive' && li < legList.length - 1) ||
+              (type == 'depart' && li > 0)) {
+            continue;
+          }
           final modifier = maneuver?['modifier']?.toString();
           final name = (s['name'] ?? '').toString();
           final dist = (s['distance'] as num?)?.toDouble() ?? 0;

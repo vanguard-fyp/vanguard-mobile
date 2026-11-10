@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:vanguard_mobile/core/utils/phone_formatter.dart';
 import 'package:vanguard_mobile/data/model/emergency_contact/emergency_contact.dart';
 import 'package:vanguard_mobile/data/model/emergency_contact/nearby_contact.dart';
 import 'package:vanguard_mobile/domain/emergency_contact/emergency_contacts_cubit.dart';
@@ -363,7 +364,7 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
                             ? c.name.characters.first.toUpperCase()
                             : '?',
                         title: c.name,
-                        subtitle: '${c.relationship} • ${c.phoneNumber}',
+                        subtitle: '${c.relationship} • ${displayPhone(c.phoneNumber)}',
                         onTap: () => _call(c.phoneNumber),
                       ),
                 ],

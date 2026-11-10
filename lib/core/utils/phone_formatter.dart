@@ -100,6 +100,12 @@ bool isValidMalaysianPhone(String value) {
   return local.length == 8;
 }
 
+/// [value] in the app's display style when it is a valid Malaysian number
+/// (e.g. `0123456789` → `+60-12-345 6789`); anything else is shown as saved,
+/// so an overseas or unusual number is never mangled.
+String displayPhone(String value) =>
+    isValidMalaysianPhone(value) ? formatMalaysianPhone(value) : value;
+
 /// A [TextInputFormatter] that live-formats a Malaysian phone number and keeps
 /// the caret at the end of the input.
 class MalaysianPhoneFormatter extends TextInputFormatter {

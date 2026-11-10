@@ -26,11 +26,17 @@ class LocationMapActions extends StatelessWidget {
     required this.lat,
     required this.lng,
     required this.name,
+    this.place,
   });
 
   final double lat;
   final double lng;
+
+  /// Title for the map pin.
   final String name;
+
+  /// Location text for the map's search box (e.g. "Kota Bharu, Kelantan").
+  final String? place;
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +48,7 @@ class LocationMapActions extends StatelessWidget {
           onPressed: () {
             HapticFeedback.selectionClick();
             context.go(
-              MapFocus(point: LatLng(lat, lng), name: name).toLocation(),
+              MapFocus(point: LatLng(lat, lng), name: name, place: place).toLocation(),
             );
           },
           icon: const Icon(Icons.map_rounded, size: 18),
