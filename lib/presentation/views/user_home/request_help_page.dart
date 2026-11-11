@@ -395,7 +395,7 @@ class _NewRequestTabState extends State<_NewRequestTab>
         const SnackBar(
           content: Text(
             "Couldn't get your GPS location. Turn on Location and move near a "
-              'window or outdoors, then try again. Call 999 if you are in danger.',
+            'window or outdoors, then try again. Call 999 if you are in danger.',
           ),
         ),
       );
@@ -1127,30 +1127,89 @@ class _MyRequestsTabState extends State<_MyRequestsTab>
                   ),
                 ),
               Expanded(
-                child: ListView.separated(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-                  itemCount: requests.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, i) => _RequestCard(
-                    request: requests[i],
-                    palette: palette,
-                    // A citizen may cancel only before help is dispatched.
-                    onCancel:
-                        const {
-                          'Pending',
-                          'Acknowledged',
-                        }.contains(requests[i].status)
-                        ? () => _cancel(requests[i])
-                        : null,
-                    cancelling: _cancelling.contains(requests[i].id),
-                  ),
+                child: MyRequestsList(
+                  requests: requests,
+                  onCancel: _cancel,
+                  cancelling: _cancelling,
                 ),
               ),
             ],
           );
         },
       ),
+    );
+  }
+}
+
+/// The "My requests" list: live requests first as full cards, finished ones
+/// (resolved / cancelled) grouped below as slim rows.
+class MyRequestsList extends StatelessWidget {
+  const MyRequestsList({
+    super.key,
+    required this.requests,
+    required this.onCancel,
+    this.cancelling = const {},
+  });
+
+  final List<AssistanceRequest> requests;
+  final void Function(AssistanceRequest) onCancel;
+  final Set<String> cancelling;
+
+  static bool _finished(AssistanceRequest r) =>
+      r.status == 'Resolved' || r.status == 'Cancelled';
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    final active = requests.where((r) => !_finished(r)).toList();
+    final past = requests.where(_finished).toList();
+    // A citizen may cancel only before help is dispatched.
+    VoidCallback? cancelFor(AssistanceRequest r) =>
+        const {'Pending', 'Acknowledged'}.contains(r.status)
+        ? () => onCancel(r)
+        : null;
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      children: [
+        if (active.isNotEmpty) ...[
+          _SectionHeader(
+            label: 'Active',
+            count: active.length,
+            palette: palette,
+          ),
+          for (final r in active) ...[
+            _RequestCard(
+              request: r,
+              palette: palette,
+              onCancel: cancelFor(r),
+              cancelling: cancelling.contains(r.id),
+            ),
+            const SizedBox(height: 10),
+          ],
+        ],
+        if (past.isNotEmpty) ...[
+          if (active.isNotEmpty) const SizedBox(height: 8),
+          _SectionHeader(label: 'Past', count: past.length, palette: palette),
+          Container(
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < past.length; i++) ...[
+                  if (i > 0)
+                    Divider(height: 1, indent: 60, color: palette.border),
+                  _PastRequestRow(request: past[i], palette: palette),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -1350,7 +1409,11 @@ class _RequestCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          dateStr.isEmpty ? displayId : '$displayId · $dateStr',
+                          [
+                            displayId,
+                            if (dateStr.isNotEmpty) dateStr,
+                            '${request.peopleAffected} ${request.peopleAffected == 1 ? 'person' : 'people'}',
+                          ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1364,21 +1427,18 @@ class _RequestCard extends StatelessWidget {
                   Icon(Icons.chevron_right_rounded, color: palette.inkSoft),
                 ],
               ),
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: Text(
-                  request.description,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: palette.ink,
-                    height: 1.4,
-                  ),
+              const SizedBox(height: 10),
+              Text(
+                request.description,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: palette.ink,
+                  height: 1.35,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Icon(Icons.place_rounded, size: 14, color: palette.discIcon),
@@ -1391,74 +1451,15 @@ class _RequestCard extends StatelessWidget {
                       style: TextStyle(fontSize: 12, color: palette.inkSoft),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Icon(Icons.people_rounded, size: 14, color: palette.discIcon),
-                  const SizedBox(width: 4),
-                  Text(
-                    '${request.peopleAffected}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: palette.inkSoft,
-                    ),
-                  ),
-                  if (request.mediaUrls.isNotEmpty) ...[
-                    const SizedBox(width: 10),
-                    Icon(
-                      Icons.photo_rounded,
-                      size: 14,
-                      color: palette.discIcon,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${request.mediaUrls.length}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: palette.inkSoft,
-                      ),
+                  if (onCancel != null) ...[
+                    const SizedBox(width: 8),
+                    _CancelChip(
+                      onTap: cancelling ? null : onCancel,
+                      cancelling: cancelling,
                     ),
                   ],
-                  const SizedBox(width: 4),
                 ],
               ),
-              if (onCancel != null) ...[
-                const SizedBox(height: 12),
-                Divider(height: 1, color: palette.border),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Help no longer needed?',
-                        style: TextStyle(fontSize: 12, color: palette.inkSoft),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: cancelling ? null : onCancel,
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.criticalBrick,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        minimumSize: const Size(0, 36),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      icon: cancelling
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.close_rounded, size: 18),
-                      label: Text(
-                        cancelling ? 'Cancelling…' : 'Cancel SOS',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
             ],
           ),
         ),
@@ -1466,198 +1467,338 @@ class _RequestCard extends StatelessWidget {
     );
   }
 
-  void _showDetail(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => _RequestDetailSheet(request: request, palette: palette),
+  void _showDetail(BuildContext context) =>
+      showRequestDetail(context, request, palette, onCancel: onCancel);
+}
+
+/// Opens the full request in a sheet that fits its content and scrolls
+/// normally (no drag-to-resize step before the content moves).
+void showRequestDetail(
+  BuildContext context,
+  AssistanceRequest request,
+  HomePalette palette, {
+  VoidCallback? onCancel,
+}) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    backgroundColor: palette.background,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (ctx) => _RequestDetailSheet(
+      request: request,
+      palette: palette,
+      onCancel: onCancel == null
+          ? null
+          : () {
+              Navigator.pop(ctx);
+              onCancel();
+            },
+    ),
+  );
+}
+
+/// Small red "Cancel" pill that sits in the card's meta row.
+class _CancelChip extends StatelessWidget {
+  const _CancelChip({required this.onTap, required this.cancelling});
+
+  final VoidCallback? onTap;
+  final bool cancelling;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.criticalBrick.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (cancelling)
+                const SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else
+                const Icon(
+                  Icons.close_rounded,
+                  size: 14,
+                  color: AppColors.criticalBrick,
+                ),
+              const SizedBox(width: 4),
+              Text(
+                cancelling ? 'Cancelling…' : 'Cancel SOS',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.criticalBrick,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
-class _RequestDetailSheet extends StatelessWidget {
-  const _RequestDetailSheet({required this.request, required this.palette});
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.label,
+    required this.count,
+    required this.palette,
+  });
+
+  final String label;
+  final int count;
+  final HomePalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+      child: Text(
+        '$label · $count',
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w800,
+          color: palette.inkSoft,
+          letterSpacing: 0.2,
+        ),
+      ),
+    );
+  }
+}
+
+/// A finished (resolved / cancelled) request as one slim row.
+class _PastRequestRow extends StatelessWidget {
+  const _PastRequestRow({required this.request, required this.palette});
 
   final AssistanceRequest request;
   final HomePalette palette;
 
   @override
   Widget build(BuildContext context) {
+    final typeIcon = _kTypeIcon[request.requestType] ?? Icons.sos_rounded;
+    final when = request.createdAt != null
+        ? _formatRequestDate(request.createdAt!)
+        : null;
+    return InkWell(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        showRequestDetail(context, request, palette);
+      },
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: palette.surfaceAlt,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(typeIcon, size: 17, color: palette.inkSoft),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    request.requestType,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: palette.ink,
+                    ),
+                  ),
+                  Text(
+                    [request.displayId ?? request.id, ?when].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: palette.inkSoft),
+                  ),
+                ],
+              ),
+            ),
+            _StatusPill(status: request.status, compact: true),
+            Icon(Icons.chevron_right_rounded, color: palette.inkSoft),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RequestDetailSheet extends StatelessWidget {
+  const _RequestDetailSheet({
+    required this.request,
+    required this.palette,
+    this.onCancel,
+  });
+
+  final AssistanceRequest request;
+  final HomePalette palette;
+
+  /// Shown at the bottom while the request can still be cancelled.
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) {
     final style = _statusStyle(context, request.status);
     final typeIcon = _kTypeIcon[request.requestType] ?? Icons.sos_rounded;
+    final thumbPx = (110 * MediaQuery.devicePixelRatioOf(context)).round();
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.75,
-      maxChildSize: 0.92,
-      minChildSize: 0.4,
-      expand: false,
-      builder: (_, controller) {
-        return Container(
-          decoration: BoxDecoration(
-            color: palette.background,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: ListView(
-            controller: controller,
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 14),
+    // Sized to its content (up to 85% of the screen) and scrolled as one
+    // list: no drag-to-grow step before the content moves.
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: palette.inkSoft.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: palette.hero,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: const BoxDecoration(
-                            color: AppColors.urgencyRed,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(typeIcon, color: Colors.white, size: 24),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                request.requestType,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                request.displayId ?? request.id,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.75),
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        _StatusPill(status: request.status, onImage: true),
-                      ],
+                    borderRadius: BorderRadius.circular(24),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: palette.hero,
                     ),
-                    const SizedBox(height: 14),
-                    Text(
-                      style.hint,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        fontSize: 13.5,
-                        height: 1.4,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: const BoxDecoration(
+                              color: AppColors.urgencyRed,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              typeIcon,
+                              color: Colors.white,
+                              size: 24,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  request.requestType,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  request.displayId ?? request.id,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.75),
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          _StatusPill(status: request.status, onImage: true),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    _StatusTracker(
-                      currentStatus: request.status,
-                      palette: palette,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              Container(
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Column(
-                  children: [
-                    _row(
-                      Icons.place_rounded,
-                      'Location',
-                      request.location,
-                      palette,
-                    ),
-                    _divider(),
-                    _row(
-                      Icons.people_rounded,
-                      'People needing help',
-                      '${request.peopleAffected}',
-                      palette,
-                    ),
-                    if (request.disasterType != null) ...[
-                      _divider(),
-                      _row(
-                        Icons.warning_amber_rounded,
-                        'Related hazard',
-                        request.disasterType!,
-                        palette,
+                      const SizedBox(height: 14),
+                      Text(
+                        style.hint,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.85),
+                          fontSize: 13.5,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      _StatusTracker(
+                        currentStatus: request.status,
+                        palette: palette,
                       ),
                     ],
-                    if (request.createdAt != null) ...[
-                      _divider(),
-                      _row(
-                        Icons.schedule_rounded,
-                        'Sent',
-                        _formatRequestDate(request.createdAt!),
-                        palette,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              Text(
-                'What you told us',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: palette.ink,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  request.description,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: palette.ink,
-                    height: 1.5,
                   ),
                 ),
-              ),
-
-              if (request.mediaUrls.isNotEmpty) ...[
                 const SizedBox(height: 16),
+
+                Container(
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Column(
+                    children: [
+                      _row(
+                        Icons.place_rounded,
+                        'Location',
+                        request.location,
+                        palette,
+                      ),
+                      _divider(),
+                      _row(
+                        Icons.people_rounded,
+                        'People needing help',
+                        '${request.peopleAffected}',
+                        palette,
+                      ),
+                      if (request.disasterType != null) ...[
+                        _divider(),
+                        _row(
+                          Icons.warning_amber_rounded,
+                          'Related hazard',
+                          request.disasterType!,
+                          palette,
+                        ),
+                      ],
+                      if (request.createdAt != null) ...[
+                        _divider(),
+                        _row(
+                          Icons.schedule_rounded,
+                          'Sent',
+                          _formatRequestDate(request.createdAt!),
+                          palette,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
                 Text(
-                  'Photos (${request.mediaUrls.length})',
+                  'What you told us',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -1665,48 +1806,107 @@ class _RequestDetailSheet extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                SizedBox(
-                  height: 110,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: request.mediaUrls.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 10),
-                    itemBuilder: (context, i) {
-                      final url = request.mediaUrls[i];
-                      Widget fallback(IconData icon) => Container(
-                        width: 110,
-                        height: 110,
-                        color: palette.surface,
-                        child: Icon(icon, color: palette.inkSoft),
-                      );
-                      return ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: url.startsWith('http')
-                            ? Image.network(
-                                url,
-                                width: 110,
-                                height: 110,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    fallback(Icons.broken_image_rounded),
-                              )
-                            : Image.file(
-                                File(url),
-                                width: 110,
-                                height: 110,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    fallback(Icons.image_rounded),
-                              ),
-                      );
-                    },
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    request.description,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: palette.ink,
+                      height: 1.5,
+                    ),
                   ),
                 ),
+
+                if (request.mediaUrls.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'Photos (${request.mediaUrls.length})',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: palette.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 110,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: request.mediaUrls.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 10),
+                      itemBuilder: (context, i) {
+                        final url = request.mediaUrls[i];
+                        Widget fallback(IconData icon) => Container(
+                          width: 110,
+                          height: 110,
+                          color: palette.surface,
+                          child: Icon(icon, color: palette.inkSoft),
+                        );
+                        // Decoded at thumbnail size so scrolling stays smooth.
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: url.startsWith('http')
+                              ? Image.network(
+                                  url,
+                                  width: 110,
+                                  height: 110,
+                                  cacheWidth: thumbPx,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) =>
+                                      fallback(Icons.broken_image_rounded),
+                                )
+                              : Image.file(
+                                  File(url),
+                                  width: 110,
+                                  height: 110,
+                                  cacheWidth: thumbPx,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) =>
+                                      fallback(Icons.image_rounded),
+                                ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        );
-      },
+          if (onCancel != null)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                child: OutlinedButton.icon(
+                  onPressed: onCancel,
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  label: const Text(
+                    'Help no longer needed? Cancel SOS',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.criticalBrick,
+                    side: BorderSide(
+                      color: AppColors.criticalBrick.withValues(alpha: 0.4),
+                    ),
+                    minimumSize: const Size(double.infinity, 46),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else
+            const SafeArea(top: false, child: SizedBox(height: 4)),
+        ],
+      ),
     );
   }
 

@@ -901,7 +901,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (sheetCtx) => _EvacRoutePlannerSheet(
+      builder: (sheetCtx) => EvacRoutePlannerSheet(
         loadPlan: (need, force) => cubit.planEvacuation(
           lat: (_currentPosition ?? position).latitude,
           lng: (_currentPosition ?? position).longitude,
@@ -2700,8 +2700,9 @@ class _CurrentLocationDotState extends State<_CurrentLocationDot>
 }
 
 /// Cache each need's plan for the sheet lifetime to avoid repeating AI analysis.
-class _EvacRoutePlannerSheet extends StatefulWidget {
-  const _EvacRoutePlannerSheet({
+class EvacRoutePlannerSheet extends StatefulWidget {
+  const EvacRoutePlannerSheet({
+    super.key,
     required this.loadPlan,
     required this.onSelect,
     required this.onNoRoute,
@@ -2714,10 +2715,10 @@ class _EvacRoutePlannerSheet extends StatefulWidget {
   final VoidCallback onNoRoute;
 
   @override
-  State<_EvacRoutePlannerSheet> createState() => _EvacRoutePlannerSheetState();
+  State<EvacRoutePlannerSheet> createState() => EvacRoutePlannerSheetState();
 }
 
-class _EvacRoutePlannerSheetState extends State<_EvacRoutePlannerSheet> {
+class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
   static const _needs = [
     ('shelter', 'Safe shelter', Icons.night_shelter_rounded),
     ('medical', 'Medical help', Icons.local_hospital_rounded),
@@ -2821,18 +2822,6 @@ class _EvacRoutePlannerSheetState extends State<_EvacRoutePlannerSheet> {
                     onPressed: () => setState(() => _plan(_need, force: true)),
                   ),
                 ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Real places near you, ranked by travel time, hazards on the way and what you need.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
               ),
             ),
             SingleChildScrollView(
@@ -3033,6 +3022,8 @@ class _EvacRoutePlannerSheetState extends State<_EvacRoutePlannerSheet> {
                 Expanded(
                   child: AiText(
                     best.recommendation!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: cs.onSurface,
                       height: 1.35,
@@ -3042,20 +3033,20 @@ class _EvacRoutePlannerSheetState extends State<_EvacRoutePlannerSheet> {
               ],
             ),
           ),
-        if (best.source != null)
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
-            child: Text(
-              'Places data: ${best.source}',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: cs.onSurfaceVariant,
-              ),
-            ),
-          ),
         for (var i = 0; i < routes.length; i++) ...[
-          if (i > 0) const SizedBox(height: 10),
+          if (i > 0) const SizedBox(height: 8),
           _routeCard(context, routes[i], isBest: i == 0),
         ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+          child: Text(
+            [
+              'Ranked by travel time and hazards on the way',
+              if (best.source != null) 'Places: ${best.source}',
+            ].join(' · '),
+            style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
+        ),
       ],
     );
   }
@@ -3065,101 +3056,149 @@ class _EvacRoutePlannerSheetState extends State<_EvacRoutePlannerSheet> {
     EvacuationRoute r, {
     required bool isBest,
   }) {
-    final cs = Theme.of(context).colorScheme;
+    final palette = HomePalette.of(context);
     final color = _safetyColor(context, r.safetyLevel);
-    return Card(
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      color: cs.surface,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: isBest
-            ? BorderSide(color: cs.onPrimaryContainer, width: 1.5)
-            : BorderSide.none,
-      ),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: color.withValues(alpha: 0.15),
-          child: Icon(Icons.route_rounded, color: color),
-        ),
-        title: Text(
-          r.destinationName ?? r.name,
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              [
-                if (isBest) 'Recommended',
-                if ((r.kind ?? r.category) != null) (r.kind ?? r.category)!,
-                if (r.safetyLevel != null) r.safetyLevel!,
-                if (r.distanceKm != null)
-                  '${r.distanceKm!.toStringAsFixed(1)} km',
-                if (r.etaMinutes != null) '${r.etaMinutes} min',
-              ].join(' · '),
-              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+    final needIcon = _needs.firstWhere((n) => n.$1 == _need, orElse: () => _needs.first).$3;
+    // One safety line and at most one caveat, so each card stays ~3 lines.
+    final safetyNote = r.safetyReasons.isNotEmpty ? r.safetyReasons.first : null;
+    // "Community hall: check it is…" repeats the place type shown above;
+    // drop that prefix so the part that matters fits on one line.
+    final rawCaveat = r.reasons
+        .skip(1)
+        .where((x) => !x.startsWith('Route ') && !x.startsWith('Hazard zones'))
+        .firstOrNull
+        ?.replaceFirst(RegExp(r'^[^:]{1,30}:\s*'), '');
+    final caveat = (rawCaveat == null || rawCaveat.isEmpty)
+        ? null
+        : rawCaveat[0].toUpperCase() + rawCaveat.substring(1);
+    final meta = [
+      if (r.distanceKm != null) '${r.distanceKm!.toStringAsFixed(1)} km',
+      if ((r.kind ?? r.category) != null) (r.kind ?? r.category)!,
+    ].join(' · ');
+
+    Widget note(IconData icon, String text, Color c, {bool strong = false}) => Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 13, color: c),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: c, fontWeight: strong ? FontWeight.w600 : FontWeight.w400),
             ),
-            // Why it is (or is not) safe, then why it was ranked here; the
-            // drive time is already in the line above.
-            for (final reason in r.safetyReasons)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  '• $reason',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: color,
-                  ),
-                ),
-              ),
-            for (final reason
-                in r.reasons
-                    .skip(1)
-                    .where(
-                      (x) =>
-                          !x.startsWith('Route ') &&
-                          !x.startsWith('Hazard zones'),
-                    ))
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  '• $reason',
-                  style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
-                ),
-              ),
-            if (r.address != null && r.address!.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  r.address!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11.5, color: cs.onSurface),
-                ),
-              ),
-            if (r.phone != null && r.phone!.isNotEmpty)
-              GestureDetector(
-                onTap: () => launchUrl(Uri(scheme: 'tel', path: r.phone)),
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    '📞 ${r.phone}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: cs.primary,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        isThreeLine: r.reasons.length > 1 || r.safetyReasons.isNotEmpty,
-        trailing: const Icon(Icons.chevron_right_rounded),
+          ),
+        ],
+      ),
+    );
+
+    return Material(
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
         onTap: () => widget.onSelect(r),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isBest ? palette.discIcon.withValues(alpha: 0.5) : palette.border,
+              width: isBest ? 1.4 : 1,
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(color: palette.disc, shape: BoxShape.circle),
+                child: Icon(needIcon, size: 18, color: palette.discIcon),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            r.destinationName ?? r.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: palette.ink),
+                          ),
+                        ),
+                        if (isBest) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(color: palette.primary, borderRadius: BorderRadius.circular(6)),
+                            child: const Text('Best',
+                                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        if (r.etaMinutes != null) ...[
+                          Text('${r.etaMinutes} min',
+                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: palette.ink)),
+                          if (meta.isNotEmpty) const SizedBox(width: 6),
+                        ],
+                        Expanded(
+                          child: Text(
+                            meta,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: palette.inkSoft),
+                          ),
+                        ),
+                        if (r.safetyLevel != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(r.safetyLevel!,
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color)),
+                          ),
+                      ],
+                    ),
+                    if (safetyNote != null) note(Icons.shield_outlined, safetyNote, color, strong: true),
+                    if (caveat != null) note(Icons.info_outline_rounded, caveat, palette.inkSoft),
+                    // Address only on the top pick; tapping any card shows its route.
+                    if (isBest && r.address != null && r.address!.isNotEmpty)
+                      note(Icons.place_outlined, r.address!, palette.inkSoft),
+                  ],
+                ),
+              ),
+              Column(
+                children: [
+                  if (r.phone != null && r.phone!.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Call ${r.phone}',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.call_rounded, size: 18, color: palette.discIcon),
+                      onPressed: () => launchUrl(Uri(scheme: 'tel', path: r.phone)),
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Icon(Icons.chevron_right_rounded, color: palette.inkSoft),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
