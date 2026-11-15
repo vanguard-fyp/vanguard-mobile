@@ -18,6 +18,16 @@ plugins {
 
 // val mapsAPIkey: String = localProperties.getProperty("MAPS_API_KEY", "")
 
+// --- RELEASE SIGNING (android/key.properties, git-ignored) ---
+// storeFile=../upload-keystore.jks (relative to android/app), storePassword,
+// keyAlias, keyPassword. Without the file, release builds fall back to the
+// debug key so `flutter run --release` still works on a dev machine.
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+
 android {
     namespace = "com.example.vanguard_mobile"
     // compileSdk = flutter.compileSdkVersion
@@ -50,11 +60,24 @@ android {
         // manifestPlaceholders["MAPS_API_KEY"] = localProperties.getProperty("MAPS_API_KEY", "")
     }
 
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

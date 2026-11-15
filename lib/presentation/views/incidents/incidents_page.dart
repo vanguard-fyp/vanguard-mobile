@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +24,20 @@ import 'package:vanguard_mobile/core/theme/app_tints.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/presentation/widgets/sheets/incident_reporter_sheet.dart';
 import 'package:vanguard_mobile/presentation/widgets/skeleton/incident_card_skeleton.dart';
+
+/// Most the Trending panel under the search box may take: what is left after
+/// the search row, spacing and filter chips, and never more than half the
+/// space. With the keyboard open that can be small, so the panel scrolls.
+@visibleForTesting
+double trendingPanelMaxHeight({
+  required double available,
+  required double textScale,
+  required bool hasFilterChips,
+}) {
+  if (!available.isFinite) return 320;
+  final reserved = 10 + 56 * textScale + 18 + (hasFilterChips ? 46 : 0);
+  return math.max(0, math.min(available * 0.5, available - reserved));
+}
 
 /// Incidents hub: a two-way scope [ Malaysia | Worldwide ], with the user's
 /// own reports one tap away in the app bar.
@@ -681,6 +696,17 @@ class _ScopeViewState extends State<_ScopeView>
     super.build(context);
     final palette = HomePalette.of(context);
 
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _buildContent(context, palette, constraints.maxHeight),
+    );
+  }
+
+  Widget _buildContent(
+    BuildContext context,
+    HomePalette palette,
+    double available,
+  ) {
     return Column(
       children: [
         Padding(
@@ -753,50 +779,58 @@ class _ScopeViewState extends State<_ScopeView>
           alignment: Alignment.topCenter,
           child: _focus.hasFocus && _query.isEmpty
               ? TextFieldTapRegion(
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Trending',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: palette.inkSoft,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: trendingPanelMaxHeight(
+                        available: available,
+                        textScale: MediaQuery.textScalerOf(context).scale(1),
+                        hasFilterChips: _activeFilterCount > 0,
+                      ),
+                    ),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Trending',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: palette.inkSoft,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: _isLocal
-                              ? _buildLocalTrendingChips(context, palette)
-                              : [
-                                  _buildTrendingHintChip(
-                                    'Floods',
-                                    'Flood',
-                                    palette,
-                                  ),
-                                  _buildTrendingHintChip(
-                                    'Cyclones',
-                                    'Cyclone',
-                                    palette,
-                                  ),
-                                  _buildTrendingHintChip(
-                                    'Earthquakes',
-                                    'Earthquake',
-                                    palette,
-                                  ),
-                                  _buildTrendingHintChip(
-                                    'Wildfires',
-                                    'Wildfire',
-                                    palette,
-                                  ),
-                                ],
-                        ),
-                      ],
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: _isLocal
+                                ? _buildLocalTrendingChips(context, palette)
+                                : [
+                                    _buildTrendingHintChip(
+                                      'Floods',
+                                      'Flood',
+                                      palette,
+                                    ),
+                                    _buildTrendingHintChip(
+                                      'Cyclones',
+                                      'Cyclone',
+                                      palette,
+                                    ),
+                                    _buildTrendingHintChip(
+                                      'Earthquakes',
+                                      'Earthquake',
+                                      palette,
+                                    ),
+                                    _buildTrendingHintChip(
+                                      'Wildfires',
+                                      'Wildfire',
+                                      palette,
+                                    ),
+                                  ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 )

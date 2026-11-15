@@ -291,4 +291,42 @@ class EdgeAiService {
       await chat.stopGeneration();
     } catch (_) {}
   }
+
+  // ── Storage ───────────────────────────────────────────────────────────────
+
+  /// Size of the whole offline pack (chat model + embedder), for the UI.
+  static const packSizeMb = chatModelSizeMb + embedderSizeMb;
+
+  /// Deletes both models and anything an interrupted download left behind.
+  /// Safe to call when nothing (or only part) is installed.
+  Future<void> uninstallAll() async {
+    if (!_initialized) return;
+    await stop();
+    try {
+      if (await FlutterEdgeAi.isModelInstalled(chatModelFile)) {
+        await FlutterEdgeAi.uninstallModel(chatModelFile);
+      }
+      await FlutterEdgeAi.clearActiveInferenceIdentity();
+    } catch (e) {
+      debugPrint('EdgeAiService: chat model uninstall failed: $e');
+    }
+    try {
+      await FlutterEdgeAi.uninstallEmbedder();
+    } catch (e) {
+      debugPrint('EdgeAiService: embedder uninstall failed: $e');
+    }
+    await cleanupPartialDownloads();
+  }
+
+  /// Removes files with no installed model behind them (a cancelled or
+  /// failed download). Returns how many files were deleted.
+  Future<int> cleanupPartialDownloads() async {
+    if (!_initialized) return 0;
+    try {
+      return await FlutterEdgeAi.cleanupStorage();
+    } catch (e) {
+      debugPrint('EdgeAiService: storage cleanup failed: $e');
+      return 0;
+    }
+  }
 }

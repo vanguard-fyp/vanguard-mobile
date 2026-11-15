@@ -176,7 +176,7 @@ class MyApp extends StatelessWidget {
             create: (_) =>
                 NearbyContactsCubit(OverpassNearbyService())..loadNearby(),
           ),
-          // Fetches the on-device models by itself on capable phones (Wi-Fi).
+          // Offline AI pack: downloads only after the user opts in (Profile).
           BlocProvider(
             lazy: false,
             create: (_) => EdgeAiCubit(

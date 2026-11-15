@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_edge_ai_rag/flutter_edge_ai_rag.dart';
 import 'package:flutter_edge_ai_sqlite/flutter_edge_ai_sqlite.dart';
 import 'package:path/path.dart' as p;
@@ -232,6 +233,19 @@ class GuideKnowledgeService {
       _indexing = null;
     }
   }();
+
+  /// Marks the guide index as stale and empties it if it is open. Called when
+  /// the offline pack is removed: the vectors belong to the deleted embedder.
+  Future<void> forgetIndex() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_hashKey);
+    if (_opening == null) return;
+    try {
+      await (await _index()).clear();
+    } catch (e) {
+      debugPrint('GuideKnowledgeService: could not clear index: $e');
+    }
+  }
 
   /// The [topK] passages closest in meaning to [question].
   Future<List<GuidePassage>> search(String question, {int topK = 4}) async {

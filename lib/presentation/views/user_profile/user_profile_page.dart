@@ -7,7 +7,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vanguard_mobile/data/service/edge_ai/edge_ai_service.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
+import 'package:vanguard_mobile/domain/edge_ai/edge_ai_cubit.dart';
 import 'package:vanguard_mobile/domain/iot/flood_sensor_cubit.dart';
 import 'package:vanguard_mobile/domain/location/location_cubit.dart';
 import 'package:vanguard_mobile/domain/theme/theme_cubit.dart';
@@ -338,6 +340,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 ),
               ),
               const _FloodSensorRow(),
+              const _OfflineAiRow(),
               _Row(
                 icon: Icons.place_rounded,
                 title: _placeName != null && _placeName!.isNotEmpty
@@ -770,6 +773,134 @@ class _FloodSensorRow extends StatelessWidget {
                 ? null
                 : (value) => value ? cubit.enable() : cubit.disable(),
           ),
+        );
+      },
+    );
+  }
+}
+
+/// The optional offline AI pack: nothing downloads until the user asks.
+class _OfflineAiRow extends StatelessWidget {
+  const _OfflineAiRow();
+
+  static String get _packSize =>
+      '${(EdgeAiService.packSizeMb / 1000).toStringAsFixed(1)} GB';
+
+  static String _subtitle(EdgeAiState s) {
+    if (s.phase == EdgeAiPhase.checking) return 'Checking this phone...';
+    if (!s.isCapable && !s.hasAnyInstalled) {
+      return s.support?.reason ?? 'Needs a 64-bit phone with 6 GB RAM';
+    }
+    if (s.isRemoving) return 'Removing...';
+    if (s.isPreparing) {
+      return s.phase == EdgeAiPhase.indexing
+          ? 'Setting up... ${s.overallProgress}%'
+          : 'Downloading ${s.overallProgress}% · Wi-Fi only';
+    }
+    if (s.error != null) return s.error!;
+    if (s.isReady) return 'Installed · $_packSize · works without internet';
+    if (s.optedIn && s.waitingForWifi) return 'Waiting for Wi-Fi to download';
+    return 'Optional $_packSize download · Wi-Fi only';
+  }
+
+  Future<bool> _confirm(
+    BuildContext context, {
+    required String title,
+    required String body,
+    required String action,
+  }) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<EdgeAiCubit, EdgeAiState>(
+      builder: (context, s) {
+        final cubit = context.read<EdgeAiCubit>();
+        final palette = HomePalette.of(context);
+
+        Widget? trailing;
+        if (s.isRemoving || s.phase == EdgeAiPhase.checking) {
+          trailing = SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: palette.discIcon,
+            ),
+          );
+        } else if (s.isPreparing || (s.optedIn && !s.isReady)) {
+          trailing = TextButton(
+            onPressed: () async {
+              if (await _confirm(
+                context,
+                title: 'Cancel the download?',
+                body: 'What was downloaded so far is deleted to free space. '
+                    'You can download the pack again later.',
+                action: 'Cancel download',
+              )) {
+                await cubit.cancel();
+              }
+            },
+            child: const Text('Cancel'),
+          );
+        } else if (s.hasAnyInstalled) {
+          trailing = TextButton(
+            onPressed: () async {
+              if (await _confirm(
+                context,
+                title: 'Remove offline AI?',
+                body: 'Frees about $_packSize. AI Assist and the safety guide '
+                    'search will need internet again.',
+                action: 'Remove',
+              )) {
+                await cubit.remove();
+              }
+            },
+            child: const Text('Remove'),
+          );
+        } else if (s.isCapable) {
+          trailing = FilledButton.tonal(
+            onPressed: () async {
+              if (await _confirm(
+                context,
+                title: 'Download offline AI?',
+                body: 'About $_packSize. It downloads on Wi-Fi only and lets '
+                    'AI Assist answer and search the safety guide with no '
+                    'internet. You can remove it any time here.',
+                action: 'Download',
+              )) {
+                await cubit.download();
+              }
+            },
+            child: const Text('Download'),
+          );
+        } else {
+          trailing = const SizedBox.shrink();
+        }
+
+        return _Row(
+          icon: Icons.offline_bolt_rounded,
+          title: 'Offline AI pack',
+          subtitle: _subtitle(s),
+          trailing: trailing,
         );
       },
     );

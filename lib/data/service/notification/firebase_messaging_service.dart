@@ -6,6 +6,7 @@ import 'dart:ui' show Color;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -32,6 +33,35 @@ class FirebaseMessagingService {
 
   String? _fcmToken;
   String? get fcmToken => _fcmToken;
+
+  // Last successful registration with the backend. Area alerts only reach a
+  // token whose registration carried a position, so a token registered before
+  // location was allowed (e.g. right after a fresh install) is re-sent once
+  // permission exists.
+  DateTime? _registeredAt;
+  bool _registeredWithPosition = false;
+  bool _registering = false;
+  AppLifecycleListener? _lifecycle;
+
+  /// How often a registration is refreshed anyway (keeps the area current).
+  static const registrationMaxAge = Duration(hours: 6);
+
+  /// Whether the device token should be sent to the backend again.
+  ///
+  /// * never registered → yes
+  /// * registered without a position, and location is now allowed → yes
+  /// * registered more than [registrationMaxAge] ago → yes
+  @visibleForTesting
+  static bool shouldRefreshRegistration({
+    required DateTime? registeredAt,
+    required bool registeredWithPosition,
+    required bool locationAllowed,
+    required DateTime now,
+  }) {
+    if (registeredAt == null) return true;
+    if (!registeredWithPosition && locationAllowed) return true;
+    return now.difference(registeredAt) >= registrationMaxAge;
+  }
 
   void Function(Map<String, dynamic> data)? _onOpen;
   Map<String, dynamic>? _pendingOpen;
@@ -84,6 +114,14 @@ class FirebaseMessagingService {
           _fcmToken = newToken;
           registerTokenWithBackend();
         });
+
+        // Back in the foreground: after a permission dialog, returning from
+        // Settings, or a long time in the background. Re-registers when the
+        // area is missing or stale, so a fresh install gets area alerts as
+        // soon as location is allowed.
+        _lifecycle ??= AppLifecycleListener(
+          onResume: () => unawaited(refreshRegistrationIfNeeded()),
+        );
 
         // Sign-in / sign-out: re-register so the token follows the account
         // (a signed-out device still gets area alerts).
@@ -239,15 +277,34 @@ class FirebaseMessagingService {
     } catch (_) {}
   }
 
+  Future<bool> _locationAllowed() async {
+    try {
+      final permission = await Geolocator.checkPermission();
+      return permission == LocationPermission.always ||
+          permission == LocationPermission.whileInUse;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Re-sends the token when [shouldRefreshRegistration] says so. Cheap to
+  /// call often (it only checks the permission), e.g. on every app resume.
+  Future<void> refreshRegistrationIfNeeded() async {
+    if (_registering || _fcmToken == null) return;
+    final refresh = shouldRefreshRegistration(
+      registeredAt: _registeredAt,
+      registeredWithPosition: _registeredWithPosition,
+      locationAllowed: await _locationAllowed(),
+      now: DateTime.now(),
+    );
+    if (refresh) await registerTokenWithBackend();
+  }
+
   /// The device's position, only when the citizen already allowed location
   /// (never prompts here). The backend uses it to target area alerts.
   Future<Position?> _consentedPosition() async {
     try {
-      final permission = await Geolocator.checkPermission();
-      if (permission != LocationPermission.always &&
-          permission != LocationPermission.whileInUse) {
-        return null;
-      }
+      if (!await _locationAllowed()) return null;
       return await Geolocator.getLastKnownPosition() ??
           await Geolocator.getCurrentPosition(
             locationSettings: const LocationSettings(
@@ -264,11 +321,19 @@ class FirebaseMessagingService {
   /// fan-out can target this device. Best-effort; failures are non-fatal.
   Future<void> registerTokenWithBackend() async {
     final token = _fcmToken;
-    if (token == null || token.isEmpty) return;
+    if (token == null || token.isEmpty || _registering) return;
 
     final base = AppConfig.apiBaseUrl;
     if (base.isEmpty) return;
+    _registering = true;
+    try {
+      await _register(token, base);
+    } finally {
+      _registering = false;
+    }
+  }
 
+  Future<void> _register(String token, String base) async {
     String platform = 'android';
     try {
       if (Platform.isIOS) platform = 'ios';
@@ -288,7 +353,7 @@ class FirebaseMessagingService {
     final position = await _consentedPosition();
 
     try {
-      await http
+      final response = await http
           .post(
             Uri.parse('$base/notifications/register-device'),
             headers: {
@@ -304,8 +369,12 @@ class FirebaseMessagingService {
             }),
           )
           .timeout(const Duration(seconds: 5));
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        _registeredAt = DateTime.now();
+        _registeredWithPosition = position != null;
+      }
     } catch (e) {
-      // Non-fatal: token will be retried on next launch / refresh.
+      // Non-fatal: retried on the next resume, launch or token refresh.
     }
   }
 

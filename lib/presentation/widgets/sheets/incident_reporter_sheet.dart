@@ -21,6 +21,7 @@ import 'package:vanguard_mobile/domain/incidents/incident_reporter_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/my_reports_cubit.dart';
 import 'package:vanguard_mobile/domain/weather/weather_cubit.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
+import 'package:vanguard_mobile/presentation/widgets/sheets/hazard_type_tile.dart';
 
 /// Modal bottom sheet for citizens to report a disaster incident.
 class IncidentReporterSheet extends StatefulWidget {
@@ -551,7 +552,11 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
                       color: aid.bg,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(Icons.how_to_reg_rounded, size: 28, color: aid.ink),
+                    child: Icon(
+                      Icons.how_to_reg_rounded,
+                      size: 28,
+                      color: aid.ink,
+                    ),
                   ),
                   const SizedBox(width: 14),
                   Text(
@@ -897,17 +902,23 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
     HomePalette palette,
   ) {
     final cubit = context.read<IncidentReporterCubit>();
-    return GridView.count(
+    return GridView(
       padding: EdgeInsets.zero,
-      crossAxisCount: 3,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 10,
-      crossAxisSpacing: 10,
-      childAspectRatio: 1.45,
+      // Height from the content, not the width: a fixed aspect ratio
+      // overflowed on narrow phones with a larger system font size.
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        mainAxisExtent: HazardTypeTile.heightFor(
+          MediaQuery.textScalerOf(context),
+        ),
+      ),
       children: [
         for (final type in IncidentReporterSheet._disasterTypes)
-          _TypeTile(
+          HazardTypeTile(
             label: type,
             icon: _typeIcon(type),
             selected: state.disasterType == type,
@@ -1394,7 +1405,11 @@ class _IncidentReporterSheetState extends State<IncidentReporterSheet> {
           Text(
             'Runs on your phone, even offline. Suggests the hazard type and a '
             'description you can edit.',
-            style: TextStyle(fontSize: 12, height: 1.35, color: palette.inkSoft),
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.35,
+              color: palette.inkSoft,
+            ),
           ),
         ],
       ),
@@ -1598,63 +1613,3 @@ class _InlineError extends StatelessWidget {
 
 /// One disaster-type choice: navy with a white icon when picked, white with
 /// a light-blue icon disc otherwise.
-class _TypeTile extends StatelessWidget {
-  const _TypeTile({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = HomePalette.of(context);
-    return Material(
-      color: selected ? palette.primary : palette.surface,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: selected
-                      ? Colors.white.withValues(alpha: 0.18)
-                      : palette.disc,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  icon,
-                  size: 18,
-                  color: selected ? Colors.white : palette.discIcon,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: selected ? Colors.white : palette.ink,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
