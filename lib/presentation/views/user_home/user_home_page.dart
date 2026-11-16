@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
 import 'package:vanguard_mobile/domain/location/location_cubit.dart';
+import 'package:vanguard_mobile/data/model/home/weather.dart';
 import 'package:vanguard_mobile/domain/weather/weather_cubit.dart';
 import 'package:vanguard_mobile/presentation/layout/user_home/panic_overlay.dart';
 import 'package:vanguard_mobile/presentation/widgets/home/flood_sensor_card.dart';
@@ -70,6 +71,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final panicMode = context.select<HomeCubit, bool>((c) => c.state.panicMode);
     final palette = HomePalette.of(context);
     final topInset = MediaQuery.paddingOf(context).top;
+    // the first entry is the user's own place
+    final weather = context.select<WeatherCubit, WeatherInfo?>(
+      (c) => c.state.data?.firstOrNull,
+    );
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -83,7 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Stack(
                   children: [
-                    HomeHeaderScene(height: topInset + 155),
+                    HomeHeaderScene(height: topInset + 155, weather: weather),
                     Padding(
                       padding: EdgeInsets.fromLTRB(
                         _pagePadding,

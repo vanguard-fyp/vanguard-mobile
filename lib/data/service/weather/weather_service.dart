@@ -6,7 +6,7 @@ class WeatherService {
   Future<WeatherInfo?> fetchWeather(double lat, double lon, String city) async {
     try {
       final url =
-          'https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&current_weather=true';
+          'https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&hourly=weather_code&forecast_hours=4&current_weather=true';
       final response = await http.get(
         Uri.parse(url),
         headers: {'User-Agent': 'VanguardApp/1.0 (mobile)'},
@@ -25,11 +25,26 @@ class WeatherService {
             temperature: temp,
             condition: weatherMap['desc']!,
             iconUrl: weatherMap['icon']!,
+            code: code,
+            isDay: (current['is_day'] as num?)?.toInt() != 0,
+            soonCode: _worstSoon(data['hourly']),
           );
         }
       }
     } catch (_) {}
     return null;
+  }
+
+  /// The most severe weather code in the next few forecast hours, if any.
+  int? _worstSoon(dynamic hourly) {
+    final codes = hourly is Map ? hourly['weather_code'] : null;
+    if (codes is! List) return null;
+    int? worst;
+    for (final c in codes) {
+      final v = (c as num?)?.toInt();
+      if (v != null && (worst == null || v > worst)) worst = v;
+    }
+    return worst;
   }
 
   Map<String, String> _weatherCodeMap(int code) {
