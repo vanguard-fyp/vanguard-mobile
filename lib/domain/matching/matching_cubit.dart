@@ -42,9 +42,6 @@ class MatchingCubit extends Cubit<MatchingState> {
     }
   }
 
-  /// Connects the user straight to the AI voice assistant, skipping the human
-  /// matching queue. Emits an AI [VoiceRoom] so listeners navigate to the AI
-  /// session page.
   Future<void> startAiAssistant() async {
     _cancelAIFallbackTimer();
     emit(state.copyWith(isSearching: false, role: 'requester', error: null));
@@ -52,9 +49,6 @@ class MatchingCubit extends Cubit<MatchingState> {
     emit(state.copyWith(isSearching: false, currentRoom: aiRoom));
   }
 
-  /// Creates a persisted AI [VoiceRoom] for the signed-in user. Never throws:
-  /// if the insert fails the caller still gets a local-only AI room so they are
-  /// always connected to Vanguard AI Assist (the failure is logged).
   Future<VoiceRoom> openAIRoom() async {
     final userId = Supabase.instance.client.auth.currentUser?.id ?? 'mock-user';
     try {
@@ -79,16 +73,12 @@ class MatchingCubit extends Cubit<MatchingState> {
   Future<void> cancelMatching() async {
     _cancelAIFallbackTimer();
     await _service.leaveQueue();
-    // FIX (task 4): use clearRoom:true so currentRoom is actually set to null.
     emit(state.copyWith(isSearching: false, clearRoom: true));
   }
 
-  /// AI handover notes for the caller in a human call (helper side).
   Future<Map<String, dynamic>?> fetchHandoverNotes(String requesterId) =>
       _service.fetchHandoverNotes(requesterId);
 
-  /// Marks an AI room completed when its session ends (AI rooms are created
-  /// directly, so nothing else closes them). Best effort.
   Future<void> closeAIRoom(String roomId) async {
     try {
       await _service.endRoom(roomId);
@@ -98,7 +88,6 @@ class MatchingCubit extends Cubit<MatchingState> {
     }
   }
 
-  /// Marks the room completed so the other side's call ends too.
   Future<void> endCall([String? roomId]) async {
     final id = roomId ?? state.currentRoom?.roomId;
     _service.stopListeningRoomStatus();
@@ -118,7 +107,6 @@ class MatchingCubit extends Cubit<MatchingState> {
     _cancelAIFallbackTimer();
 
     if (room.status == 'completed') {
-      // Call completed — preserve room for navigation side-effect then reset
       _service.stopListeningRoomStatus();
       emit(
         state.copyWith(
@@ -142,8 +130,7 @@ class MatchingCubit extends Cubit<MatchingState> {
 
   void _startAIFallbackTimer(String role) {
     _cancelAIFallbackTimer();
-
-    // Only arm for requester role — helpers never need AI fallback
+    
     if (role != 'requester') return;
 
     _aiFallbackTimer = Timer(const Duration(seconds: 10), () async {

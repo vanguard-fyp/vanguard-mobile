@@ -39,4 +39,3 @@ class MediaUploadException implements Exception {
   @override
   String toString() => 'MediaUploadException: $message';
 }
-

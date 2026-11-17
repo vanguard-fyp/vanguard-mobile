@@ -7,6 +7,8 @@ import 'package:vanguard_mobile/core/theme/home_palette.dart';
 import 'package:vanguard_mobile/data/model/announcement/announcement.dart';
 import 'package:vanguard_mobile/domain/announcement/announcement_cubit.dart';
 import 'package:vanguard_mobile/core/utils/myr_time.dart';
+import 'package:vanguard_mobile/core/utils/ai_markdown.dart';
+import 'package:vanguard_mobile/presentation/widgets/utils/ai_text.dart';
 
 enum _Filter { all, unread }
 
@@ -436,7 +438,7 @@ class _NotificationRowState extends State<_NotificationRow> {
                     children: [
                       Expanded(
                         child: Text(
-                          _readable(a.title),
+                          _readable(AiMarkdown.plain(a.title)),
                           style: TextStyle(
                             fontSize: 14.5,
                             height: 1.3,
@@ -492,7 +494,7 @@ class _NotificationRowState extends State<_NotificationRow> {
                   AnimatedSize(
                     duration: const Duration(milliseconds: 180),
                     alignment: Alignment.topCenter,
-                    child: Text(
+                    child: AiText(
                       a.content,
                       maxLines: _expanded ? null : 2,
                       overflow: _expanded

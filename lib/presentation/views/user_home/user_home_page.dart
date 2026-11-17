@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 
 import 'package:vanguard_mobile/domain/home_page/home_cubit.dart';
 import 'package:vanguard_mobile/domain/incidents/incident_feed_cubit.dart';
 import 'package:vanguard_mobile/domain/location/location_cubit.dart';
+import 'package:vanguard_mobile/core/sos_shortcut.dart';
 import 'package:vanguard_mobile/data/model/home/weather.dart';
 import 'package:vanguard_mobile/domain/weather/weather_cubit.dart';
 import 'package:vanguard_mobile/presentation/layout/user_home/panic_overlay.dart';
@@ -35,7 +37,27 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadIncidents());
+    SosShortcut.requested.addListener(_onShortcut);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _onShortcut();
+      _loadIncidents();
+    });
+  }
+
+  @override
+  void dispose() {
+    SosShortcut.requested.removeListener(_onShortcut);
+    super.dispose();
+  }
+
+  void _startSos() {
+    HapticFeedback.heavyImpact();
+    context.read<HomeCubit>().setPanicMode(true);
+  }
+
+  /// "Send SOS" chosen from the app icon: start the same countdown.
+  void _onShortcut() {
+    if (mounted && SosShortcut.take()) _startSos();
   }
 
   Future<void> _loadIncidents() async {
@@ -101,7 +123,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           const HomeGreetingHeader(),
                           const SizedBox(height: 45),
                           SosHeroCard(
-                            onActivate: () => showSosActionSheet(context),
+                            onActivate: _startSos,
+                            onOptions: () => showSosActionSheet(context),
                           ),
                         ],
                       ),

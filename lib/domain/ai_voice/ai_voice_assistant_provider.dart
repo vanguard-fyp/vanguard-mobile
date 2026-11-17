@@ -355,12 +355,7 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
         lat: position?.latitude,
         lng: position?.longitude,
       );
-      // Online mode is the original flow, untouched by the on-device AI:
-      // backend reply, its places and its human handover — or, if the
-      // backend fails, the service's own keyword fallback (which still hands
-      // over when the caller asks for a person).
-      // The backend has the offline turns now; keep them if it was not
-      // actually reached, so the next message tries again.
+
       if (turn.fromBackend && carried > 0) {
         _pendingOffline.removeRange(0, carried);
       }
@@ -435,10 +430,6 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
     List<AIChatMessage> updatedMessages,
   ) async {
     try {
-      // GPS works without internet; nearest places come from the facility
-      // list saved the last time the phone was online.
-      // Asking for a person with no network: no responder can be reached,
-      // so say so plainly instead of answering something else.
       if (AIVoiceService.asksForHuman(text)) {
         const reply =
             "You're offline, so I can't connect you to a person right now. "
@@ -468,7 +459,6 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
         content: '',
         onDevice: true,
         places: plan.places,
-        // A places-only answer is not drawn from the guides.
         sources: plan.placesOnly
             ? const []
             : [
@@ -477,7 +467,7 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
               ],
       );
       final buffer = StringBuffer();
-      // "Nearest shelter?" is a lookup: answer with the saved places only.
+
       if (!plan.placesOnly) {
         await for (final token in _offline.reply(plan)) {
           if (isClosed) return;
@@ -486,8 +476,6 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
           emit(state.copyWith(messages: [...updatedMessages, reply]));
         }
       }
-      // Nearby places are facts from saved data, written by the app — the
-      // model is never trusted to name one.
       final spoken = [
         buffer.toString().trim(),
         ?plan.placesNote,
@@ -503,7 +491,6 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
       emit(state.copyWith(status: AIAssistantStatus.idle));
     } catch (_) {
       if (isClosed) return;
-      // On-device answer failed: keyword guidance from the voice service.
       final turn = await _ai.sendTurn(_sessionId ?? 'offline', text);
       emit(state.copyWith(
         messages: [
@@ -605,7 +592,6 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
 
   Future<void> toggleListening() async {
     if (_isListening) {
-      // Offline: the tap ends the question; it is then transcribed.
       if (_recordingOffline) {
         await _finishOfflineRecording();
         return;
@@ -618,14 +604,11 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
       return;
     }
 
-    // stop speaking before listening; the caller has moved on
     _dropUnread();
     try {
       await _tts.stop();
     } catch (_) {}
 
-    // No network: the phone's recogniser would fail, so record instead and
-    // let the on-device model listen.
     final online = await _hasNetwork();
     if (!online && _offlineReady()) {
       await _startOfflineRecording();
@@ -651,9 +634,7 @@ class AIAssistantCubit extends Cubit<AIAssistantState> {
 
     try {
       await _stt.listen(
-        // Online: the phone's normal (Google) recogniser, exactly as before.
-        // Offline without the AI models: try local recognition, which works
-        // on phones with downloaded language packs.
+
         listenOptions: online ? null : SpeechListenOptions(onDevice: true),
         onResult: (result) async {
           if (!result.finalResult) return;

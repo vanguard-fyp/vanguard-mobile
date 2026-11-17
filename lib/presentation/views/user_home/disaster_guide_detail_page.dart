@@ -180,7 +180,6 @@ class DisasterGuideDetailPage extends StatelessWidget {
   }
 }
 
-
 class _Hero extends StatelessWidget {
   const _Hero({required this.guide});
 
@@ -310,7 +309,6 @@ class _QuickTip extends StatelessWidget {
   }
 }
 
-
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.title);
 
@@ -399,7 +397,6 @@ class _ChecklistCard extends StatelessWidget {
     );
   }
 }
-
 
 class _SuppliesCard extends StatelessWidget {
   const _SuppliesCard({required this.supplies});

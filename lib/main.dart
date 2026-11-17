@@ -26,6 +26,7 @@ import 'package:vanguard_mobile/domain/disaster/gdacs_cubit.dart';
 import 'package:vanguard_mobile/data/service/incidents/gdacs_service.dart';
 import 'package:vanguard_mobile/data/service/matching/matching_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:vanguard_mobile/core/sos_shortcut.dart';
 import 'package:vanguard_mobile/data/service/announcement/announcement_service.dart';
 import 'package:vanguard_mobile/data/service/incidents/incident_service.dart';
 import 'package:vanguard_mobile/data/service/notification/media_upload_service.dart';
@@ -57,7 +58,7 @@ void main() async {
 
   await AppConfig.initialize();
 
-  // On-device AI engine 
+  // On-device AI engine
   await EdgeAiService.instance.initialize();
 
   // Map tiles seen online are kept for offline use.
@@ -74,7 +75,7 @@ void main() async {
     try {
       await supabaseBootstrap.initializeSupabase();
     } catch (e) {
-      // 
+      //
     }
   }
 
@@ -101,6 +102,7 @@ void main() async {
     prefs,
   )..restore();
   final sosRelayCubit = SosRelayCubit(SosRelayService(), floodSensorCubit);
+  SosShortcut.init(onChosen: () => router.go('/home'));
   FirebaseMessagingService().onOpen = (data) {
     WidgetsBinding.instance
       ..addPostFrameCallback((_) => openPushTarget(router, data))

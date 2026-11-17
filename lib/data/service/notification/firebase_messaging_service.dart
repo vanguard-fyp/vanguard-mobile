@@ -12,6 +12,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:vanguard_mobile/core/config/app_config.dart';
+import 'package:vanguard_mobile/core/utils/ai_markdown.dart';
 
 // Top-level function for background message handling
 @pragma('vm:entry-point')
@@ -253,8 +254,12 @@ class FirebaseMessagingService {
     try {
       await _localNotifications.show(
         id: message.hashCode,
-        title: message.notification?.title ?? 'Disaster Alert',
-        body: message.notification?.body ?? 'New alert received',
+        title: AiMarkdown.plain(
+          message.notification?.title ?? 'Disaster Alert',
+        ),
+        body: AiMarkdown.plain(
+          message.notification?.body ?? 'New alert received',
+        ),
         notificationDetails: notificationDetails,
         payload: jsonEncode(message.data),
       );
