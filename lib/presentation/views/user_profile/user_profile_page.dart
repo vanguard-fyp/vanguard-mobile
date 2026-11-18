@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vanguard_mobile/core/sos_shortcut.dart';
 import 'package:vanguard_mobile/data/service/edge_ai/edge_ai_service.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/domain/edge_ai/edge_ai_cubit.dart';
@@ -327,7 +328,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           ),
           const SizedBox(height: 22),
 
-          const _GroupLabel('Preferences'),
+          if (SosShortcut.hasPowerPress) ...[
+            const _GroupLabel(
+              'Emergency shortcuts'
+            ),
+            const _Group(children: [_PowerPressRow(), _SosTileRow()]),
+            const SizedBox(height: 22),
+          ],
+
+          const _GroupLabel('Alerts'),
           _Group(
             children: [
               _Row(
@@ -339,8 +348,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   onChanged: _handleNotificationToggle,
                 ),
               ),
-              const _FloodSensorRow(),
-              const _OfflineAiRow(),
               _Row(
                 icon: Icons.place_rounded,
                 title: _placeName != null && _placeName!.isNotEmpty
@@ -361,6 +368,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 22),
+
+          const _GroupLabel('Works offline'),
+          const _Group(children: [_FloodSensorRow(), _OfflineAiRow()]),
           const SizedBox(height: 26),
 
           FilledButton.icon(
@@ -616,21 +627,37 @@ class _Shortcut extends StatelessWidget {
 }
 
 class _GroupLabel extends StatelessWidget {
-  const _GroupLabel(this.text);
+  const _GroupLabel(this.text, {this.note});
 
   final String text;
 
+  /// One short line under the label, when the group needs it.
+  final String? note;
+
   @override
   Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
-          color: HomePalette.of(context).ink,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: palette.ink,
+            ),
+          ),
+          if (note != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              note!,
+              style: TextStyle(fontSize: 12.5, color: palette.inkSoft),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -779,6 +806,95 @@ class _FloodSensorRow extends StatelessWidget {
   }
 }
 
+/// Opt-in: pressing power 3 times, about 1 a second, starts the SOS countdown.
+class _PowerPressRow extends StatefulWidget {
+  const _PowerPressRow();
+
+  @override
+  State<_PowerPressRow> createState() => _PowerPressRowState();
+}
+
+class _PowerPressRowState extends State<_PowerPressRow> {
+  bool? _on;
+
+  @override
+  void initState() {
+    super.initState();
+    SosShortcut.powerPressOn().then((on) {
+      if (mounted) setState(() => _on = on);
+    });
+  }
+
+  Future<void> _toggle(bool value) async {
+    // The SOS alert is a notification, so it needs that permission.
+    if (value) await Permission.notification.request();
+    final on = await SosShortcut.setPowerPress(value);
+    if (!mounted) return;
+    setState(() => _on = on);
+    final messenger = ScaffoldMessenger.of(context);
+    if (value && !on) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not turn on power button SOS.')),
+      );
+      return;
+    }
+    // Without this the alert stays a silent banner on the lock screen.
+    if (on && !await SosShortcut.canOpenOverLock()) {
+      messenger.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 8),
+          content: const Text(
+            'Allow Vanguard to show alerts over the lock screen, '
+            'so the SOS opens straight away.',
+          ),
+          action: SnackBarAction(
+            label: 'Allow',
+            onPressed: SosShortcut.openOverLockSettings,
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _Row(
+      icon: Icons.power_settings_new_rounded,
+      title: 'Power button SOS',
+      subtitle:
+          'Press power 3 times, about 1 a second. Too fast opens the camera.',
+      trailing: Switch(
+        value: _on ?? false,
+        onChanged: _on == null ? null : _toggle,
+      ),
+    );
+  }
+}
+
+/// Adds "Vanguard SOS" to the Quick Settings panel.
+class _SosTileRow extends StatelessWidget {
+  const _SosTileRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return _Row(
+      icon: Icons.dashboard_customize_rounded,
+      title: 'SOS in Quick Settings',
+      subtitle: 'Swipe down from the top and tap Vanguard SOS',
+      onTap: () async {
+        final messenger = ScaffoldMessenger.of(context);
+        final result = await SosShortcut.addTile();
+        final text = switch (result) {
+          'added' => 'Vanguard SOS is in Quick Settings.',
+          'declined' => 'Not added.',
+          _ => 'Swipe down twice, tap the pencil, and drag Vanguard SOS in.',
+        };
+        messenger.showSnackBar(SnackBar(content: Text(text)));
+      },
+    );
+  }
+}
+
 /// The optional offline AI pack: nothing downloads until the user asks.
 class _OfflineAiRow extends StatelessWidget {
   const _OfflineAiRow();
@@ -852,7 +968,8 @@ class _OfflineAiRow extends StatelessWidget {
               if (await _confirm(
                 context,
                 title: 'Cancel the download?',
-                body: 'What was downloaded so far is deleted to free space. '
+                body:
+                    'What was downloaded so far is deleted to free space. '
                     'You can download the pack again later.',
                 action: 'Cancel download',
               )) {
@@ -867,7 +984,8 @@ class _OfflineAiRow extends StatelessWidget {
               if (await _confirm(
                 context,
                 title: 'Remove offline AI?',
-                body: 'Frees about $_packSize. AI Assist and the safety guide '
+                body:
+                    'Frees about $_packSize. AI Assist and the safety guide '
                     'search will need internet again.',
                 action: 'Remove',
               )) {
@@ -882,7 +1000,8 @@ class _OfflineAiRow extends StatelessWidget {
               if (await _confirm(
                 context,
                 title: 'Download offline AI?',
-                body: 'About $_packSize. It downloads on Wi-Fi only and lets '
+                body:
+                    'About $_packSize. It downloads on Wi-Fi only and lets '
                     'AI Assist answer and search the safety guide with no '
                     'internet. You can remove it any time here.',
                 action: 'Download',

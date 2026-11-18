@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import 'package:vanguard_mobile/core/utils/address.dart';
 import 'package:vanguard_mobile/core/theme/app_colors.dart';
 import 'package:vanguard_mobile/core/theme/app_tints.dart';
 import 'package:vanguard_mobile/core/theme/home_palette.dart';
@@ -126,7 +127,6 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
     return _IncidentContent(incident: incident);
   }
 }
-
 
 IconData _hazardIcon(String type) => switch (type.toLowerCase()) {
   'flood' || 'flash flood' => Icons.water_rounded,
@@ -325,10 +325,7 @@ class _Hero extends StatelessWidget {
       iconPadding: const EdgeInsets.all(18),
     );
     final tint = _statusTint(context, incident.status);
-    final place = [
-      if (incident.location.isNotEmpty) incident.location,
-      if ((incident.district ?? '').isNotEmpty) incident.district!,
-    ].join(', ');
+    final place = joinAddress([incident.location, incident.district]);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
@@ -564,12 +561,12 @@ class _LocationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
-    final address = [
-      if (incident.location.isNotEmpty) incident.location,
-      if ((incident.district ?? '').isNotEmpty) incident.district!,
-      if ((incident.state ?? '').isNotEmpty) incident.state!,
-      if ((incident.postcode ?? '').isNotEmpty) incident.postcode!,
-    ].join(', ');
+    final address = joinAddress([
+      incident.location,
+      incident.district,
+      incident.state,
+      incident.postcode,
+    ]);
     final hasCoords = incident.lat != null && incident.lng != null;
 
     return _WhiteCard(
@@ -629,11 +626,11 @@ class _LocationCard extends StatelessWidget {
               lat: incident.lat!,
               lng: incident.lng!,
               name: incident.title,
-              place: [
-                if (incident.location.isNotEmpty) incident.location,
-                if ((incident.district ?? '').isNotEmpty) incident.district!,
-                if ((incident.state ?? '').isNotEmpty) incident.state!,
-              ].join(', '),
+              place: joinAddress([
+                incident.location,
+                incident.district,
+                incident.state,
+              ]),
             ),
           ],
         ],

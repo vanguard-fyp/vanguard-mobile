@@ -93,5 +93,7 @@ flutter {
 }
 
 dependencies { // Required by flutter_local_notifications 
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5") 
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // Power-button SOS service and Quick Settings tile
+    implementation("androidx.core:core-ktx:1.13.1")
 }

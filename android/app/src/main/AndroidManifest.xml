@@ -7,6 +7,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Power-button SOS: an opt-in service that counts quick presses. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Flood sensor alarm: hears Bluetooth broadcasts, never derives location from them. -->
@@ -63,6 +68,32 @@
                 <data android:scheme="zowe" android:host="callback" />
             </intent-filter>
         </activity>
+        <!-- SOS from outside the app: power-button presses and Quick Settings tile. -->
+        <service
+            android:name=".PowerPressService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Starts an emergency SOS when the user presses the power button three times quickly" />
+        </service>
+        <receiver
+            android:name=".PowerPressBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".SosTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_vanguard"
+            android:label="Vanguard SOS"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <!-- Push notifications shown by Android while the app is in the
              background or closed: Vanguard logo, brand colour, alert channel. -->
         <meta-data

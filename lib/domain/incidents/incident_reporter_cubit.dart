@@ -296,7 +296,7 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
     String? district,
     String? postcode,
     String?
-    stateProvince, // renamed: avoids shadowing the cubit's 'state' getter
+    stateProvince,
     String? weatherCondition,
   }) async {
     if (!state.isValid) return;
@@ -309,8 +309,7 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
       weatherCondition: weatherCondition,
     );
 
-    // No connection at all: keep the report on the phone and send it
-    // automatically later, instead of failing every upload.
+
     if (!await _online()) {
       await _queue(payload);
       return;
@@ -325,9 +324,6 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
       ),
     );
 
-    // Phase 1: upload all media. If any file fails, stop before submitting so
-    // the citizen sees which ones failed and can retry (submit again) or
-    // remove them — a phone-only path is never sent as evidence.
     final urls = <String>[];
     final failed = <int>[];
 
@@ -342,8 +338,6 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
       }
     }
 
-    // The connection dropped mid-upload: save the whole report for later
-    // (photos are uploaded again then) rather than asking for a retry.
     if (failed.isNotEmpty && (networkFailure || !await _online())) {
       await _queue(payload);
       return;
@@ -362,7 +356,6 @@ class IncidentReporterCubit extends Cubit<IncidentReporterState> {
       return;
     }
 
-    // Phase 2: submit incident
     emit(
       state.copyWith(
         isUploading: false,
