@@ -2,9 +2,11 @@
 ///
 /// A stored location is often already a full address ("Jalan X, 43000 Kajang,
 /// Selangor, Malaysia"), so adding the district, state and postcode again
-/// repeats them. Each piece is split on commas, and a part is dropped when an
-/// earlier part already says it (same text, or contains it, as "43000" inside
-/// "43000 Kajang"). A later, fuller part replaces a shorter one it contains.
+/// repeated them. Each piece is split on commas and a part is dropped when it
+/// was already said (ignoring case and any postcode, so "Kajang" after
+/// "43000 Kajang" goes). A bare postcode is dropped when an earlier part holds
+/// it, and a later part holding it replaces the bare postcode. Names only
+/// match whole, so "Perak" stays next to "Hilir Perak".
 String joinAddress(Iterable<String?> pieces) {
   final kept = <String>[];
   for (final piece in pieces) {
@@ -12,32 +14,30 @@ String joinAddress(Iterable<String?> pieces) {
     for (final raw in piece.split(',')) {
       final part = raw.trim();
       if (part.isEmpty) continue;
-      final low = part.toLowerCase();
-      if (kept.any((k) => _says(k.toLowerCase(), low))) continue;
-      final at = kept.indexWhere((k) => _says(low, k.toLowerCase()));
-      if (at < 0) {
+      final name = _name(part);
+      final said = kept.any(
+        (k) => (name.isNotEmpty && _name(k) == name) || _holds(k, part),
+      );
+      if (said) continue;
+      final bare = kept.indexWhere((k) => _holds(part, k));
+      if (bare < 0) {
         kept.add(part);
-        continue;
+      } else {
+        kept[bare] = part;
       }
-      // keep the fuller part where the first shorter one stood
-      final rest = [
-        for (var i = 0; i < kept.length; i++)
-          if (i == at)
-            part
-          else if (i < at || !_says(low, kept[i].toLowerCase()))
-            kept[i],
-      ];
-      kept
-        ..clear()
-        ..addAll(rest);
     }
   }
   return kept.join(', ');
 }
 
-/// Whether [whole] already contains [part] as whole words.
-bool _says(String whole, String part) {
-  if (whole == part) return true;
-  return RegExp('(^|[^a-z0-9])${RegExp.escape(part)}(\$|[^a-z0-9])')
-      .hasMatch(whole);
-}
+/// The part without its postcode, lower-cased: "43000 Kajang" is "kajang".
+String _name(String part) => part
+    .replaceAll(RegExp(r'\d+'), ' ')
+    .trim()
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .toLowerCase();
+
+/// Whether [whole] contains the postcode [code] as its own number.
+bool _holds(String whole, String code) =>
+    RegExp(r'^\d+$').hasMatch(code) &&
+    RegExp(r'(^|\D)' + code + r'(\D|$)').hasMatch(whole);

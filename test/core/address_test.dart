@@ -41,8 +41,7 @@ void main() {
     expect(joinAddress(['43000', '43000 Kajang']), '43000 Kajang');
   });
 
-  test('a word inside a longer name is not treated as a repeat', () {
-    expect(joinAddress(['Kota Bharu', 'Bharu']), 'Kota Bharu');
-    expect(joinAddress(['Kelantan', 'Kelantan Utara']), 'Kelantan Utara');
+  test('a state inside a district name is kept', () {
+    expect(joinAddress(['Hilir Perak', 'Perak']), 'Hilir Perak, Perak');
   });
 }
