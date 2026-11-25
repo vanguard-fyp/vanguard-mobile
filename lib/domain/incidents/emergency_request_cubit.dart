@@ -176,10 +176,7 @@ class EmergencyRequestCubit extends Cubit<EmergencyRequestState> {
   Future<void> submit(String reporterContact) async {
     if (!state.isValid || state.isUploading || state.isSubmitting) return;
 
-    // Marked busy before any await, so a second tap cannot send it twice.
     emit(state.copyWith(isUploading: true, error: null));
-    // If the send fails for lack of connection (immediate when offline), the
-    // request is kept on the phone and sent automatically later.
     final payload = _payload(reporterContact);
 
     final urls = <String>[];

@@ -69,6 +69,41 @@ void main() {
     expect(find.textContaining('Places: Google'), findsOneWidget);
   });
 
+  testWidgets('a ready tab shows results while slower tabs keep loading', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: EvacRoutePlannerSheet(
+              loadPlan: (need, _) => need == 'shelter'
+                  ? Future.value(sampleRoutes)
+                  : Future.delayed(const Duration(seconds: 30), () => sampleRoutes),
+              onSelect: (_) {},
+              onNoRoute: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    // Shelter is ready and shown immediately, not hidden behind the others.
+    expect(find.text('Best'), findsOneWidget);
+
+    // Switching to a still-loading tab shows live progress instead.
+    await tester.tap(find.text('Medical help'));
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.textContaining('AI is analysing live conditions'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Best'), findsOneWidget);
+  });
+
   testWidgets('tapping a card selects that place', (tester) async {
     EvacuationRoute? picked;
     await tester.pumpWidget(sheetApp(onSelect: (r) => picked = r));

@@ -99,8 +99,6 @@ class AuthService {
           dotenv.env['FLUTTER_SUPABASE_GOOGLE_ANDROIDCLIENT'];
 
       await _googleSignIn.initialize(
-        // On Android with Google Identity (Credential Manager), clientId must not be set;
-        // serverClientId is used to request the ID token.
         clientId: kIsWeb
             ? webClientId
             : (Platform.isAndroid ? null : androidClientId),
@@ -153,6 +151,15 @@ class AuthService {
         );
       }
 
+      // MFA
+      final aal = _supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal.currentLevel != AuthenticatorAssuranceLevels.aal2) {
+        final factors = await _supabase.auth.mfa.listFactors();
+        if (factors.totp.isNotEmpty) {
+          throw ForceMfaException(factors.totp.first.id);
+        }
+      }
+
       // Update auth user metadata
       await _supabase.auth.updateUser(
         UserAttributes(
@@ -195,6 +202,8 @@ class AuthService {
             appUser.displayName,
         status: isExistingUser ? 'existing' : 'new_google',
       );
+    } on ForceMfaException {
+      rethrow; // the login/register page routes this to /mfa-verify
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) {
         return null;
@@ -271,7 +280,6 @@ class AuthService {
       } catch (_) {}
       await verifier.dispose();
     }
-
     await _supabase.auth.updateUser(UserAttributes(password: newPassword));
   }
 
@@ -307,13 +315,9 @@ class AuthService {
             fileOptions: const FileOptions(upsert: true),
           );
         }
-
-        // Cache-bust so the UI reloads the new image
-        avatarUrl =
-            '${storage.getPublicUrl(fileName)}?v=${DateTime.now().millisecondsSinceEpoch}';
+        avatarUrl ='${storage.getPublicUrl(fileName)}?v=${DateTime.now().millisecondsSinceEpoch}';
       }
 
-      // Step 1: Update Supabase Auth user metadata (requires the user's own JWT).
       final metadataUpdate = <String, dynamic>{};
       if (displayName != null) metadataUpdate['name'] = displayName;
       if (avatarUrl != null) metadataUpdate['profile_link'] = avatarUrl;

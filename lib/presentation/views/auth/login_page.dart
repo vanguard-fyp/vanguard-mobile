@@ -109,8 +109,13 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
       if (!mounted) return;
       if (user == null) return; // user cancelled — no message needed
 
+      context.read<AuthCubit>().setMfaFactor(null);
       showCustomSnackbar(context, 'Login successful!', isError: false);
       context.go('/home');
+    } on ForceMfaException catch (e) {
+      if (!mounted) return;
+      context.read<AuthCubit>().setMfaFactor(e.factorId);
+      context.go('/mfa-verify');
     } catch (e) {
       if (!mounted) return;
       showCustomSnackbar(context, _friendlyAuthError(e), isError: true);

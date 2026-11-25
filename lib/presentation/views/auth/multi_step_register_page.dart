@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:vanguard_mobile/data/service/auth/mfa_exception.dart';
 import 'package:vanguard_mobile/domain/auth/auth_cubit.dart';
 import 'package:vanguard_mobile/domain/emergency_contact/emergency_contacts_cubit.dart';
 import 'package:vanguard_mobile/data/model/emergency_contact/emergency_contact.dart';
@@ -249,6 +250,11 @@ class _MultiStepRegisterPageState extends State<MultiStepRegisterPage>
         );
         context.go('/home');
       }
+    } on ForceMfaException catch (e) {
+      // Existing account with MFA on: it must pass the code check first.
+      if (!mounted) return;
+      context.read<AuthCubit>().setMfaFactor(e.factorId);
+      context.go('/mfa-verify');
     } catch (e) {
       if (!mounted) return;
       showCustomSnackbar(context, _friendlyRegisterError(e), isError: true);

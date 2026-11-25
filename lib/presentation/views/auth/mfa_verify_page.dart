@@ -114,7 +114,12 @@ class _MfaVerifyPageState extends State<MfaVerifyPage> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go('/login'),
+          // Cancel the half-finished login: end the pre-MFA (aal1) session
+          // and clear the MFA flag, otherwise the router bounces back here.
+          onPressed: () async {
+            await context.read<AuthCubit>().logout();
+            if (context.mounted) context.go('/login');
+          },
         ),
       ),
       body: SafeArea(

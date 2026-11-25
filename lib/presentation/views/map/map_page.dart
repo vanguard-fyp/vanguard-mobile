@@ -28,6 +28,7 @@ import 'package:vanguard_mobile/presentation/widgets/map/affected_area_sheet.dar
 import 'package:vanguard_mobile/presentation/widgets/map/disaster_sheet.dart';
 import 'package:vanguard_mobile/core/theme/app_tints.dart';
 import 'package:vanguard_mobile/presentation/widgets/map/evacuation_route_sheet.dart';
+import 'package:vanguard_mobile/presentation/views/home_page.dart';
 import 'package:vanguard_mobile/presentation/widgets/map/layer_toggle_panel.dart';
 import 'package:vanguard_mobile/presentation/widgets/utils/ai_text.dart';
 import 'package:vanguard_mobile/core/utils/ai_markdown.dart';
@@ -46,7 +47,10 @@ class MapPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(data: mapTheme(context), child: MapView(focus: focus));
+    return Theme(
+      data: mapTheme(context),
+      child: MapView(focus: focus),
+    );
   }
 }
 
@@ -193,6 +197,29 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     _fabCollapseTimer = Timer(const Duration(seconds: 4), () {
       if (mounted) setState(() => _fabsCollapsed = true);
     });
+    TabBackInterceptor.add(_handleBack);
+  }
+
+  /// System back on the map steps out of the current map mode first (search,
+  /// then route preview / navigation); otherwise the shell returns to the
+  /// previous tab instead of closing the app.
+  bool _handleBack() {
+    if (!mounted) return false;
+    if (_searchFocus.hasFocus) {
+      _searchFocus.unfocus();
+      return true;
+    }
+    if (_suggestions.isNotEmpty ||
+        _searchMarker != null ||
+        _searchController.text.isNotEmpty) {
+      _clearSearch();
+      return true;
+    }
+    if (_navPhase != NavPhase.none) {
+      _exitNavigation();
+      return true;
+    }
+    return false;
   }
 
   @override
@@ -208,6 +235,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
 
   @override
   void dispose() {
+    TabBackInterceptor.remove(_handleBack);
     _netSub?.cancel();
     _positionStreamSubscription?.cancel();
     _searchDebounce?.cancel();
@@ -216,7 +244,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     _searchFocus.dispose();
     super.dispose();
   }
-
 
   Future<void> _initializeLocation() async {
     Position? position;
@@ -334,7 +361,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     }
   }
 
-
   void _moveCamera(LatLng target, double zoom) {
     if (!_mapReady) return;
     _mapController.move(target, zoom);
@@ -376,7 +402,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(60)),
     );
   }
-
 
   Color _facilityColor(String category) {
     final sem = AppSemanticColors.of(context);
@@ -592,7 +617,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       }
     }
 
-    // Public facility markers from Overpass OSM 
+    // Public facility markers from Overpass OSM
     for (final fac in state.facilities) {
       final lat = fac.lat;
       final lng = fac.lng;
@@ -698,7 +723,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     return lines;
   }
 
-
   void _onMapTap(MapDataState state, LatLng latlng) {
     if (!_offline && state.visibleLayers.contains('evacRoutes')) {
       for (final route in state.evacuationRoutes) {
@@ -773,7 +797,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     }
     return false;
   }
-
 
   void _onAffectedAreaTapped(AffectedArea area) {
     showModalBottomSheet(
@@ -1219,7 +1242,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     }
   }
 
-
   /// Block offline directions: stale plans or straight lines may cross unsafe roads.
   bool _blockRoutingOffline() {
     if (!_offline) return false;
@@ -1291,7 +1313,12 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
             for (final z in crossedByBest.take(2))
               for (final via in detourWaypoints(z, origin, destination))
                 _routing
-                    .routes(origin: origin, destination: destination, via: [via], timeout: _routeTimeout)
+                    .routes(
+                      origin: origin,
+                      destination: destination,
+                      via: [via],
+                      timeout: _routeTimeout,
+                    )
                     .catchError((_) => const <RouteResult>[]),
           ]);
           if (!mounted) return;
@@ -1303,18 +1330,24 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
         }
 
         // Clear routes first (fastest first), then the least-exposed ones.
-        final scored = [
-          for (final r in candidates) (route: r, crossed: zonesCrossed(r.points, zones)),
-        ]..sort((a, b) {
-            final e = exposure(a.crossed).compareTo(exposure(b.crossed));
-            return e != 0 ? e : a.route.durationSeconds.compareTo(b.route.durationSeconds);
-          });
+        final scored =
+            [
+              for (final r in candidates)
+                (route: r, crossed: zonesCrossed(r.points, zones)),
+            ]..sort((a, b) {
+              final e = exposure(a.crossed).compareTo(exposure(b.crossed));
+              return e != 0
+                  ? e
+                  : a.route.durationSeconds.compareTo(b.route.durationSeconds);
+            });
         final top = scored.take(3).toList();
 
         setState(() {
           _routeCandidates = [for (final s in top) s.route];
           _routeHazards = [for (final s in top) s.crossed];
-          _destinationHazard = allZones.where((z) => z.contains(destination)).firstOrNull;
+          _destinationHazard = allZones
+              .where((z) => z.contains(destination))
+              .firstOrNull;
           _selectedRoute = 0;
           _shelterRoute = top.first.route.points;
           _isRouting = false;
@@ -1374,17 +1407,26 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     ];
     for (final i in state.activeIncidents) {
       if (i.lat == null || i.lng == null) continue;
-      final serious = const {'critical', 'high'}.contains(i.severity.toLowerCase());
-      final open = !const {'resolved', 'rejected', 'closed'}.contains(i.status.toLowerCase());
+      final serious = const {
+        'critical',
+        'high',
+      }.contains(i.severity.toLowerCase());
+      final open = !const {
+        'resolved',
+        'rejected',
+        'closed',
+      }.contains(i.status.toLowerCase());
       final at = LatLng(i.lat!, i.lng!);
       if (!serious || !open || zones.any((z) => z.contains(at))) continue;
-      zones.add(HazardZone(
-        id: i.id,
-        name: i.title.isNotEmpty ? i.title : '${i.type} incident',
-        severity: i.severity,
-        center: at,
-        radiusMeters: _incidentBufferMeters,
-      ));
+      zones.add(
+        HazardZone(
+          id: i.id,
+          name: i.title.isNotEmpty ? i.title : '${i.type} incident',
+          severity: i.severity,
+          center: at,
+          radiusMeters: _incidentBufferMeters,
+        ),
+      );
     }
     return zones;
   }
@@ -1404,7 +1446,9 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text('$reason — showing a direct guide line. Watch for obstacles.'),
+            content: Text(
+              '$reason — showing a direct guide line. Watch for obstacles.',
+            ),
             duration: const Duration(seconds: 4),
           ),
         );
@@ -1417,7 +1461,11 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   }
 
   /// Leaves the destination pinned without any route line and explains why.
-  void _showNoRoadRoute(String message, LatLng destination, {bool offerGoogleMaps = true}) {
+  void _showNoRoadRoute(
+    String message,
+    LatLng destination, {
+    bool offerGoogleMaps = true,
+  }) {
     if (_navPhase != NavPhase.none) _exitNavigation();
     setState(() => _isRouting = false);
     _moveCamera(destination, 12);
@@ -1430,7 +1478,10 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
           action: offerGoogleMaps
               ? SnackBarAction(
                   label: 'Google Maps',
-                  onPressed: () => openExternalDirections(destination.latitude, destination.longitude),
+                  onPressed: () => openExternalDirections(
+                    destination.latitude,
+                    destination.longitude,
+                  ),
                 )
               : null,
         ),
@@ -1546,9 +1597,14 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
     setState(() {
       _routeCandidates = [result];
       _routeHazards = [
-        zonesCrossed(points, avoidableZones(_hazardZones(), origin, destination)),
+        zonesCrossed(
+          points,
+          avoidableZones(_hazardZones(), origin, destination),
+        ),
       ];
-      _destinationHazard = _hazardZones().where((z) => z.contains(destination)).firstOrNull;
+      _destinationHazard = _hazardZones()
+          .where((z) => z.contains(destination))
+          .firstOrNull;
       _selectedRoute = 0;
       _shelterRoute = points;
       _isRouting = false;
@@ -1566,7 +1622,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       ),
     );
   }
-
 
   void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
@@ -1653,7 +1708,6 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       _searching = false;
     });
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -1959,7 +2013,7 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
           ),
         ),
 
-        // Autocomplete suggestions dropdown 
+        // Autocomplete suggestions dropdown
         if (showSuggestions) ...[
           const SizedBox(height: 6),
           Material(
@@ -2138,15 +2192,18 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
                     final risky = _hazardsFor(i).isNotEmpty;
                     return ChoiceChip(
                       avatar: risky
-                          ? Icon(Icons.warning_amber_rounded, size: 16,
-                              color: selected ? Colors.white : cs.error)
+                          ? Icon(
+                              Icons.warning_amber_rounded,
+                              size: 16,
+                              color: selected ? Colors.white : cs.error,
+                            )
                           : null,
                       label: Text(
                         risky
                             ? 'Through hazard · ${r.etaLabel}'
                             : i == 0
-                                ? 'Safest · ${r.etaLabel}'
-                                : 'Alt · ${r.etaLabel}',
+                            ? 'Safest · ${r.etaLabel}'
+                            : 'Alt · ${r.etaLabel}',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -2197,7 +2254,8 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
   Widget _buildRouteSafetyNote(ColorScheme cs) {
     final crossed = _hazardsFor(_selectedRoute);
     final dest = _destinationHazard;
-    if (crossed.isEmpty && dest == null &&
+    if (crossed.isEmpty &&
+        dest == null &&
         (_routeHazards.isEmpty || _hazardZones().isEmpty)) {
       return const SizedBox.shrink();
     }
@@ -2229,14 +2287,20 @@ class _MapViewState extends State<MapView> with AutomaticKeepAliveClientMixin {
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(12),
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(icon, size: 16, color: fg),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(text, style: TextStyle(fontSize: 12.5, height: 1.35, color: fg)),
+              child: Text(
+                text,
+                style: TextStyle(fontSize: 12.5, height: 1.35, color: fg),
+              ),
             ),
           ],
         ),
@@ -2728,32 +2792,77 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
   String _need = 'shelter';
   final Map<String, Future<List<EvacuationRoute>>> _plans = {};
 
-  /// How many of the three tabs are worked out. Results stay hidden behind
-  /// one loading step until all are ready, so every tab then opens instantly.
-  int _ready = 0;
-  bool get _allReady => _ready >= _needs.length;
+  /// Tabs whose plan has finished (result or error). Each tab shows its own
+  /// result as soon as it is ready instead of waiting for all three.
+  final Set<String> _done = {};
+
+  /// Live loading feedback so a long AI analysis never looks frozen.
+  static const _stages = [
+    'Locating nearby safe places…',
+    'Checking flood zones and road hazards…',
+    'Comparing the safest routes…',
+    'Asking the AI for its recommendation…',
+  ];
+  Timer? _ticker;
+  final Stopwatch _elapsed = Stopwatch();
+
+  void _startTicker() {
+    _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (_done.length >= _needs.length) {
+        _ticker?.cancel();
+        _ticker = null;
+      } else if (!_done.contains(_need)) {
+        setState(() {});
+      }
+    });
+  }
 
   @override
   void initState() {
     super.initState();
+    _elapsed.start();
+    _startTicker();
     // Work out every tab up front, in parallel (the cubit shares any request
     // already running from the background prefetch).
     for (final (key, _, _) in _needs) {
-      _plan(key).then((_) {}, onError: (_) {}).whenComplete(() {
-        if (mounted) setState(() => _ready++);
-      });
+      _plan(key);
     }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
   }
 
   Future<List<EvacuationRoute>> _plan(String need, {bool force = false}) {
     if (force || !_plans.containsKey(need)) {
-      _plans[need] = widget
+      _done.remove(need);
+      if (force) {
+        _elapsed
+          ..reset()
+          ..start();
+        _startTicker();
+      }
+      final future = widget
           .loadPlan(need, force)
           .then(
             (routes) => routes
                 .where((r) => r.safetyLevel?.toLowerCase().trim() != 'avoid')
                 .toList(),
           );
+      _plans[need] = future;
+      future.then((_) {}, onError: (_) {}).whenComplete(() {
+        // Ignore a superseded request (a forced refresh replaced it).
+        if (mounted && identical(_plans[need], future)) {
+          setState(() => _done.add(need));
+          if (_done.length >= _needs.length) {
+            _ticker?.cancel();
+            _ticker = null;
+          }
+        }
+      });
     }
     return _plans[need]!;
   }
@@ -2831,13 +2940,24 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
                 children: [
                   for (final (key, label, icon) in _needs) ...[
                     ChoiceChip(
-                      avatar: Icon(
-                        icon,
-                        size: 16,
-                        color: _need == key
-                            ? Colors.white
-                            : cs.onPrimaryContainer,
-                      ),
+                      avatar: _done.contains(key)
+                          ? Icon(
+                              icon,
+                              size: 16,
+                              color: _need == key
+                                  ? Colors.white
+                                  : cs.onPrimaryContainer,
+                            )
+                          : SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: _need == key
+                                    ? Colors.white
+                                    : cs.onPrimaryContainer,
+                              ),
+                            ),
                       label: Text(label),
                       labelStyle: TextStyle(
                         fontWeight: FontWeight.w700,
@@ -2849,11 +2969,9 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
                       backgroundColor: cs.surface,
                       side: BorderSide.none,
                       shape: const StadiumBorder(),
-                      onSelected: _allReady
-                          ? (sel) {
-                              if (sel) setState(() => _need = key);
-                            }
-                          : null,
+                      onSelected: (sel) {
+                        if (sel) setState(() => _need = key);
+                      },
                     ),
                     const SizedBox(width: 8),
                   ],
@@ -2865,51 +2983,45 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOut,
                 alignment: Alignment.topCenter,
-                child: !_allReady
-                    ? _preparing(context)
-                    : FutureBuilder<List<EvacuationRoute>>(
-                        key: ValueKey(plan),
-                        future: plan,
-                        builder: (context, snap) {
-                          if (snap.connectionState != ConnectionState.done) {
-                            return _status(
-                              context,
-                              icon: null,
-                              text: 'Finding the most suitable places for you…',
-                            );
-                          }
-                          if (snap.hasError) {
-                            return _status(
-                              context,
-                              icon: Icons.cloud_off_rounded,
-                              text: 'Evacuation planner unavailable right now. Check your connection and try again, or call 999 if you need urgent help.',
-                              action: TextButton.icon(
-                                onPressed: () =>
-                                    setState(() => _plan(_need, force: true)),
-                                icon: const Icon(Icons.refresh_rounded),
-                                label: const Text('Try again'),
-                              ),
-                            );
-                          }
-                          final routes = snap.data ?? const <EvacuationRoute>[];
-                          if (routes.isEmpty) {
-                            return _status(
-                              context,
-                              icon: Icons.search_off_rounded,
-                              text: _need == 'shelter'
-                                  ? 'No safe shelter can be reached from here right now.'
-                                  : 'No reachable place of this type nearby. Try another option above, or call 999 if you need urgent help.',
-                              action: _need == 'shelter'
-                                  ? FilledButton.tonal(
-                                      onPressed: widget.onNoRoute,
-                                      child: const Text('What to do now'),
-                                    )
-                                  : null,
-                            );
-                          }
-                          return _routeList(context, routes);
-                        },
-                      ),
+                child: FutureBuilder<List<EvacuationRoute>>(
+                  key: ValueKey(plan),
+                  future: plan,
+                  builder: (context, snap) {
+                    if (snap.connectionState != ConnectionState.done) {
+                      return _preparing(context);
+                    }
+                    if (snap.hasError) {
+                      return _status(
+                        context,
+                        icon: Icons.cloud_off_rounded,
+                        text: 'Evacuation planner unavailable right now. Check your connection and try again, or call 999 if you need urgent help.',
+                        action: TextButton.icon(
+                          onPressed: () =>
+                              setState(() => _plan(_need, force: true)),
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Try again'),
+                        ),
+                      );
+                    }
+                    final routes = snap.data ?? const <EvacuationRoute>[];
+                    if (routes.isEmpty) {
+                      return _status(
+                        context,
+                        icon: Icons.search_off_rounded,
+                        text: _need == 'shelter'
+                            ? 'No safe shelter can be reached from here right now.'
+                            : 'No reachable place of this type nearby. Try another option above, or call 999 if you need urgent help.',
+                        action: _need == 'shelter'
+                            ? FilledButton.tonal(
+                                onPressed: widget.onNoRoute,
+                                child: const Text('What to do now'),
+                              )
+                            : null,
+                      );
+                    }
+                    return _routeList(context, routes);
+                  },
+                ),
               ),
             ),
           ],
@@ -2918,40 +3030,107 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
     );
   }
 
-  /// One loading step for all three tabs, with progress per tab.
+  /// Loading state for the selected tab: an animated bar, a stage message
+  /// that advances every few seconds and an elapsed timer, so the user can
+  /// see the analysis is still working. Other tabs keep loading meanwhile.
   Widget _preparing(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final secs = _elapsed.elapsed.inSeconds;
+    final stage = _stages[(secs ~/ 4).clamp(0, _stages.length - 1)];
+    final readyOthers = _needs
+        .where((n) => n.$1 != _need && _done.contains(n.$1))
+        .map((n) => n.$2)
+        .toList();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            width: 30,
-            height: 30,
-            child: CircularProgressIndicator(
-              strokeWidth: 3,
-              value: _ready == 0 ? null : _ready / _needs.length,
-              color: cs.onPrimaryContainer,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              minHeight: 4,
+              color: cs.primary,
               backgroundColor: cs.primaryContainer,
             ),
           ),
-          const SizedBox(height: 12),
-          Text(
-            'Finding the best places for you…',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w700,
-              color: cs.onSurface,
+          const SizedBox(height: 16),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            child: Text(
+              stage,
+              key: ValueKey(stage),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+                color: cs.onSurface,
+              ),
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            'Checking shelters, medical help and medicine together, '
-            '$_ready of ${_needs.length} ready.',
+            secs < 20
+                ? 'AI is analysing live conditions · ${secs}s'
+                : 'Still working, this can take up to a minute · ${secs}s',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+          ),
+          if (readyOthers.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              '${readyOthers.join(' and ')} ready, tap above to view.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: cs.primary,
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          for (var i = 0; i < 2; i++) _skeletonCard(context),
+        ],
+      ),
+    );
+  }
+
+  /// Placeholder card shaped like a route result while loading.
+  Widget _skeletonCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final block = cs.onSurfaceVariant.withValues(alpha: 0.12);
+    Widget bar(double w, double h) => Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: block,
+        borderRadius: BorderRadius.circular(6),
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(color: block, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                bar(double.infinity, 12),
+                const SizedBox(height: 8),
+                bar(120, 10),
+              ],
+            ),
           ),
         ],
       ),
@@ -3044,7 +3223,9 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
               'Ranked by travel time and hazards on the way',
               if (best.source != null) 'Places: ${best.source}',
             ].join(' · '),
-            style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: cs.onSurfaceVariant,
+            ),
           ),
         ),
       ],
@@ -3058,9 +3239,13 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
   }) {
     final palette = HomePalette.of(context);
     final color = _safetyColor(context, r.safetyLevel);
-    final needIcon = _needs.firstWhere((n) => n.$1 == _need, orElse: () => _needs.first).$3;
+    final needIcon = _needs
+        .firstWhere((n) => n.$1 == _need, orElse: () => _needs.first)
+        .$3;
     // One safety line and at most one caveat, so each card stays ~3 lines.
-    final safetyNote = r.safetyReasons.isNotEmpty ? r.safetyReasons.first : null;
+    final safetyNote = r.safetyReasons.isNotEmpty
+        ? r.safetyReasons.first
+        : null;
     // "Community hall: check it is…" repeats the place type shown above;
     // drop that prefix so the part that matters fits on one line.
     final rawCaveat = r.reasons
@@ -3076,23 +3261,28 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
       if ((r.kind ?? r.category) != null) (r.kind ?? r.category)!,
     ].join(' · ');
 
-    Widget note(IconData icon, String text, Color c, {bool strong = false}) => Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Row(
-        children: [
-          Icon(icon, size: 13, color: c),
-          const SizedBox(width: 5),
-          Expanded(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: c, fontWeight: strong ? FontWeight.w600 : FontWeight.w400),
-            ),
+    Widget note(IconData icon, String text, Color c, {bool strong = false}) =>
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(
+            children: [
+              Icon(icon, size: 13, color: c),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: c,
+                    fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
+        );
 
     return Material(
       color: palette.surface,
@@ -3105,7 +3295,9 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isBest ? palette.discIcon.withValues(alpha: 0.5) : palette.border,
+              color: isBest
+                  ? palette.discIcon.withValues(alpha: 0.5)
+                  : palette.border,
               width: isBest ? 1.4 : 1,
             ),
           ),
@@ -3115,7 +3307,10 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
               Container(
                 width: 36,
                 height: 36,
-                decoration: BoxDecoration(color: palette.disc, shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: palette.disc,
+                  shape: BoxShape.circle,
+                ),
                 child: Icon(needIcon, size: 18, color: palette.discIcon),
               ),
               const SizedBox(width: 10),
@@ -3130,16 +3325,32 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
                             r.destinationName ?? r.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: palette.ink),
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: palette.ink,
+                            ),
                           ),
                         ),
                         if (isBest) ...[
                           const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(color: palette.primary, borderRadius: BorderRadius.circular(6)),
-                            child: const Text('Best',
-                                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.primary,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'Best',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
                           ),
                         ],
                       ],
@@ -3148,8 +3359,14 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
                     Row(
                       children: [
                         if (r.etaMinutes != null) ...[
-                          Text('${r.etaMinutes} min',
-                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: palette.ink)),
+                          Text(
+                            '${r.etaMinutes} min',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: palette.ink,
+                            ),
+                          ),
                           if (meta.isNotEmpty) const SizedBox(width: 6),
                         ],
                         Expanded(
@@ -3157,23 +3374,42 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
                             meta,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, color: palette.inkSoft),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: palette.inkSoft,
+                            ),
                           ),
                         ),
                         if (r.safetyLevel != null)
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: color.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(999),
                             ),
-                            child: Text(r.safetyLevel!,
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color)),
+                            child: Text(
+                              r.safetyLevel!,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: color,
+                              ),
+                            ),
                           ),
                       ],
                     ),
-                    if (safetyNote != null) note(Icons.shield_outlined, safetyNote, color, strong: true),
-                    if (caveat != null) note(Icons.info_outline_rounded, caveat, palette.inkSoft),
+                    if (safetyNote != null)
+                      note(
+                        Icons.shield_outlined,
+                        safetyNote,
+                        color,
+                        strong: true,
+                      ),
+                    if (caveat != null)
+                      note(Icons.info_outline_rounded, caveat, palette.inkSoft),
                     // Address only on the top pick; tapping any card shows its route.
                     if (isBest && r.address != null && r.address!.isNotEmpty)
                       note(Icons.place_outlined, r.address!, palette.inkSoft),
@@ -3186,13 +3422,21 @@ class EvacRoutePlannerSheetState extends State<EvacRoutePlannerSheet> {
                     IconButton(
                       tooltip: 'Call ${r.phone}',
                       visualDensity: VisualDensity.compact,
-                      icon: Icon(Icons.call_rounded, size: 18, color: palette.discIcon),
-                      onPressed: () => launchUrl(Uri(scheme: 'tel', path: r.phone)),
+                      icon: Icon(
+                        Icons.call_rounded,
+                        size: 18,
+                        color: palette.discIcon,
+                      ),
+                      onPressed: () =>
+                          launchUrl(Uri(scheme: 'tel', path: r.phone)),
                     )
                   else
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
-                      child: Icon(Icons.chevron_right_rounded, color: palette.inkSoft),
+                      child: Icon(
+                        Icons.chevron_right_rounded,
+                        color: palette.inkSoft,
+                      ),
                     ),
                 ],
               ),
