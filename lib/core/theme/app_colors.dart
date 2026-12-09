@@ -56,6 +56,9 @@ class AppColors {
   static const Color urgencyRedDeep = Color(0xFFB42323); // SOS text on tint
   static const Color urgencySurface = Color(0xFFFDEDED); // SOS tint surface
   static const Color urgencyBorder = Color(0xFFF7D4D4); // SOS hairline
+  // Blood type printed in red on the navy Medical ID card. The urgency reds
+  // above only reach ~3:1 on heroNavy; this lighter red reaches ~5.8:1.
+  static const Color bloodTypeOnNavy = Color(0xFFFF7A7A);
 
   // Critical incidents, errors and validation: a calm brick red. Lower chroma
   // than the SOS red, so the incident feed reads as serious without glare and
