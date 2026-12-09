@@ -1,113 +1,89 @@
-# Vanguard Mobile App
+# Vanguard Mobile
 
-A resilient citizen disaster management and emergency response mobile application built with **Flutter**, connecting directly with the **Vanguard FastAPI Backend** and **Supabase**.
+Citizen app for **Vanguard**, an AI-assisted disaster management system for Malaysia. Citizens report hazards, ask for help, get alerts near them and find a way to safety, including when there's no internet.
 
----
+![Flutter](https://img.shields.io/badge/Flutter-3.47-02569B?logo=flutter&logoColor=white)
+![Dart](https://img.shields.io/badge/Dart-0175C2?logo=dart&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?logo=supabase&logoColor=white)
+![Firebase](https://img.shields.io/badge/Firebase-FFCA28?logo=firebase&logoColor=black)
+![Android](https://img.shields.io/badge/Android-34A853?logo=android&logoColor=white)
 
-## 🚀 Environment Configuration & Dynamic Backend Routing
+**Links:** [Organisation](https://github.com/vanguard-fyp) · [Backend API](https://github.com/vanguard-fyp/vanguard-backend) · [Web console](https://github.com/vanguard-fyp/vanguard-frontend) · [Flood sensor](https://github.com/vanguard-fyp/vanguard-iot)
 
-Vanguard Mobile includes a centralized **`AppConfig`** architecture that dynamically adapts the API Base URL and credentials across Android Emulators, real physical devices, local networks, and cloud deployments.
+## Features
 
-### 📁 Environment Files
+| Feature | What it does |
+|---|---|
+| SOS | Hold the red button: a ring fills over 1 second, then a short countdown that can still be cancelled. A tap opens the options: SOS, talk to a responder, or offer help |
+| SOS shortcuts | **Send SOS** from the app icon's long-press menu. On Android, also 3 presses of the power button (opt-in) and a Quick Settings tile |
+| Hazard reports | Photo, place and type. Reports and SOS queue offline and send later with the original time |
+| Alerts | Pushes for broadcasts and strong early warnings nearby, plus a notifications page |
+| Map | Incidents, early warnings, shelters and hospitals, evacuation routes that avoid hazard zones |
+| Voice | Calls with a nearby responder or volunteer, an AI voice assistant, and text read aloud on repeat |
+| Offline AI | Optional on-device Gemma model for guidance and photo triage with no connection |
+| Flood sensors | Alarms from nearby sensors over Bluetooth, and SOS relay through a sensor when the phone has no signal |
 
-| File | Environment Target | Typical `API_BASE_URL` |
-| :--- | :--- | :--- |
-| **`.env.development`** (default) | Android Emulator / Local Web / iOS Sim | `http://10.0.2.2:8000/api/v1` |
-| **`.env.physical`** | Real Physical Phone (Wi-Fi LAN) | `http://192.168.x.x:8000/api/v1` |
-| **`.env.staging`** | Staging / Test Server | `https://staging-api.vanguard.gov.my/api/v1` |
-| **`.env.production`** | Production Cloud Backend | `https://api.vanguard.gov.my/api/v1` |
+**Tech:** Flutter, BLoC, go_router, flutter_map, Supabase, Firebase Messaging, Agora, flutter_blue_plus, flutter_edge_ai (Gemma), flutter_tts, speech_to_text.
 
----
+## Getting started
 
-## 📱 How to Run the App
+### Prerequisites
 
-### 1. Running on Android Emulator
-The Android emulator automatically maps `10.0.2.2` to your computer's `localhost`.
+- [Flutter](https://docs.flutter.dev/get-started/install) 3.47 and Android Studio (or a connected Android phone)
+- The [backend](https://github.com/vanguard-fyp/vanguard-backend) running on port 8000
+- A Supabase project and a Firebase project (for push)
+
+### 1. Configure
+
+Put your values in `.env` (git-ignored), then generate the public settings the app bundles. Secret keys are left out on purpose.
 
 ```bash
-# Uses .env.development by default
+dart run tool/prepare_client_config.dart
+```
+
+### 2. Run
+
+```bash
+flutter pub get
 flutter run
 ```
 
----
+| Device | Backend address |
+|---|---|
+| Android emulator | `http://10.0.2.2:8000/api/v1` (default) |
+| Phone over USB | Run `adb reverse tcp:8000 tcp:8000`, then use `http://localhost:8000/api/v1` |
+| Phone over Wi-Fi | Your PC's IP, e.g. `http://192.168.1.50:8000/api/v1`; same network, port 8000 open |
 
-### 2. Running on a Real Physical Phone
-
-#### Option A: USB Cable / ADB Reverse (Recommended & Fastest)
-1. Connect your Android phone via USB with USB Debugging enabled.
-2. Run the ADB reverse port-forwarding command:
-   ```bash
-   adb reverse tcp:8000 tcp:8000
-   adb -s <<device_name>> reverse tcp:8000 tcp:8000
-   ```
-3. Run the Flutter app with direct localhost URL:
-   ```bash
-   flutter run --dart-define=API_BASE_URL="http://localhost:8000/api/v1"
-   ```
-   *(All requests to `localhost:8000` on your physical phone are forwarded directly to your PC's FastAPI server!)*
-
----
-
-#### Option B: Over Local Wi-Fi (No Cable Required)
-1. Find your computer's local Wi-Fi IP address (e.g. `192.168.1.50`):
-   * Windows: Run `ipconfig` in CMD / PowerShell and look for IPv4 Address.
-   * Mac / Linux: Run `ifconfig` or `ip addr`.
-2. Ensure your FastAPI backend binds to `0.0.0.0`:
-   ```bash
-   uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-   ```
-3. In `vanguard_mobile/.env.physical`, update `HOST_IP`:
-   ```env
-   HOST_IP="192.168.1.50"
-   API_BASE_URL="http://192.168.1.50:8000/api/v1"
-   ```
-4. Run the app with the physical profile:
-   ```bash
-   flutter run --dart-define=ENV=physical
-   ```
-
----
-
-### 3. Running with Direct URL Override (Any Device)
-You can override the backend URL on the fly without editing files using `--dart-define`:
+Override the backend for one run:
 
 ```bash
 flutter run --dart-define=API_BASE_URL="http://192.168.1.50:8000/api/v1"
 ```
 
----
+> After changing native Android features (app-icon shortcut, power-button SOS, Quick Settings tile), uninstall and reinstall the app. A hot restart doesn't pick them up.
 
-### 4. Building Production Release Builds
+## Testing
 
 ```bash
-# Build Release APK for Production
-flutter build apk --release --dart-define=ENV=production
-
-# Build Release App Bundle for Google Play
-flutter build appbundle --release --dart-define=ENV=production
+flutter analyze lib
+flutter test
 ```
 
----
+## Project structure
 
-## 🏗️ Architecture & Configuration Reference
-
-All network services (`IncidentService`, `AnnouncementService`, `InsightService`, `MapOverlayService`, `NearbyContactService`, `FirebaseMessagingService`, etc.) access backend endpoints through:
-
-```dart
-import 'package:vanguard_mobile/core/config/app_config.dart';
-
-final baseUrl = AppConfig.apiBaseUrl;
+```
+lib/
+  core/          config, router, theme, utilities, SOS shortcuts
+  data/          models and services (API, location, weather, notifications, sensors)
+  domain/        BLoC state, one folder per feature
+  presentation/  pages, layouts and widgets
+android/         includes the native power-button SOS service and Quick Settings tile
+tool/            prepare_client_config.dart
+test/
 ```
 
-### URL Resolution Priority
-1. **`--dart-define=API_BASE_URL=...`** (Highest priority — CLI override)
-2. **`API_BASE_URL` in loaded `.env` file** (e.g. `.env.production`, `.env.physical`)
-3. **Platform-aware auto-fallback** (`10.0.2.2:8000` for Android emulator, `localhost:8000` for Web/iOS simulator)
+## Build
 
----
-
-## 🛠️ Prerequisites
-* Flutter SDK (`>= 3.13.3`)
-* Dart SDK (`>= 3.1.0`)
-* Android Studio / Xcode
-* Supabase Account & Firebase Project Credentials
+```bash
+flutter build apk --release
+```
